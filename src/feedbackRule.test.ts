@@ -1,0 +1,13 @@
+import { availableLowStars, canGiveRating, remainingToNextLowStar } from './feedbackRule.ts';
+import assert from 'node:assert';
+const zero = { fiveStarsGiven: 0, lowStarsUsed: 0 };
+assert.equal(canGiveRating(zero, 5), true);
+assert.equal(canGiveRating(zero, 3), true);
+assert.equal(canGiveRating(zero, 1), false);
+assert.equal(canGiveRating(zero, 0), false);
+assert.equal(canGiveRating(zero, 4.5), false);
+assert.equal(canGiveRating({ fiveStarsGiven: 10, lowStarsUsed: 0 }, 2), true);
+assert.equal(canGiveRating({ fiveStarsGiven: 10, lowStarsUsed: 1 }, 1), false);
+assert.equal(availableLowStars({ fiveStarsGiven: 25, lowStarsUsed: 1 }), 1);
+assert.equal(remainingToNextLowStar({ fiveStarsGiven: 7, lowStarsUsed: 0 }), 3);
+console.log('모든 테스트 통과 ✅');
