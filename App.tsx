@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, FlatList, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
+import { SafeAreaView, View, Text, TextInput, Pressable, FlatList, StyleSheet, ScrollView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
@@ -7,6 +7,7 @@ import {
 } from 'expo-audio';
 import { Goal } from './src/goals';
 import { loadGoals, saveGoals } from './src/storage';
+import { useDialog } from './src/dialog';
 
 const OTHER = '기타';
 const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER];
@@ -38,6 +39,7 @@ export default function App() {
   const [customType, setCustomType] = useState('');
   const [visibility, setVisibility] = useState('나만');
   const [loaded, setLoaded] = useState(false);
+  const { showDialog, dialogView } = useDialog();
 
   // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
@@ -54,17 +56,17 @@ export default function App() {
   }, []);
   // 목표가 바뀔 때마다 자동 저장 (불러오기 전에 빈 목록으로 덮어쓰지 않도록 loaded 확인)
   useEffect(() => {
-    if (loaded) saveGoals(goals).catch(() => Alert.alert('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
-  }, [goals, loaded]);
+    if (loaded) saveGoals(goals).catch(() => showDialog('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
+  }, [goals, loaded, showDialog]);
 
   const setRecording = (id: string, uri: string) =>
     setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, recordingUri: uri } : g)));
 
   const startRecording = async (goal: Goal) => {
-    if (!CAN_RECORD) return Alert.alert('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요.');
-    if (recordingId) return Alert.alert('이미 다른 목표를 녹음 중이에요');
+    if (!CAN_RECORD) return showDialog('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요.');
+    if (recordingId) return showDialog('이미 다른 목표를 녹음 중이에요');
     const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) return Alert.alert('마이크 권한이 필요해요', '설정 > 앱 > 마이크에서 허용해 주세요.');
+    if (!perm.granted) return showDialog('마이크 권한이 필요해요', '설정 > 앱 > 마이크에서 허용해 주세요.');
     try {
       player.pause();
       setPlayingId(null);
@@ -73,7 +75,7 @@ export default function App() {
       recorder.record();
       setRecordingId(goal.id);
     } catch {
-      Alert.alert('녹음을 시작하지 못했어요', '잠시 후 다시 시도해 주세요.');
+      showDialog('녹음을 시작하지 못했어요', '잠시 후 다시 시도해 주세요.');
     }
   };
 
@@ -86,14 +88,14 @@ export default function App() {
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
       if (id && recorder.uri) setRecording(id, recorder.uri);
     } catch {
-      Alert.alert('녹음을 저장하지 못했어요');
+      showDialog('녹음을 저장하지 못했어요');
     }
   };
 
   const onRecordPress = (goal: Goal) => {
     if (recordingId === goal.id) return stopRecording();
     if (!goal.recordingUri) return startRecording(goal);
-    Alert.alert('다시 녹음할까요?', '이전 녹음은 새 녹음으로 바뀌어요.', [
+    showDialog('다시 녹음할까요?', '이전 녹음은 새 녹음으로 바뀌어요.', [
       { text: '취소', style: 'cancel' },
       { text: '다시 녹음', onPress: () => startRecording(goal) },
     ]);
@@ -114,17 +116,17 @@ export default function App() {
   const add = () => {
     const inst = instrument === OTHER ? customInst.trim() : instrument;
     const t = type === OTHER ? customType.trim() : type;
-    if (!title.trim()) return Alert.alert('목표를 입력해 주세요');
-    if (!inst) return Alert.alert('악기 이름을 입력해 주세요');
-    if (!t) return Alert.alert('목표 종류를 입력해 주세요');
+    if (!title.trim()) return showDialog('목표를 입력해 주세요');
+    if (!inst) return showDialog('악기 이름을 입력해 주세요');
+    if (!t) return showDialog('목표 종류를 입력해 주세요');
     setGoals((prev) => [{ id: String(Date.now()), title: title.trim(), type: t, instrument: inst, visibility, done: false,
       date: new Date().toISOString().slice(0, 10) }, ...prev]);
     setTitle('');
   };
   const toggle = (id: string) => setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, done: !g.done } : g)));
   const remove = (id: string) => {
-    if (recordingId === id) return Alert.alert('녹음 중에는 삭제할 수 없어요', '먼저 녹음을 멈춰 주세요.');
-    Alert.alert('삭제할까요?', '', [
+    if (recordingId === id) return showDialog('녹음 중에는 삭제할 수 없어요', '먼저 녹음을 멈춰 주세요.');
+    showDialog('삭제할까요?', '', [
       { text: '취소', style: 'cancel' },
       { text: '삭제', style: 'destructive', onPress: () => {
         if (playingId === id) { player.pause(); setPlayingId(null); }
@@ -189,6 +191,7 @@ export default function App() {
           );
         }}
       />
+      {dialogView}
     </SafeAreaView>
   );
 }
