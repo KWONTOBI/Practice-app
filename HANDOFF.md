@@ -19,11 +19,13 @@
   - 목표마다 녹음·다시 녹음·듣기 (녹음 파일은 기기 document 폴더, 웹은 녹음 막아둠)
   - 웹에서 새로고침 후 목표 유지 확인함. 휴대폰 실기기 녹음은 아직 미확인
   - 알림창: src/dialog.tsx의 showDialog 사용 (휴대폰=시스템 Alert, 웹=앱 안 알림창). Alert.alert 직접 쓰지 말 것
-  - 남은 일: 목표 삭제 시 녹음 파일도 지우기(expo-file-system 필요)
+  - 녹음 파일 정리: 목표 삭제·다시 녹음 시 이전 파일 삭제 (src/recordingFiles.ts, expo-file-system)
+  - 다음 할 일: 폰(Expo Go)에서 녹음·재생·저장 실제 확인
 - [ ] 3단계: Supabase 로그인
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장
 
 ## 실행
+폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel)
 npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts

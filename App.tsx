@@ -8,6 +8,7 @@ import {
 import { Goal } from './src/goals';
 import { loadGoals, saveGoals } from './src/storage';
 import { useDialog } from './src/dialog';
+import { deleteRecording } from './src/recordingFiles';
 
 const OTHER = '기타';
 const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER];
@@ -60,8 +61,11 @@ export default function App() {
     if (loaded) saveGoals(goals).catch(() => showDialog('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
   }, [goals, loaded, showDialog]);
 
-  const setRecording = (id: string, uri: string) =>
+  const setRecording = (id: string, uri: string) => {
+    const oldUri = goals.find((g) => g.id === id)?.recordingUri;
     setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, recordingUri: uri } : g)));
+    if (oldUri !== uri) deleteRecording(oldUri); // 다시 녹음했으면 이전 파일 정리
+  };
 
   const startRecording = async (goal: Goal) => {
     if (!CAN_RECORD) return showDialog('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요.');
@@ -131,6 +135,7 @@ export default function App() {
       { text: '취소', style: 'cancel' },
       { text: '삭제', style: 'destructive', onPress: () => {
         if (playingId === id) { player.pause(); setPlayingId(null); }
+        deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
         setGoals((prev) => prev.filter((g) => g.id !== id));
       } },
     ]);
