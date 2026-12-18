@@ -20,7 +20,8 @@ const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 
 
 function Chips({ items, value, onChange }: { items: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+    // flexGrow 0: 남는 세로 공간을 차지해 칩이 길쭉해지지 않게 / alignItems center: 칩 높이를 글자에 맞춤
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipRow} contentContainerStyle={s.chipRowInner}>
       {items.map((it) => (
         <Pressable key={it} onPress={() => onChange(it)} style={[s.chip, value === it && s.chipOn]}>
           <Text style={value === it ? s.chipTextOn : s.chipText}>{it}</Text>
@@ -200,7 +201,9 @@ const s = StyleSheet.create({
   wrap: { flex: 1, padding: 16, paddingTop: 48, backgroundColor: '#fafafa' },
   h1: { fontSize: 24, fontWeight: '700', marginBottom: 12 },
   label: { fontSize: 13, color: '#666', marginBottom: 4 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#eee', marginRight: 6, minHeight: 36 },
+  chipRow: { flexGrow: 0, marginBottom: 8 },
+  chipRowInner: { alignItems: 'center' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#eee', marginRight: 6, minHeight: 36, justifyContent: 'center' },
   chipOn: { backgroundColor: '#4f46e5' },
   chipText: { color: '#333' }, chipTextOn: { color: '#fff', fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8, marginVertical: 8 },
