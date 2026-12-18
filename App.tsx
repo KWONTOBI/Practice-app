@@ -1,13 +1,21 @@
-import { useState } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, FlatList, StyleSheet, Alert, ScrollView } from 'react-native';
+import { useEffect, useState } from 'react';
+import { SafeAreaView, View, Text, TextInput, Pressable, FlatList, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import {
+  useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
+  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync,
+} from 'expo-audio';
+import { Goal } from './src/goals';
+import { loadGoals, saveGoals } from './src/storage';
 
 const OTHER = '기타';
 const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER];
 const GOAL_TYPES = ['서적', '곡', '릭', '기타'];
 const VISIBILITY = ['나만', '친구만', '우리팀만', '모두'];
 
-type Goal = { id: string; title: string; type: string; instrument: string; visibility: string; done: boolean; date: string };
+// 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
+const CAN_RECORD = Platform.OS !== 'web';
+const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
 function Chips({ items, value, onChange }: { items: string[]; value: string; onChange: (v: string) => void }) {
   return (
@@ -29,6 +37,79 @@ export default function App() {
   const [customInst, setCustomInst] = useState('');
   const [customType, setCustomType] = useState('');
   const [visibility, setVisibility] = useState('나만');
+  const [loaded, setLoaded] = useState(false);
+
+  // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
+  const recState = useAudioRecorderState(recorder);
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
+  const player = useAudioPlayer();
+  const playerStatus = useAudioPlayerStatus(player);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+
+  // 앱을 켤 때 저장된 목표 불러오기
+  useEffect(() => {
+    loadGoals().then((saved) => { setGoals(saved); setLoaded(true); });
+  }, []);
+  // 목표가 바뀔 때마다 자동 저장 (불러오기 전에 빈 목록으로 덮어쓰지 않도록 loaded 확인)
+  useEffect(() => {
+    if (loaded) saveGoals(goals).catch(() => Alert.alert('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
+  }, [goals, loaded]);
+
+  const setRecording = (id: string, uri: string) =>
+    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, recordingUri: uri } : g)));
+
+  const startRecording = async (goal: Goal) => {
+    if (!CAN_RECORD) return Alert.alert('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요.');
+    if (recordingId) return Alert.alert('이미 다른 목표를 녹음 중이에요');
+    const perm = await requestRecordingPermissionsAsync();
+    if (!perm.granted) return Alert.alert('마이크 권한이 필요해요', '설정 > 앱 > 마이크에서 허용해 주세요.');
+    try {
+      player.pause();
+      setPlayingId(null);
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setRecordingId(goal.id);
+    } catch {
+      Alert.alert('녹음을 시작하지 못했어요', '잠시 후 다시 시도해 주세요.');
+    }
+  };
+
+  const stopRecording = async () => {
+    const id = recordingId;
+    setRecordingId(null);
+    try {
+      await recorder.stop();
+      // 녹음 모드를 끄지 않으면 아이폰에서 재생 소리가 작은 수화기 스피커로 나옴
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      if (id && recorder.uri) setRecording(id, recorder.uri);
+    } catch {
+      Alert.alert('녹음을 저장하지 못했어요');
+    }
+  };
+
+  const onRecordPress = (goal: Goal) => {
+    if (recordingId === goal.id) return stopRecording();
+    if (!goal.recordingUri) return startRecording(goal);
+    Alert.alert('다시 녹음할까요?', '이전 녹음은 새 녹음으로 바뀌어요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '다시 녹음', onPress: () => startRecording(goal) },
+    ]);
+  };
+
+  const onPlayPress = (goal: Goal) => {
+    if (!goal.recordingUri) return;
+    if (playingId === goal.id && playerStatus.playing) return player.pause();
+    if (playingId !== goal.id) {
+      player.replace({ uri: goal.recordingUri });
+      setPlayingId(goal.id);
+    } else if (playerStatus.didJustFinish || playerStatus.currentTime >= playerStatus.duration) {
+      player.seekTo(0); // 끝까지 들었으면 처음부터
+    }
+    player.play();
+  };
 
   const add = () => {
     const inst = instrument === OTHER ? customInst.trim() : instrument;
@@ -36,15 +117,21 @@ export default function App() {
     if (!title.trim()) return Alert.alert('목표를 입력해 주세요');
     if (!inst) return Alert.alert('악기 이름을 입력해 주세요');
     if (!t) return Alert.alert('목표 종류를 입력해 주세요');
-    setGoals([{ id: String(Date.now()), title: title.trim(), type: t, instrument: inst, visibility, done: false,
-      date: new Date().toISOString().slice(0, 10) }, ...goals]);
+    setGoals((prev) => [{ id: String(Date.now()), title: title.trim(), type: t, instrument: inst, visibility, done: false,
+      date: new Date().toISOString().slice(0, 10) }, ...prev]);
     setTitle('');
   };
-  const toggle = (id: string) => setGoals(goals.map((g) => (g.id === id ? { ...g, done: !g.done } : g)));
-  const remove = (id: string) => Alert.alert('삭제할까요?', '', [
-    { text: '취소', style: 'cancel' },
-    { text: '삭제', style: 'destructive', onPress: () => setGoals(goals.filter((g) => g.id !== id)) },
-  ]);
+  const toggle = (id: string) => setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, done: !g.done } : g)));
+  const remove = (id: string) => {
+    if (recordingId === id) return Alert.alert('녹음 중에는 삭제할 수 없어요', '먼저 녹음을 멈춰 주세요.');
+    Alert.alert('삭제할까요?', '', [
+      { text: '취소', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => {
+        if (playingId === id) { player.pause(); setPlayingId(null); }
+        setGoals((prev) => prev.filter((g) => g.id !== id));
+      } },
+    ]);
+  };
 
   return (
     <SafeAreaView style={s.wrap}>
@@ -70,13 +157,37 @@ export default function App() {
       <FlatList
         data={goals}
         keyExtractor={(g) => g.id}
-        ListEmptyComponent={<Text style={s.empty}>아직 목표가 없어요. 첫 목표를 선언해 보세요!</Text>}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => toggle(item.id)} onLongPress={() => remove(item.id)} style={s.card}>
-            <Text style={[s.title, item.done && s.done]}>{item.done ? '✅ ' : '⬜ '}{item.title}</Text>
-            <Text style={s.meta}>{item.instrument} · {item.type} · {item.visibility} · {item.date}</Text>
-          </Pressable>
-        )}
+        extraData={[recordingId, playingId, playerStatus.playing, recState.durationMillis]}
+        ListEmptyComponent={<Text style={s.empty}>{loaded ? '아직 목표가 없어요. 첫 목표를 선언해 보세요!' : '불러오는 중…'}</Text>}
+        renderItem={({ item }) => {
+          const isRec = recordingId === item.id;
+          const isPlaying = playingId === item.id && playerStatus.playing;
+          return (
+            <Pressable onPress={() => toggle(item.id)} onLongPress={() => remove(item.id)} style={s.card}
+              accessibilityRole="checkbox" accessibilityState={{ checked: item.done }}
+              accessibilityHint="누르면 완료 표시, 길게 누르면 삭제">
+              <Text style={[s.title, item.done && s.done]}>{item.done ? '✅ ' : '⬜ '}{item.title}</Text>
+              <Text style={s.meta}>{item.instrument} · {item.type} · {item.visibility} · {item.date}</Text>
+              <View style={s.audioRow}>
+                <Pressable onPress={() => onRecordPress(item)} style={[s.audioBtn, isRec && s.recBtn]}
+                  disabled={!!recordingId && !isRec} accessibilityRole="button"
+                  accessibilityLabel={isRec ? '녹음 멈추기' : '녹음하기'}>
+                  <Text style={isRec ? s.btnText : s.audioText}>
+                    {isRec ? `⏹ 정지 ${fmt(recState.durationMillis / 1000)}` : item.recordingUri ? '🎙 다시 녹음' : '🎙 녹음'}
+                  </Text>
+                </Pressable>
+                {item.recordingUri && !isRec && (
+                  <Pressable onPress={() => onPlayPress(item)} style={s.audioBtn} accessibilityRole="button"
+                    accessibilityLabel={isPlaying ? '일시정지' : '녹음 듣기'}>
+                    <Text style={s.audioText}>
+                      {isPlaying ? `⏸ ${fmt(playerStatus.currentTime)} / ${fmt(playerStatus.duration)}` : '▶️ 듣기'}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            </Pressable>
+          );
+        }}
       />
     </SafeAreaView>
   );
@@ -96,5 +207,9 @@ const s = StyleSheet.create({
   card: { backgroundColor: '#fff', padding: 14, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: '#eee' },
   title: { fontSize: 16 }, done: { textDecorationLine: 'line-through', color: '#999' },
   meta: { fontSize: 12, color: '#888', marginTop: 4 },
+  audioRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  audioBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#eef2ff', minHeight: 36 },
+  recBtn: { backgroundColor: '#dc2626' },
+  audioText: { color: '#4f46e5', fontWeight: '600' },
   empty: { textAlign: 'center', color: '#aaa', marginTop: 40 },
 });

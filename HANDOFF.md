@@ -14,11 +14,15 @@
 
 ## 진행 상황
 - [x] 1단계: 목표 등록/완료/삭제 화면 (메모리 저장만)
-- [ ] 2단계: AsyncStorage 저장 + expo-audio 녹음/재생 (설치 동의 대기)
+- [x] 2단계: AsyncStorage 저장 + expo-audio 녹음/재생
+  - 목표 자동 저장/불러오기 (src/storage.ts, 깨진 데이터 방어는 src/goals.ts)
+  - 목표마다 녹음·다시 녹음·듣기 (녹음 파일은 기기 document 폴더, 웹은 녹음 막아둠)
+  - 웹에서 새로고침 후 목표 유지 확인함. 휴대폰 실기기 녹음은 아직 미확인
+  - 남은 일: 목표 삭제 시 녹음 파일도 지우기(expo-file-system 필요), 웹에서 Alert(알림창)가 안 뜨는 문제, 웹에서 칩 버튼이 세로로 길게 늘어나는 문제
 - [ ] 3단계: Supabase 로그인
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장
 
 ## 실행
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts
