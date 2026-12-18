@@ -137,68 +137,73 @@ export default function App() {
   };
 
   return (
+    // SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 안쪽 View(s.inner)에 줌
     <SafeAreaView style={s.wrap}>
-      <StatusBar style="auto" />
-      <Text style={s.h1}>🎵 오늘의 연습 목표</Text>
-      <Text style={s.label}>악기</Text>
-      <Chips items={INSTRUMENTS} value={instrument} onChange={setInstrument} />
-      {instrument === OTHER && (
-        <TextInput style={s.input} placeholder="악기 이름 (예: 우쿨렐레)" value={customInst} onChangeText={setCustomInst} />
-      )}
-      <Text style={s.label}>종류</Text>
-      <Chips items={GOAL_TYPES} value={type} onChange={setType} />
-      {type === OTHER && (
-        <TextInput style={s.input} placeholder="종류 직접 입력 (예: 스케일, 청음)" value={customType} onChangeText={setCustomType} />
-      )}
-      <Text style={s.label}>공개 범위</Text>
-      <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} />
-      <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="예: 펜타토닉 릭 #3 BPM 100" value={title}
-          onChangeText={setTitle} onSubmitEditing={add} />
-        <Pressable style={s.btn} onPress={add}><Text style={s.btnText}>추가</Text></Pressable>
-      </View>
-      <FlatList
-        data={goals}
-        keyExtractor={(g) => g.id}
-        extraData={[recordingId, playingId, playerStatus.playing, recState.durationMillis]}
-        ListEmptyComponent={<Text style={s.empty}>{loaded ? '아직 목표가 없어요. 첫 목표를 선언해 보세요!' : '불러오는 중…'}</Text>}
-        renderItem={({ item }) => {
-          const isRec = recordingId === item.id;
-          const isPlaying = playingId === item.id && playerStatus.playing;
-          return (
-            <Pressable onPress={() => toggle(item.id)} onLongPress={() => remove(item.id)} style={s.card}
-              accessibilityRole="checkbox" accessibilityState={{ checked: item.done }}
-              accessibilityHint="누르면 완료 표시, 길게 누르면 삭제">
-              <Text style={[s.title, item.done && s.done]}>{item.done ? '✅ ' : '⬜ '}{item.title}</Text>
-              <Text style={s.meta}>{item.instrument} · {item.type} · {item.visibility} · {item.date}</Text>
-              <View style={s.audioRow}>
-                <Pressable onPress={() => onRecordPress(item)} style={[s.audioBtn, isRec && s.recBtn]}
-                  disabled={!!recordingId && !isRec} accessibilityRole="button"
-                  accessibilityLabel={isRec ? '녹음 멈추기' : '녹음하기'}>
-                  <Text style={isRec ? s.btnText : s.audioText}>
-                    {isRec ? `⏹ 정지 ${fmt(recState.durationMillis / 1000)}` : item.recordingUri ? '🎙 다시 녹음' : '🎙 녹음'}
-                  </Text>
-                </Pressable>
-                {item.recordingUri && !isRec && (
-                  <Pressable onPress={() => onPlayPress(item)} style={s.audioBtn} accessibilityRole="button"
-                    accessibilityLabel={isPlaying ? '일시정지' : '녹음 듣기'}>
-                    <Text style={s.audioText}>
-                      {isPlaying ? `⏸ ${fmt(playerStatus.currentTime)} / ${fmt(playerStatus.duration)}` : '▶️ 듣기'}
+      <View style={s.inner}>
+        <StatusBar style="auto" />
+        <Text style={s.h1}>🎵 오늘의 연습 목표</Text>
+        <Text style={s.label}>악기</Text>
+        <Chips items={INSTRUMENTS} value={instrument} onChange={setInstrument} />
+        {instrument === OTHER && (
+          <TextInput style={s.input} placeholder="악기 이름 (예: 우쿨렐레)" value={customInst} onChangeText={setCustomInst} />
+        )}
+        <Text style={s.label}>종류</Text>
+        <Chips items={GOAL_TYPES} value={type} onChange={setType} />
+        {type === OTHER && (
+          <TextInput style={s.input} placeholder="종류 직접 입력 (예: 스케일, 청음)" value={customType} onChangeText={setCustomType} />
+        )}
+        <Text style={s.label}>공개 범위</Text>
+        <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} />
+        <View style={s.row}>
+          <TextInput style={[s.input, { flex: 1 }]} placeholder="예: 펜타토닉 릭 #3 BPM 100" value={title}
+            onChangeText={setTitle} onSubmitEditing={add} />
+          <Pressable style={s.btn} onPress={add}><Text style={s.btnText}>추가</Text></Pressable>
+        </View>
+        <FlatList
+          data={goals}
+          keyExtractor={(g) => g.id}
+          extraData={[recordingId, playingId, playerStatus.playing, recState.durationMillis]}
+          ListEmptyComponent={<Text style={s.empty}>{loaded ? '아직 목표가 없어요. 첫 목표를 선언해 보세요!' : '불러오는 중…'}</Text>}
+          renderItem={({ item }) => {
+            const isRec = recordingId === item.id;
+            const isPlaying = playingId === item.id && playerStatus.playing;
+            return (
+              <Pressable onPress={() => toggle(item.id)} onLongPress={() => remove(item.id)} style={s.card}
+                accessibilityRole="checkbox" accessibilityState={{ checked: item.done }}
+                accessibilityHint="누르면 완료 표시, 길게 누르면 삭제">
+                <Text style={[s.title, item.done && s.done]}>{item.done ? '✅ ' : '⬜ '}{item.title}</Text>
+                <Text style={s.meta}>{item.instrument} · {item.type} · {item.visibility} · {item.date}</Text>
+                <View style={s.audioRow}>
+                  <Pressable onPress={() => onRecordPress(item)} style={[s.audioBtn, isRec && s.recBtn]}
+                    disabled={!!recordingId && !isRec} accessibilityRole="button"
+                    accessibilityLabel={isRec ? '녹음 멈추기' : '녹음하기'}>
+                    <Text style={isRec ? s.btnText : s.audioText}>
+                      {isRec ? `⏹ 정지 ${fmt(recState.durationMillis / 1000)}` : item.recordingUri ? '🎙 다시 녹음' : '🎙 녹음'}
                     </Text>
                   </Pressable>
-                )}
-              </View>
-            </Pressable>
-          );
-        }}
-      />
+                  {item.recordingUri && !isRec && (
+                    <Pressable onPress={() => onPlayPress(item)} style={s.audioBtn} accessibilityRole="button"
+                      accessibilityLabel={isPlaying ? '일시정지' : '녹음 듣기'}>
+                      <Text style={s.audioText}>
+                        {isPlaying ? `⏸ ${fmt(playerStatus.currentTime)} / ${fmt(playerStatus.duration)}` : '▶️ 듣기'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
       {dialogView}
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, padding: 16, paddingTop: 48, backgroundColor: '#fafafa' },
+  wrap: { flex: 1, backgroundColor: '#fafafa' },
+  // 위쪽 여백: 아이폰은 SafeAreaView가 노치를 피해주고, 안드로이드는 상태바 높이만큼 직접 띄움
+  inner: { flex: 1, padding: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
   h1: { fontSize: 24, fontWeight: '700', marginBottom: 12 },
   label: { fontSize: 13, color: '#666', marginBottom: 4 },
   chipRow: { flexGrow: 0, marginBottom: 8 },
