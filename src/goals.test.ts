@@ -1,11 +1,39 @@
-import { parseGoals } from './goals.ts';
+import { parseGoals, validateDetails, cleanDetails, describeGoal } from './goals.ts';
 import assert from 'node:assert';
+
+// 저장 데이터 불러오기
 const ok = { id: '1', title: '릭 #3', type: '릭', instrument: '일렉 기타', visibility: '나만', done: true, date: '2026-12-18' };
 assert.deepEqual(parseGoals(null), []);
 assert.deepEqual(parseGoals('깨진 데이터{'), []);
 assert.deepEqual(parseGoals('{"a":1}'), []);
 assert.deepEqual(parseGoals(JSON.stringify([ok])), [ok]);
-assert.deepEqual(parseGoals(JSON.stringify([{ ...ok, recordingUri: 'file:///a.m4a' }]))[0].recordingUri, 'file:///a.m4a');
+assert.equal(parseGoals(JSON.stringify([{ ...ok, recordingUri: 'file:///a.m4a' }]))[0].recordingUri, 'file:///a.m4a');
 assert.deepEqual(parseGoals(JSON.stringify([ok, { id: 2 }, null, 'x'])), [ok]); // 이상한 항목만 버림
 assert.equal(parseGoals(JSON.stringify([{ ...ok, done: 'yes' }]))[0].done, false);
+assert.equal(parseGoals(JSON.stringify([{ ...ok, type: '서적' }]))[0].type, '교재'); // 예전 이름 변환
+assert.deepEqual(parseGoals(JSON.stringify([{ ...ok, details: { book: '교본', lickFrom: '책', x: 1 } }]))[0].details, { book: '교본' });
+
+// 필수 칸 검사
+assert.equal(validateDetails('교재', {}), '교재 이름을 적어 주세요');
+assert.equal(validateDetails('교재', { book: '재즈 교본' }), null);
+assert.notEqual(validateDetails('앨범', { artist: '아이유' }), null);
+assert.equal(validateDetails('앨범', { artist: '아이유', album: 'Palette' }), null);
+assert.notEqual(validateDetails('곡', { artist: '아이유' }), null);
+assert.equal(validateDetails('곡', { artist: '아이유', song: '밤편지' }), null); // 앨범은 선택
+assert.notEqual(validateDetails('릭', {}), null);
+assert.notEqual(validateDetails('릭', { lickFrom: '교재' }), null);
+assert.equal(validateDetails('릭', { lickFrom: '곡', song: 'Layla' }), null);
+assert.equal(validateDetails('기타', {}), null);
+
+// 종류에 맞는 칸만 남김
+assert.deepEqual(cleanDetails('교재', { book: ' 교본 ', song: '곡', bookPart: '' }), { book: '교본' });
+assert.deepEqual(cleanDetails('릭', { lickFrom: '곡', book: '교본', artist: 'Clapton', song: 'Layla' }),
+  { lickFrom: '곡', artist: 'Clapton', song: 'Layla' });
+assert.equal(cleanDetails('기타', { book: '교본' }), undefined);
+
+// 카드 설명줄
+assert.equal(describeGoal('교재', { book: '재즈 교본', bookPart: '32쪽' }), '『재즈 교본』 32쪽');
+assert.equal(describeGoal('곡', { artist: '아이유', song: '밤편지' }), '아이유 · 「밤편지」');
+assert.equal(describeGoal('릭', { lickFrom: '곡', artist: 'Clapton', song: 'Layla' }), '출처: 곡 Clapton 「Layla」');
+assert.equal(describeGoal('기타'), '');
 console.log('목표 저장 테스트 통과 ✅');

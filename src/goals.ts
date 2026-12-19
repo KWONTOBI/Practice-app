@@ -1,5 +1,24 @@
-// 연습 목표 데이터 모양과, 저장된 글자(JSON)를 안전하게 목표 목록으로 바꾸는 함수.
+// 연습 목표 데이터 모양, 목표 종류별 상세 정보, 저장된 글자(JSON)를 안전하게 목표 목록으로 바꾸는 함수.
 // 저장 데이터가 깨져 있어도 앱이 꺼지지 않도록, 이상한 값은 버리고 정상인 것만 남김.
+
+export const GOAL_TYPES = ['교재', '앨범', '곡', '릭', '기타'] as const;
+export const LICK_SOURCES = ['교재', '곡'] as const;
+export type LickSource = (typeof LICK_SOURCES)[number];
+
+// 종류별 상세 정보 (필요한 칸만 채움)
+// - 교재: book(교재 이름), bookPart(페이지·챕터)
+// - 앨범: artist, album
+// - 곡: artist, album, song
+// - 릭: lickFrom(교재/곡) + 교재면 book·bookPart, 곡이면 artist·song
+export type GoalDetails = {
+  book?: string;
+  bookPart?: string;
+  artist?: string;
+  album?: string;
+  song?: string;
+  lickFrom?: LickSource;
+};
+
 export type Goal = {
   id: string;
   title: string;
@@ -8,23 +27,80 @@ export type Goal = {
   visibility: string;
   done: boolean;
   date: string;
+  details?: GoalDetails;
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
 };
 
-const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+const isText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+const DETAIL_TEXT_KEYS = ['book', 'bookPart', 'artist', 'album', 'song'] as const;
+
+// 종류에 맞는 칸만 남기고 앞뒤 공백 제거
+export function cleanDetails(type: string, d: GoalDetails): GoalDetails | undefined {
+  const pick = (...keys: (typeof DETAIL_TEXT_KEYS)[number][]) => {
+    const out: GoalDetails = {};
+    for (const k of keys) if (isText(d[k])) out[k] = d[k]!.trim();
+    return out;
+  };
+  let out: GoalDetails;
+  if (type === '교재') out = pick('book', 'bookPart');
+  else if (type === '앨범') out = pick('artist', 'album');
+  else if (type === '곡') out = pick('artist', 'album', 'song');
+  else if (type === '릭' && d.lickFrom === '교재') out = { lickFrom: '교재', ...pick('book', 'bookPart') };
+  else if (type === '릭' && d.lickFrom === '곡') out = { lickFrom: '곡', ...pick('artist', 'song') };
+  else return undefined;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+// 꼭 필요한 칸이 비었으면 안내 문구, 괜찮으면 null
+export function validateDetails(type: string, d: GoalDetails = {}): string | null {
+  if (type === '교재' && !isText(d.book)) return '교재 이름을 적어 주세요';
+  if (type === '앨범' && !isText(d.artist)) return '아티스트(누구의 앨범인지)를 적어 주세요';
+  if (type === '앨범' && !isText(d.album)) return '앨범 이름을 적어 주세요';
+  if (type === '곡' && !isText(d.artist)) return '아티스트(누구의 곡인지)를 적어 주세요';
+  if (type === '곡' && !isText(d.song)) return '곡 이름을 적어 주세요';
+  if (type === '릭') {
+    if (d.lickFrom === '교재' && !isText(d.book)) return '릭을 가져온 교재 이름을 적어 주세요';
+    if (d.lickFrom === '곡' && !isText(d.song)) return '릭을 가져온 곡 이름을 적어 주세요';
+    if (d.lickFrom !== '교재' && d.lickFrom !== '곡') return '릭을 어디서 가져왔는지 골라 주세요';
+  }
+  return null;
+}
+
+// 카드에 보여줄 한 줄 설명
+export function describeGoal(type: string, d?: GoalDetails): string {
+  if (!d) return '';
+  const book = [d.book && `『${d.book}』`, d.bookPart].filter(Boolean).join(' ');
+  if (type === '교재') return book;
+  if (type === '앨범') return [d.artist, d.album && `『${d.album}』`].filter(Boolean).join(' · ');
+  if (type === '곡') return [d.artist, d.album && `『${d.album}』`, d.song && `「${d.song}」`].filter(Boolean).join(' · ');
+  if (type === '릭' && d.lickFrom === '교재') return `출처: 교재 ${book}`.trim();
+  if (type === '릭' && d.lickFrom === '곡') return `출처: 곡 ${[d.artist, d.song && `「${d.song}」`].filter(Boolean).join(' ')}`.trim();
+  return '';
+}
+
+function toDetails(v: unknown): GoalDetails | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const r = v as Record<string, unknown>;
+  const out: GoalDetails = {};
+  for (const k of DETAIL_TEXT_KEYS) if (isText(r[k])) out[k] = r[k] as string;
+  if (r.lickFrom === '교재' || r.lickFrom === '곡') out.lickFrom = r.lickFrom;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function toGoal(v: unknown): Goal | null {
   if (typeof v !== 'object' || v === null) return null;
   const g = v as Record<string, unknown>;
   if (![g.id, g.title, g.type, g.instrument, g.visibility, g.date].every(isText)) return null;
+  const details = toDetails(g.details);
   return {
     id: g.id as string,
     title: g.title as string,
-    type: g.type as string,
+    type: g.type === '서적' ? '교재' : (g.type as string), // 예전 이름 '서적'은 '교재'로 바꿔 불러옴
     instrument: g.instrument as string,
     visibility: g.visibility as string,
     date: g.date as string,
     done: g.done === true,
+    ...(details ? { details } : {}),
     ...(isText(g.recordingUri) ? { recordingUri: g.recordingUri } : {}),
   };
 }

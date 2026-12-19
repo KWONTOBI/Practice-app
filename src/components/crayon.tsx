@@ -1,0 +1,85 @@
+// 크레용 느낌 기본 부품: 글씨(CText), 상자(CrayonBox), 버튼(CButton), 칩(Chips), 입력칸(CInput)
+import { ReactNode } from 'react';
+import {
+  Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
+} from 'react-native';
+import { colors, crayonPalette, fonts, wobbly } from '../theme';
+
+// 개구 글씨체는 같은 크기에서 작아 보여서 기본 크기를 조금 키움
+export function CText({ bold, style, ...rest }: TextProps & { bold?: boolean }) {
+  return <Text {...rest} style={[{ fontFamily: bold ? fonts.bold : fonts.regular, fontSize: 18, color: colors.ink }, style]} />;
+}
+
+// 크레용으로 그린 상자: 굵은 테두리 + 뒤에 살짝 비껴 칠한 색(스티커 느낌)
+export function CrayonBox({ children, color = colors.card, shadow = colors.ink, shape = 0, style, tilt = 0 }: {
+  children: ReactNode; color?: string; shadow?: string; shape?: number; style?: StyleProp<ViewStyle>; tilt?: number;
+}) {
+  return (
+    <View style={[{ transform: [{ rotate: `${tilt}deg` }] }, style]}>
+      <View style={[StyleSheet.absoluteFill, wobbly(shape), { backgroundColor: shadow, top: 4, left: 3, right: -3, bottom: -4 }]} />
+      <View style={[wobbly(shape), { backgroundColor: color, borderWidth: 2.5, borderColor: colors.ink, padding: 14 }]}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+export function CButton({ label, onPress, color = colors.orange, textColor = colors.ink, disabled, small, accessibilityLabel, style, shape = 1 }: {
+  label: string; onPress: () => void; color?: string; textColor?: string; disabled?: boolean; small?: boolean;
+  accessibilityLabel?: string; style?: StyleProp<ViewStyle>; shape?: number;
+}) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [
+        s.btn, wobbly(shape), { backgroundColor: color, opacity: disabled ? 0.4 : 1 },
+        small && s.btnSmall, pressed && s.pressed, style,
+      ]}>
+      <CText bold style={{ color: textColor, fontSize: small ? 17 : 20 }}>{label}</CText>
+    </Pressable>
+  );
+}
+
+export function Chips({ items, value, onChange, label }: {
+  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string;
+}) {
+  return (
+    // flexGrow 0: 남는 세로 공간을 차지해 칩이 길쭉해지지 않게 / alignItems center: 칩 높이를 글자에 맞춤
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipRow} contentContainerStyle={s.chipRowInner}
+      accessibilityLabel={label}>
+      {items.map((it, i) => {
+        const on = value === it;
+        return (
+          <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+            style={({ pressed }) => [s.chip, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] }, on && s.chipOn,
+              pressed && s.pressed]}>
+            <CText bold={on} style={{ fontSize: 18 }}>{it}</CText>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+export function CInput({ style, ...rest }: TextInputProps & { style?: StyleProp<TextStyle> }) {
+  return <TextInput placeholderTextColor={colors.inkSoft} {...rest} style={[s.input, wobbly(2), style]} />;
+}
+
+export function Label({ children }: { children: ReactNode }) {
+  return <CText bold style={s.label}>{children}</CText>;
+}
+
+const s = StyleSheet.create({
+  btn: { borderWidth: 2.5, borderColor: colors.ink, paddingHorizontal: 16, paddingVertical: 8, minHeight: 44,
+    alignItems: 'center', justifyContent: 'center' },
+  btnSmall: { paddingHorizontal: 11, paddingVertical: 5, minHeight: 38 },
+  pressed: { transform: [{ scale: 0.95 }, { rotate: '-2deg' }] },
+  chipRow: { flexGrow: 0, marginBottom: 8 },
+  chipRowInner: { alignItems: 'center', paddingVertical: 3, paddingRight: 8 },
+  chip: { paddingHorizontal: 14, paddingVertical: 4, marginRight: 7, minHeight: 40, justifyContent: 'center',
+    borderWidth: 2, borderColor: colors.inkSoft, borderStyle: 'dashed', backgroundColor: colors.card },
+  chipOn: { borderStyle: 'solid', borderColor: colors.ink, borderWidth: 2.5, transform: [{ rotate: '-2deg' }] },
+  input: { borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff',
+    marginBottom: 8, fontFamily: fonts.regular, fontSize: 18, color: colors.ink, minHeight: 44 },
+  label: { fontSize: 17, color: colors.inkSoft, marginBottom: 2 },
+});

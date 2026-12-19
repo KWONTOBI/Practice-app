@@ -1,0 +1,16 @@
+import { clampBpm, beatMs, countInSchedule, isAccent, parseCountIn } from './countIn.ts';
+import assert from 'node:assert';
+assert.equal(clampBpm(10), 40);
+assert.equal(clampBpm(300), 240);
+assert.equal(clampBpm(99.6), 100);
+assert.equal(clampBpm(NaN), 80);
+assert.equal(beatMs(60), 1000);
+assert.equal(beatMs(120), 500);
+assert.deepEqual(countInSchedule({ bpm: 120, beats: 4 }), { beats: [0, 500, 1000, 1500], recordAt: 2000 });
+assert.equal(countInSchedule({ bpm: 60, beats: 8 }).recordAt, 8000);
+assert.deepEqual([0, 1, 2, 3, 4, 5].map(isAccent), [true, false, false, false, true, false]);
+assert.deepEqual(parseCountIn(null), { bpm: 80, beats: 4 });
+assert.deepEqual(parseCountIn('깨짐'), { bpm: 80, beats: 4 });
+assert.deepEqual(parseCountIn('{"bpm":500,"beats":8}'), { bpm: 240, beats: 8 });
+assert.deepEqual(parseCountIn('{"bpm":"빠름","beats":3}'), { bpm: 80, beats: 4 });
+console.log('메트로놈 테스트 통과 ✅');
