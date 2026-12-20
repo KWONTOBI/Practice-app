@@ -82,7 +82,7 @@
   - docs/: GitHub Pages용 개인정보처리방침(privacy.html)·이용약관(terms.html)·지원 페이지(index.html). [운영자 이름] [문의 이메일] [서버 지역] [시행일] 채우고 Pages 켜야 함
   - supabase/templates/otp-email.html: 인증번호 메일 디자인 (제목 "Practice and peace 인증번호 · Verification code"). 인증번호는 Supabase가 매번 자동으로 만드는 6자리({{ .Token }})
   - store/CHECKLIST.md(출시 전 할 일), store/listing.md(스토어 설명 문구 한/영)
-  - 앱 아이콘 시안 3개(A 공책+도장 / B P&P 손글씨 / C 기타 피크): store/icon-drafts/ (node store/icon-drafts/render.cjs 로 PNG 생성)
+  - 앱 아이콘 시안 3개(A 공책+도장 / B P&P 손글씨 / C 기타 피크) 중 A로 결정. B·C 시안 파일은 삭제함(깃 기록엔 남아 있음)
   - 남은 결정: 아이패드 지원(supportsTablet) 유지 여부
 - [x] 1.0 범위 확정 + 연습 기록 기능 5가지 (2026-12-20, 사용자가 "싹 다 진행" 승인)
   - 앱 아이콘 A(공책+도장) 적용: assets/ 아이콘·안드로이드 적응형(배경 #FFF7E2)·흑백·스플래시·파비콘. 다시 만들기: NODE_PATH=$(npm root -g) node store/icon-drafts/render-a.cjs (+ PIL로 크기 맞춤)
@@ -100,7 +100,7 @@
   - 목표 카드 버튼: 윗줄 녹음·듣기 / 아랫줄 ⏱ 타이머(최소 폭 고정)·🆚 비교·✏️·🗑 → 타이머 글자가 바뀌어도 줄이 왔다 갔다 하지 않음
   - 듣기 속도: 0.5~1.5배를 −0.1 / +0.1 버튼으로 (가운데 숫자 누르면 1.0배). src/components/PlayerBar.tsx의 stepRate
   - 도장 문구 "참 잘했어요" → "과업 완료!" (Stamp, 처음 안내 카드, 스토어 문구, 13개 언어)
-  - 카운트인 소리가 끊기던 문제: 박마다 소리를 따로 틀던 방식 → 카운트인 전체를 소리 파일 하나로 미리 그려 한 번만 재생 (src/countIn.ts renderCountIn, src/useCountIn.ts). 소리는 메트로놈 'beep'. assets/sounds/click*.wav는 이제 안 씀(지울지 사용자 확인 필요)
+  - 카운트인 소리가 끊기던 문제: 박마다 소리를 따로 틀던 방식 → 카운트인 전체를 소리 파일 하나로 미리 그려 한 번만 재생 (src/countIn.ts renderCountIn, src/useCountIn.ts). 소리는 메트로놈 'beep'. 예전 assets/sounds/click*.wav는 삭제함(사용자 승인)
   - 목표 추가 후 입력칸: 확실히 비우고(formKey로 새로 만듦), 안내 글씨(placeholder)를 흐리게 (colors.hint) → 직접 쓴 글씨와 헷갈리지 않게
   - 🆚 비교: 같은 곡 녹음이 3개 이상이면 처음·직전·지금 3개를 나란히 (practice.ts previousRecordingFor)
   - 참고: 파란 톱니 버튼과 검은 메뉴는 Expo Go 개발 도구(Tools button). 정식 앱엔 없음. 메뉴 안 "Tools button" 스위치로 숨길 수 있음
