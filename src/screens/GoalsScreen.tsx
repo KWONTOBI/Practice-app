@@ -7,7 +7,7 @@ import {
 import { Goal, renameGoal } from '../goals';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
-  addPractice, currentStreak, dayKey, firstRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
+  addPractice, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
   PRACTICE_LOG_KEY, REMINDER_KEY, sessionSeconds, TIMER_KEY, DEFAULT_REMINDER, type PracticeLog, type Reminder, type RunningTimer,
 } from '../practice';
 import { askReminderPermission, syncReminders } from '../reminders';
@@ -62,7 +62,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const recState = useAudioRecorderState(recorder);
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [countingId, setCountingId] = useState<string | null>(null);
-  const metronome = useCountIn();
+  const metronome = useCountIn(countIn);
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
@@ -146,7 +146,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     const first = firstRecordingFor(goals, goal);
     if (!first) return;
     stopListening();
-    setComparePair({ first, now: goal });
+    setComparePair({ first, previous: previousRecordingFor(goals, goal), now: goal });
   };
 
   const setRecording = (id: string, uri: string) => {
@@ -295,7 +295,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
                 timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}
-                canCompare={!!firstRecordingFor(goals, item)}
+                compare={!firstRecordingFor(goals, item) ? 'none' : previousRecordingFor(goals, item) ? 'three' : 'first'}
                 onTimer={() => onTimerPress(item)} onCompare={() => openCompare(item)}
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}

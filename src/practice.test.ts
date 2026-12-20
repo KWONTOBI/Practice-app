@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   addDays, addPractice, bestStreak, currentStreak, dayKey, DEFAULT_REMINDER, firstRecordingFor, formatDuration, hoursMinutes,
-  MAX_SESSION_SEC, monthGrid, monthSummary, parsePracticeLog, parseReminder, parseTimer, pieceKey, practiceDays,
+  MAX_SESSION_SEC, monthGrid, previousRecordingFor, monthSummary, parsePracticeLog, parseReminder, parseTimer, pieceKey, practiceDays,
   reminderPlan, sessionSeconds,
 } from './practice.ts';
 import { parseGoals, type Goal } from './goals.ts';
@@ -83,6 +83,9 @@ assert.equal(firstRecordingFor(all, { ...now, recordingUri: undefined }), null);
 const lick1 = g({ id: '1', type: '릭', title: 'Lick A', recordingUri: 'a', date: '2026-12-01' });
 const lick2 = g({ id: '2', type: '릭', title: 'Lick B', recordingUri: 'b', date: '2026-12-02' });
 assert.equal(firstRecordingFor([lick1, lick2], lick2), null); // 제목이 다른 릭은 다른 것
+assert.equal(previousRecordingFor(all, now)?.id, mid.id); // 세 번째 녹음 → 직전은 두 번째
+assert.equal(previousRecordingFor(all, mid), null); // 두 번째 녹음 → 직전 = 처음이라 따로 없음
+assert.equal(previousRecordingFor(all, first), null);
 
 // 연습 알림
 assert.deepEqual(parseReminder(null), DEFAULT_REMINDER);

@@ -158,6 +158,16 @@ export function firstRecordingFor(goals: Goal[], goal: Goal): Goal | null {
   return earlier[0] ?? null;
 }
 
+/** 이 목표 바로 전에 녹음한 같은 연습 거리 (직전 연습). 처음 녹음과 같으면 null (따로 보여 줄 필요 없음) */
+export function previousRecordingFor(goals: Goal[], goal: Goal): Goal | null {
+  const first = firstRecordingFor(goals, goal);
+  if (!first) return null;
+  const key = pieceKey(goal);
+  const before = goals.filter((g) => g.id !== goal.id && g.recordingUri && order(g) < order(goal) && pieceKey(g) === key);
+  const prev = before.reduce((a, b) => (order(b) > order(a) ? b : a));
+  return prev.id === first.id ? null : prev;
+}
+
 // ── 연습 알림 ─────────────────────────────
 export type Reminder = { on: boolean; hour: number; minute: number };
 export const DEFAULT_REMINDER: Reminder = { on: false, hour: 20, minute: 0 };

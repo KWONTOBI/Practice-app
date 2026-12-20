@@ -29,7 +29,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 교재·앨범·곡·릭 중에서 오늘 연습할 것을 정하고 선언하세요. 선언은 스스로에게 강한 동기가 돼요.
 
 🎙️ 카운트인 후 녹음
-메트로놈이 4박 또는 8박을 세어 준 뒤 녹음이 시작돼요. 다 하면 "참 잘했어요" 도장!
+메트로놈이 4박 또는 8박을 세어 준 뒤 녹음이 시작돼요. 다 하면 "과업 완료!" 도장!
 
 🎸 튜너
 기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을.
@@ -77,7 +77,7 @@ Practice and peace is a motivation app for musicians.
 Pick what you'll practice today — a method book, an album, a song or a lick — and declare it. A declared goal is a promise that keeps you going.
 
 🎙️ Count-in, then record
-The metronome counts 4 or 8 beats, then recording starts. Finish your goal and get a "Well done!" stamp.
+The metronome counts 4 or 8 beats, then recording starts. Finish your goal and get a "Task done!" stamp.
 
 🎸 Tuner
 Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once.

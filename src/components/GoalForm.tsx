@@ -17,6 +17,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
   const [visibility, setVisibility] = useState<string>('나만');
   const [title, setTitle] = useState('');
   const [d, setD] = useState<GoalDetails>({});
+  const [formKey, setFormKey] = useState(0); // 추가하면 숫자를 바꿔서 입력칸을 새로 만듦 (폰에 남은 글자까지 확실히 비움)
   const set = (k: keyof GoalDetails) => (v: string) => setD((prev) => ({ ...prev, [k]: v }));
 
   const add = () => {
@@ -33,6 +34,8 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
     });
     setTitle('');
     setD({});
+    setCustomType('');
+    setFormKey((k) => k + 1);
   };
 
   const bookFields = (
@@ -53,6 +56,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
 
       <Label>{t('연습 종류')}</Label>
       <Chips items={GOAL_TYPES} value={type} onChange={(v) => { setType(v); setD({}); }} label={t('연습 종류')} show={tx} />
+      <View key={formKey}>
       {type === '교재' && bookFields}
       {type === '앨범' && (
         <>
@@ -84,6 +88,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
       {type === OTHER && (
         <CInput placeholder={t('종류 직접 입력 (예: 스케일, 청음)')} value={customType} onChangeText={setCustomType} accessibilityLabel={t('연습 종류')} />
       )}
+      </View>
 
       {/* 공개 범위는 공유 기능(1.1)과 함께 보임. 그전엔 모두 '나만' */}
       {SHARING_ENABLED && <>

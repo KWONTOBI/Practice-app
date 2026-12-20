@@ -1,10 +1,15 @@
-// 녹음 듣기 조절: 5초 뒤로 / 재생·일시정지 / 5초 앞으로, 진행 막대, 속도 조절
+// 녹음 듣기 조절: 5초 뒤로 / 재생·일시정지 / 5초 앞으로, 진행 막대, 속도 조절(0.1배씩)
 import { StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
-export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+export const RATE_MIN = 0.5;
+export const RATE_MAX = 1.5;
+export const RATE_STEP = 0.1;
+/** 속도를 0.1배씩 올리거나 내리기 (0.5~1.5배, 소수점 오차 없이) */
+export const stepRate = (rate: number, dir: 1 | -1) =>
+  Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round((rate + dir * RATE_STEP) * 10) / 10));
 export const SKIP_SECONDS = 5;
 export const fmt = (sec: number) => {
   const t = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -32,10 +37,12 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
       <CText style={s.time}>{fmt(current)} / {fmt(duration)}</CText>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         <CText style={{ fontSize: 16, color: colors.inkSoft }}>{t('속도')}</CText>
-        {SPEEDS.map((r) => (
-          <CButton key={r} small label={`${r}x`} onPress={() => onRate(r)} accessibilityLabel={t('{n}배속', { n: r })}
-            color={r === rate ? colors.yellow : colors.card} shape={r * 4} />
-        ))}
+        <CButton small label="−0.1" color={colors.card} onPress={() => onRate(stepRate(rate, -1))} disabled={rate <= RATE_MIN}
+          accessibilityLabel={t('0.1배 느리게')} />
+        <CButton small label={`${rate.toFixed(1)}x`} color={rate === 1 ? colors.card : colors.yellow} onPress={() => onRate(1)}
+          accessibilityLabel={t('{n}배속 (누르면 1배속으로)', { n: rate.toFixed(1) })} style={{ minWidth: 64 }} />
+        <CButton small label="+0.1" color={colors.card} onPress={() => onRate(stepRate(rate, 1))} disabled={rate >= RATE_MAX}
+          accessibilityLabel={t('0.1배 빠르게')} />
       </View>
     </View>
   );

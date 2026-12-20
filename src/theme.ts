@@ -4,6 +4,7 @@ export const colors = {
   card: '#FFFDF6',
   ink: '#3B2F2F', // 진한 갈색 크레용 (검정보다 부드러움)
   inkSoft: '#7A6A5F',
+  hint: '#BCAE9F', // 입력칸 안내 글씨 (흐리게)
   red: '#E4572E',
   orange: '#FF9F1C',
   yellow: '#FFD166',

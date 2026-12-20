@@ -1,5 +1,5 @@
-// 🆚 처음 vs 지금: 같은 곡(같은 연습 거리)의 가장 처음 녹음과 이번 녹음을 나란히 듣기.
-// 하나를 틀면 다른 하나는 멈춰서, 번갈아 누르며 비교할 수 있음.
+// 🆚 처음 vs 지금: 같은 곡(같은 연습 거리)의 가장 처음 녹음, 직전 녹음, 이번 녹음을 나란히 듣기.
+// 하나를 틀면 나머지는 멈춰서, 번갈아 누르며 비교할 수 있음. (녹음이 2개뿐이면 처음·지금만)
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -10,40 +10,44 @@ import { describeGoal, Goal } from '../goals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
-export type ComparePair = { first: Goal; now: Goal };
+export type ComparePair = { first: Goal; previous: Goal | null; now: Goal };
 
 export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onClose: () => void }) {
   const { t, tx } = useI18n();
   const a = useAudioPlayer();
   const b = useAudioPlayer();
+  const c = useAudioPlayer();
   const firstUri = pair?.first.recordingUri;
+  const prevUri = pair?.previous?.recordingUri;
   const nowUri = pair?.now.recordingUri;
 
   useEffect(() => {
     if (firstUri) a.replace({ uri: firstUri });
+    if (prevUri) c.replace({ uri: prevUri });
     if (nowUri) b.replace({ uri: nowUri });
-  }, [a, b, firstUri, nowUri]);
+  }, [a, b, c, firstUri, prevUri, nowUri]);
 
-  const close = () => { a.pause(); b.pause(); onClose(); };
+  const close = () => { a.pause(); b.pause(); c.pause(); onClose(); };
   if (!pair) return null;
   const desc = describeGoal(pair.now.type, pair.now.details, t);
   return (
-    <Sheet visible onClose={close} title={`🆚 ${t('처음 vs 지금')}`}>
+    <Sheet visible onClose={close} title={`🆚 ${pair.previous ? t('처음 · 직전 · 지금') : t('처음 vs 지금')}`}>
       <CText style={s.what}>{pair.now.title}{desc ? `\n${desc}` : ''}{`\n${tx(pair.now.instrument)}`}</CText>
-      <Side label={`🌱 ${t('처음')}`} date={pair.first.date} player={a} other={b} color={colors.sky} />
-      <Side label={`🌳 ${t('지금')}`} date={pair.now.date} player={b} other={a} color={colors.yellow} />
+      <Side label={`🌱 ${t('처음')}`} date={pair.first.date} player={a} others={[b, c]} color={colors.sky} />
+      {pair.previous && <Side label={`🌿 ${t('직전')}`} date={pair.previous.date} player={c} others={[a, b]} color={colors.green} />}
+      <Side label={`🌳 ${t('지금')}`} date={pair.now.date} player={b} others={[a, c]} color={colors.yellow} />
       <CText style={s.tip}>{t('번갈아 들어 보면 그동안 얼마나 늘었는지 들려요. 👂')}</CText>
     </Sheet>
   );
 }
 
-function Side({ label, date, player, other, color }: { label: string; date: string; player: AudioPlayer; other: AudioPlayer; color: string }) {
+function Side({ label, date, player, others, color }: { label: string; date: string; player: AudioPlayer; others: AudioPlayer[]; color: string }) {
   const { t } = useI18n();
   const st = useAudioPlayerStatus(player);
   const pct = st.duration > 0 ? Math.min(100, (st.currentTime / st.duration) * 100) : 0;
   const toggle = () => {
     if (st.playing) return player.pause();
-    other.pause();
+    others.forEach((o) => o.pause());
     if (st.didJustFinish || (st.duration > 0 && st.currentTime >= st.duration - 0.05)) player.seekTo(0);
     player.play();
   };

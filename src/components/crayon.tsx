@@ -75,7 +75,8 @@ export function OptionChips<T extends string | number>({ options, value, onChang
 }
 
 export function CInput({ style, ...rest }: TextInputProps & { style?: StyleProp<TextStyle> }) {
-  return <TextInput placeholderTextColor={colors.inkSoft} {...rest} style={[s.input, wobbly(2), style]} />;
+  // 안내 글씨(placeholder)는 흐리게 → 직접 쓴 글씨와 헷갈리지 않게
+  return <TextInput placeholderTextColor={colors.hint} {...rest} style={[s.input, wobbly(2), style]} />;
 }
 
 export function Label({ children }: { children: ReactNode }) {
