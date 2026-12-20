@@ -12,8 +12,18 @@ import { useMetronome } from './src/metronome/useMetronome';
 import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors } from './src/theme';
 import { AuthProvider } from './src/auth/AuthProvider';
+import { I18nProvider, useI18n } from './src/i18n/I18nProvider';
 
 export default function App() {
+  return (
+    <I18nProvider>
+      <Main />
+    </I18nProvider>
+  );
+}
+
+function Main() {
+  const i18n = useI18n();
   const [fontsLoaded, fontError] = useFonts({ Gaegu_400Regular, Gaegu_700Bold });
   const [tab, setTab] = useState<TabId>('goals');
   // 메트로놈은 메트로놈 탭·플레이어 탭이 같이 쓰므로 여기(맨 위)에 둠
@@ -28,7 +38,7 @@ export default function App() {
     if (metroLoaded) saveSetting(TOOL_KEYS.metronome, metro).catch(() => {});
   }, [metro, metroLoaded]);
 
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
+  if ((!fontsLoaded && !fontError) || !i18n.ready) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
 
   // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면을 모두 띄워 두고, 안 보이는 화면만 숨김
   const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];

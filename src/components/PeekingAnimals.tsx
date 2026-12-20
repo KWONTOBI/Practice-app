@@ -3,17 +3,20 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
 import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
+import { msg } from '../i18n/fill';
 
 const ANIMALS = ['🦕', '🦖', '🐰', '🐻', '🐥', '🐱', '🐶', '🐼', '🦒', '🐢', '🦔', '🐸'];
-const CHEERS = ['화이팅!', '연습 최고!', '오늘도 한 걸음!', '멋져요!', '한 번 더?', '좋은 소리~', ''];
+const CHEERS = [msg('화이팅!'), msg('연습 최고!'), msg('오늘도 한 걸음!'), msg('멋져요!'), msg('한 번 더?'), msg('좋은 소리~'), null];
 type Edge = 'bottom' | 'left' | 'right';
-type Peek = { emoji: string; edge: Edge; pos: number; cheer: string };
+type Peek = { emoji: string; edge: Edge; pos: number; cheer: (typeof CHEERS)[number] };
 
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const useNative = Platform.OS !== 'web';
 const SIZE = 64;
 
 export function PeekingAnimals({ enabled }: { enabled: boolean }) {
+  const { t } = useI18n();
   const [peek, setPeek] = useState<Peek | null>(null);
   const [v] = useState(() => new Animated.Value(0));
 
@@ -54,7 +57,7 @@ export function PeekingAnimals({ enabled }: { enabled: boolean }) {
       <Animated.View style={[s.animal, place]}>
         {!!peek.cheer && peek.edge === 'bottom' && (
           <Animated.View style={[s.bubble, { opacity: v }]}>
-            <CText bold style={{ fontSize: 15 }}>{peek.cheer}</CText>
+            <CText bold style={{ fontSize: 15 }}>{t(peek.cheer)}</CText>
           </Animated.View>
         )}
         <CText style={s.emoji}>{peek.emoji}</CText>

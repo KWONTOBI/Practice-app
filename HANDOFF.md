@@ -4,7 +4,8 @@
 악기 연주자가 그날의 연습 목표(교재/앨범/곡/릭/기타)를 선언하고, 녹음을 업로드하면 다른 이용자가 듣고 별점으로 피드백.
 
 ## 결정사항
-- 앱 이름: **Practice and peace** (app.json의 name, 2026-12-20 변경). 폴더·저장소·slug·저장 키(practice-app/...)는 그대로 둠 (바꾸면 저장된 목표가 사라짐)
+- 앱 이름: 홈 화면 아이콘 밑 이름은 **Practice&P's** (app.json의 name), 그 밖(웹 제목·설정창·메일 등)은 **Practice and peace** (app.json의 web.name, SettingsSheet의 APP_NAME). 2026-12-20 결정. 폴더·저장소·slug·저장 키(practice-app/...)는 그대로 둠 (바꾸면 저장된 목표가 사라짐)
+- 언어: 한국어가 원본. 영어·일본어·중국어(간체)·스페인어·러시아어·포르투갈어·힌디어·독일어·프랑스어·네덜란드어·이탈리아어·인도네시아어·태국어 지원. 처음엔 폰 언어를 따라가고(지원 안 하면 한국어), 목표 탭 ⚙️ 설정에서 바꿀 수 있음 (기기에 저장)
 - 악기: 어쿠스틱 기타, 일렉 기타, 베이스, 드럼, 피아노, 보컬, 바이올린, 관악기, 기타(=그 밖, 직접입력)
 - 목표 종류: 교재, 앨범, 곡, 릭, 기타(직접입력). 옛 데이터의 '서적'은 '교재'로 자동 변환
   - 교재: 교재 이름(필수) + 페이지/챕터 / 앨범: 아티스트+앨범(필수) / 곡: 아티스트+곡(필수), 수록 앨범(선택)
@@ -63,10 +64,18 @@
   - 웹(가짜 Supabase 응답)으로 확인함: 이메일 검사·429 안내·60초 다시 받기·틀린 번호 안내·프로필 만들기·중복 닉네임 안내·새로고침 후 로그인 유지·고치기·로그아웃·탈퇴 확인창. .env 없을 때 안내 문구
   - Supabase 설정 할 일: 이메일 템플릿 2개("Magic link or OTP", "Confirm sign up")에 {{ .Token }} 넣기. 기본 메일 발송은 프로젝트 팀원 이메일로만 가고 시간당 몇 통 제한 → 출시 전 SMTP(Resend 등) 연결 필요
   - 다음 할 일: 사용자가 Supabase 프로젝트 만들고 아이폰에서 실제 메일 로그인 확인
+- [x] 번역(다국어) + ⚙️ 설정창 (2026-12-20)
+  - 직접 만든 작은 모듈: src/i18n/ (messages.ts = 한국어 원문 목록이자 번역 키, locales/xx.ts = 언어별 번역, I18nProvider.tsx = useI18n()의 t()/tx(), languages.ts = 언어 목록·폰 언어 고르기)
+  - 화면 문장은 t('한국어 원문'), 저장된 값(악기·목표 종류·공개 범위)은 tx(값)으로 보여 줌. 저장 값 자체는 한국어 그대로
+  - 새 문장 추가 순서: 화면에 t('…') → messages.ts에 추가 → 13개 locales 파일에 번역 추가 (빠지면 npx tsc가 알려 줌) → node src/i18n.test.ts
+  - 폰 언어 읽기: expo-localization. 선택은 practice-app/language/v1 에 'auto' 또는 언어 코드로 저장
+  - 번역은 기계 초안 → 원어민 검토 필요. 개구 글씨체는 한글·영문만 있어서 다른 글자는 폰 기본 글씨로 보임
+  - 닉네임 규칙은 아직 한글·영문·숫자·_ 만 (일본어·중국어 등 닉네임 불가). 바꾸려면 앱+서버 SQL 같이 고쳐야 함
+  - 메일 발송: Gmail SMTP로 연결 예정 (사용자가 Supabase 대시보드에서 설정, 앱 비밀번호는 대시보드에만)
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts

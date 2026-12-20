@@ -1,6 +1,10 @@
 // 연습 목표 데이터 모양, 목표 종류별 상세 정보, 저장된 글자(JSON)를 안전하게 목표 목록으로 바꾸는 함수.
 // 저장 데이터가 깨져 있어도 앱이 꺼지지 않도록, 이상한 값은 버리고 정상인 것만 남김.
 
+import { koT, msg, type Translate } from './i18n/fill.ts';
+import type { Msg } from './i18n/messages.ts';
+
+// 아래 목록의 글자(교재·앨범·악기 이름 등)는 저장되는 값이라 한국어 그대로 저장하고, 화면에 보일 때만 번역함 (useI18n().tx)
 export const GOAL_TYPES = ['교재', '앨범', '곡', '릭', '기타'] as const;
 export const LICK_SOURCES = ['교재', '곡'] as const;
 export type LickSource = (typeof LICK_SOURCES)[number];
@@ -35,6 +39,7 @@ export const TITLE_MAX = 60;
 
 /** 악기 목록 (목표 만들기·프로필이 같이 씀). '기타'는 "그 밖의 것"이라 직접 입력 */
 export const OTHER_INSTRUMENT = '기타';
+export const VISIBILITY = ['나만', '친구만', '우리팀만', '모두'] as const;
 export const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER_INSTRUMENT] as const;
 
 /** 목표 제목 다듬기: 앞뒤 공백·줄바꿈 정리, 너무 길면 자름. 비어 있으면 null (저장 안 함) */
@@ -71,29 +76,29 @@ export function cleanDetails(type: string, d: GoalDetails): GoalDetails | undefi
 }
 
 // 꼭 필요한 칸이 비었으면 안내 문구, 괜찮으면 null
-export function validateDetails(type: string, d: GoalDetails = {}): string | null {
-  if (type === '교재' && !isText(d.book)) return '교재 이름을 적어 주세요';
-  if (type === '앨범' && !isText(d.artist)) return '아티스트(누구의 앨범인지)를 적어 주세요';
-  if (type === '앨범' && !isText(d.album)) return '앨범 이름을 적어 주세요';
-  if (type === '곡' && !isText(d.artist)) return '아티스트(누구의 곡인지)를 적어 주세요';
-  if (type === '곡' && !isText(d.song)) return '곡 이름을 적어 주세요';
+export function validateDetails(type: string, d: GoalDetails = {}): Msg | null {
+  if (type === '교재' && !isText(d.book)) return msg('교재 이름을 적어 주세요');
+  if (type === '앨범' && !isText(d.artist)) return msg('아티스트(누구의 앨범인지)를 적어 주세요');
+  if (type === '앨범' && !isText(d.album)) return msg('앨범 이름을 적어 주세요');
+  if (type === '곡' && !isText(d.artist)) return msg('아티스트(누구의 곡인지)를 적어 주세요');
+  if (type === '곡' && !isText(d.song)) return msg('곡 이름을 적어 주세요');
   if (type === '릭') {
-    if (d.lickFrom === '교재' && !isText(d.book)) return '릭을 가져온 교재 이름을 적어 주세요';
-    if (d.lickFrom === '곡' && !isText(d.song)) return '릭을 가져온 곡 이름을 적어 주세요';
-    if (d.lickFrom !== '교재' && d.lickFrom !== '곡') return '릭을 어디서 가져왔는지 골라 주세요';
+    if (d.lickFrom === '교재' && !isText(d.book)) return msg('릭을 가져온 교재 이름을 적어 주세요');
+    if (d.lickFrom === '곡' && !isText(d.song)) return msg('릭을 가져온 곡 이름을 적어 주세요');
+    if (d.lickFrom !== '교재' && d.lickFrom !== '곡') return msg('릭을 어디서 가져왔는지 골라 주세요');
   }
   return null;
 }
 
 // 카드에 보여줄 한 줄 설명
-export function describeGoal(type: string, d?: GoalDetails): string {
+export function describeGoal(type: string, d?: GoalDetails, t: Translate = koT): string {
   if (!d) return '';
   const book = [d.book && `『${d.book}』`, d.bookPart].filter(Boolean).join(' ');
   if (type === '교재') return book;
   if (type === '앨범') return [d.artist, d.album && `『${d.album}』`].filter(Boolean).join(' · ');
   if (type === '곡') return [d.artist, d.album && `『${d.album}』`, d.song && `「${d.song}」`].filter(Boolean).join(' · ');
-  if (type === '릭' && d.lickFrom === '교재') return `출처: 교재 ${book}`.trim();
-  if (type === '릭' && d.lickFrom === '곡') return `출처: 곡 ${[d.artist, d.song && `「${d.song}」`].filter(Boolean).join(' ')}`.trim();
+  if (type === '릭' && d.lickFrom === '교재') return t('출처: 교재 {book}', { book }).trim();
+  if (type === '릭' && d.lickFrom === '곡') return t('출처: 곡 {song}', { song: [d.artist, d.song && `「${d.song}」`].filter(Boolean).join(' ') }).trim();
   return '';
 }
 

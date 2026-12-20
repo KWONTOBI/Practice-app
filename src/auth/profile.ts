@@ -1,5 +1,7 @@
 // 로그인·프로필 계산 로직 (화면·서버와 떨어진 순수 함수라 node 로 바로 테스트 가능)
 import { INSTRUMENTS, OTHER_INSTRUMENT } from '../goals.ts';
+import { koT, msg, type Translate } from '../i18n/fill.ts';
+import type { Msg } from '../i18n/messages.ts';
 
 export type Profile = { nickname: string; instrument: string };
 
@@ -24,12 +26,12 @@ export function cleanCode(raw: string): string | null {
   return d.length >= 6 && d.length <= 10 ? d : null;
 }
 
-/** 닉네임 검사: 문제가 있으면 한국어 안내, 괜찮으면 null */
-export function validateNickname(raw: string): string | null {
+/** 닉네임 검사: 문제가 있으면 안내 문구(t로 번역), 괜찮으면 null */
+export function validateNickname(raw: string, t: Translate = koT): string | null {
   const n = raw.trim();
-  if (n.length < NICKNAME_MIN) return `닉네임은 ${NICKNAME_MIN}글자 이상이에요`;
-  if (n.length > NICKNAME_MAX) return `닉네임은 ${NICKNAME_MAX}글자까지예요`;
-  if (!NICKNAME_RE.test(n)) return '닉네임은 한글·영문·숫자·밑줄(_)만 쓸 수 있어요 (띄어쓰기 X)';
+  if (n.length < NICKNAME_MIN) return t('닉네임은 {n}글자 이상이에요', { n: NICKNAME_MIN });
+  if (n.length > NICKNAME_MAX) return t('닉네임은 {n}글자까지예요', { n: NICKNAME_MAX });
+  if (!NICKNAME_RE.test(n)) return t('닉네임은 한글·영문·숫자·밑줄(_)만 쓸 수 있어요 (띄어쓰기 X)');
   return null;
 }
 
@@ -61,26 +63,26 @@ export function resendLeft(sentAt: number | null, now: number): number {
   return Math.max(0, Math.ceil(RESEND_SECONDS - (now - sentAt) / 1000));
 }
 
-/** Supabase 가 준 오류 → 사용자에게 보여줄 쉬운 한국어 */
-export function authErrorMessage(err: unknown): string {
+/** Supabase 가 준 오류 → 사용자에게 보여줄 쉬운 안내 (한국어 원문 = 번역 키, 화면에서 t()로 번역) */
+export function authErrorMessage(err: unknown): Msg {
   const e = (err && typeof err === 'object' ? err : {}) as { code?: unknown; status?: unknown; message?: unknown; name?: unknown };
   const code = typeof e.code === 'string' ? e.code : '';
-  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : '';
-  if (code === '23505') return '이미 누가 쓰고 있는 닉네임이에요. 다른 걸로 골라 주세요';
-  if (code === '23514') return '닉네임은 한글·영문·숫자·밑줄(_) 2~12자, 악기는 20자까지예요';
-  if (code === '42501') return '권한이 없어요. 다시 로그인해 주세요';
-  if (code === 'otp_expired' || msg.includes('expired') || (msg.includes('invalid') && msg.includes('token'))) {
-    return '인증번호가 틀렸거나 시간이 지났어요. 다시 확인하거나 새로 받아 주세요';
+  const text = typeof e.message === 'string' ? e.message.toLowerCase() : '';
+  if (code === '23505') return msg('이미 누가 쓰고 있는 닉네임이에요. 다른 걸로 골라 주세요');
+  if (code === '23514') return msg('닉네임은 한글·영문·숫자·밑줄(_) 2~12자, 악기는 20자까지예요');
+  if (code === '42501') return msg('권한이 없어요. 다시 로그인해 주세요');
+  if (code === 'otp_expired' || text.includes('expired') || (text.includes('invalid') && text.includes('token'))) {
+    return msg('인증번호가 틀렸거나 시간이 지났어요. 다시 확인하거나 새로 받아 주세요');
   }
-  if (e.status === 429 || code.includes('rate_limit') || msg.includes('rate limit')) {
-    return '요청이 너무 많아요. 잠시(1분쯤) 뒤에 다시 해 주세요';
+  if (e.status === 429 || code.includes('rate_limit') || text.includes('rate limit')) {
+    return msg('요청이 너무 많아요. 잠시(1분쯤) 뒤에 다시 해 주세요');
   }
-  if (code === 'email_address_invalid' || (msg.includes('invalid') && msg.includes('email'))) return '이메일 주소를 다시 확인해 주세요';
+  if (code === 'email_address_invalid' || (text.includes('invalid') && text.includes('email'))) return msg('이메일 주소를 다시 확인해 주세요');
   // Supabase 기본 메일 발송은 프로젝트 팀원 이메일로만 보내짐 (실제 메일 서버 연결 전까지)
-  if (code === 'email_address_not_authorized') return '아직 이 이메일로는 보낼 수 없어요 (지금은 Supabase 가입 이메일로만 테스트 가능)';
-  if (code === 'signup_disabled' || code === 'otp_disabled') return '지금은 새로 가입할 수 없어요';
-  if (e.name === 'AuthRetryableFetchError' || msg.includes('network') || msg.includes('failed to fetch') || msg.includes('fetch failed')) {
-    return '인터넷 연결을 확인해 주세요';
+  if (code === 'email_address_not_authorized') return msg('아직 이 이메일로는 보낼 수 없어요 (지금은 Supabase 가입 이메일로만 테스트 가능)');
+  if (code === 'signup_disabled' || code === 'otp_disabled') return msg('지금은 새로 가입할 수 없어요');
+  if (e.name === 'AuthRetryableFetchError' || text.includes('network') || text.includes('failed to fetch') || text.includes('fetch failed')) {
+    return msg('인터넷 연결을 확인해 주세요');
   }
-  return '문제가 생겼어요. 잠시 후 다시 해 주세요';
+  return msg('문제가 생겼어요. 잠시 후 다시 해 주세요');
 }

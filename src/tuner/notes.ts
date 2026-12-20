@@ -7,7 +7,8 @@ export const IN_TUNE_CENTS = 5; // ±5센트 안이면 "맞음"
 
 const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
-const SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
+// 계이름은 한국어 원문 = 번역 키 (화면에서 t()로 번역: 영어 Do, 일본어 ド …)
+const SOLFEGE = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'] as const;
 
 export const clampA4 = (a: number) => (Number.isFinite(a) ? Math.min(A4_MAX, Math.max(A4_MIN, Math.round(a))) : A4_DEFAULT);
 export const midiToFreq = (midi: number, a4 = A4_DEFAULT) => a4 * 2 ** ((midi - 69) / 12);

@@ -15,6 +15,8 @@ import {
 } from '../tuner/tunings';
 import { useMic } from '../tuner/useMic';
 import { loadSetting, saveSetting, TOOL_KEYS } from '../storage';
+import { useI18n } from '../i18n/I18nProvider';
+import type { Translate } from '../i18n/fill';
 
 type Reading = { freq: number; at: number };
 const HOLD_MS = 1500; // 소리가 끊겨도 잠깐 결과를 남겨둠
@@ -31,6 +33,7 @@ export function TunerScreen({ active }: { active: boolean }) {
   const [poly, setPoly] = useState<(PolyString & { at: number })[]>([]);
   const { showDialog, dialogView } = useDialog();
   const refPlayer = useAudioPlayer();
+  const { t } = useI18n();
 
   const tuning = cfg.instrument === 'chromatic' ? undefined : findTuning(cfg.instrument, cfg.tuningId);
   const midis = tuning ? tuningMidis(tuning) : [];
@@ -94,8 +97,8 @@ export function TunerScreen({ active }: { active: boolean }) {
     ring.current.clear();
     recent.current = [];
     const r = await startMic();
-    if (r === 'denied') showDialog('마이크 권한이 필요해요', '설정에서 이 앱의 마이크를 허용해 주세요.');
-    else if (r === 'error') showDialog('마이크를 켜지 못했어요', '다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.');
+    if (r === 'denied') showDialog(t('마이크 권한이 필요해요'), t('설정에서 이 앱의 마이크를 허용해 주세요.'));
+    else if (r === 'error') showDialog(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
   };
 
   const playRef = async (midi: number) => {
@@ -109,7 +112,7 @@ export function TunerScreen({ active }: { active: boolean }) {
       refPlayer.replace({ uri: writeTempWav('ref-tone', synthPluck(midiToFreq(midi, cfg.a4), sr), sr) });
       refPlayer.play();
     } catch {
-      showDialog('기준음을 재생하지 못했어요');
+      showDialog(t('기준음을 재생하지 못했어요'));
     }
   };
 
@@ -126,7 +129,7 @@ export function TunerScreen({ active }: { active: boolean }) {
   // ── 화면에 보여줄 값 계산 ──
   const fresh = listening ? reading : null;
   let big = '—';
-  let bigSub = listening ? '소리를 내 보세요 🎵' : '아래 🎤 버튼을 눌러 시작';
+  let bigSub = listening ? t('소리를 내 보세요 🎵') : t('아래 🎤 버튼을 눌러 시작');
   let cents: number | null = null;
   let targetIdx = -1;
   if (fresh) {
@@ -135,36 +138,37 @@ export function TunerScreen({ active }: { active: boolean }) {
       const target = midis[targetIdx];
       cents = centsBetween(fresh.freq, midiToFreq(target, cfg.a4));
       big = noteName(target, tuning.flats);
-      bigSub = `${midis.length - targetIdx}번 줄 (${noteLabel(target, tuning.flats)} · ${solfege(target)}) — ${fresh.freq.toFixed(1)}Hz`;
+      bigSub = `${t('{n}번 줄', { n: midis.length - targetIdx })} (${noteLabel(target, tuning.flats)} · ${t(solfege(target))}) — ${fresh.freq.toFixed(1)}Hz`;
     } else {
       const n = nearestNote(fresh.freq, cfg.a4);
       cents = n.cents;
       big = noteName(n.midi);
-      bigSub = `${octaveOf(n.midi)}옥타브 · ${solfege(n.midi)} — ${fresh.freq.toFixed(1)}Hz`;
+      bigSub = `${t('{n}옥타브', { n: octaveOf(n.midi) })} · ${t(solfege(n.midi))} — ${fresh.freq.toFixed(1)}Hz`;
     }
   }
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenScroll title="🎸 튜너" sub="줄을 하나씩 맞추거나, 한 번에 촤랑~ 쳐서 맞춰요">
+      <ScreenScroll title={`🎸 ${t('튜너')}`} sub={t('줄을 하나씩 맞추거나, 한 번에 촤랑~ 쳐서 맞춰요')}>
         <CrayonBox style={gap} shadow={colors.sky}>
-          <Label>악기</Label>
-          <OptionChips options={INSTRUMENTS} value={cfg.instrument} onChange={(v) => update({ instrument: v })} label="악기" />
+          <Label>{t('악기')}</Label>
+          <OptionChips options={INSTRUMENTS.map((o) => ({ id: o.id, label: t(o.label) }))} value={cfg.instrument}
+            onChange={(v) => update({ instrument: v })} label={t('악기')} />
           {tuning && (
             <>
-              <Label>튜닝</Label>
-              <OptionChips options={tuningsFor(cfg.instrument).map((t) => ({ id: t.id, label: t.name }))} value={tuning.id}
-                onChange={(v) => update({ tuningId: v })} label="튜닝" />
-              {!!tuning.tip && <CText style={s.tip}>💡 {tuning.tip}</CText>}
-              <Label>방식</Label>
-              <OptionChips options={[{ id: 'single', label: '🎯 한 줄씩 (정확)' }, { id: 'poly', label: '🌈 한 번에 (폴리)' }] as const}
-                value={mode} onChange={(v) => update({ mode: v })} label="튜닝 방식" />
+              <Label>{t('튜닝')}</Label>
+              <OptionChips options={tuningsFor(cfg.instrument).map((x) => ({ id: x.id, label: t(x.name) }))} value={tuning.id}
+                onChange={(v) => update({ tuningId: v })} label={t('튜닝')} />
+              {!!tuning.tip && <CText style={s.tip}>💡 {t(tuning.tip)}</CText>}
+              <Label>{t('방식')}</Label>
+              <OptionChips options={[{ id: 'single', label: `🎯 ${t('한 줄씩 (정확)')}` }, { id: 'poly', label: `🌈 ${t('한 번에 (폴리)')}` }] as const}
+                value={mode} onChange={(v) => update({ mode: v })} label={t('튜닝 방식')} />
             </>
           )}
           <View style={s.row}>
-            <CText style={s.a4}>기준음 A4 = {cfg.a4}Hz</CText>
-            <CButton small label="-1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 - 1) })} accessibilityLabel="기준음 1헤르츠 내리기" />
-            <CButton small label="+1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 + 1) })} accessibilityLabel="기준음 1헤르츠 올리기" />
+            <CText style={s.a4}>{t('기준음 A4 = {hz}Hz', { hz: cfg.a4 })}</CText>
+            <CButton small label="-1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 - 1) })} accessibilityLabel={t('기준음 1헤르츠 내리기')} />
+            <CButton small label="+1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 + 1) })} accessibilityLabel={t('기준음 1헤르츠 올리기')} />
           </View>
         </CrayonBox>
 
@@ -173,47 +177,47 @@ export function TunerScreen({ active }: { active: boolean }) {
             <View style={{ alignItems: 'center' }}>
               <CText bold style={[s.big, cents !== null && { color: tuneColor(cents) }]} accessibilityLiveRegion="polite">{big}</CText>
               <CText style={s.bigSub}>{bigSub}</CText>
-              <Meter cents={cents} />
-              <CText bold style={[s.say, cents !== null && { color: tuneColor(cents) }]}>{cents === null ? ' ' : advice(cents)}</CText>
+              <Meter cents={cents} t={t} />
+              <CText bold style={[s.say, cents !== null && { color: tuneColor(cents) }]}>{cents === null ? ' ' : advice(cents, t)}</CText>
             </View>
           ) : (
             <View>
-              <CText style={s.tip}>모든 줄을 한 번에 촤랑~ 치고 1초쯤 울리게 두세요. 줄마다 결과가 나와요.</CText>
+              <CText style={s.tip}>{t('모든 줄을 한 번에 촤랑~ 치고 1초쯤 울리게 두세요. 줄마다 결과가 나와요.')}</CText>
               {midis.map((m, i) => {
                 const p = poly[i];
                 const c = p && p.cents !== null ? p.cents : null;
                 return (
-                  <View key={i} style={s.polyRow} accessibilityLabel={`${midis.length - i}번 줄 ${noteLabel(m, tuning?.flats)} ${c === null ? '안 들림' : advice(c)}`}>
+                  <View key={i} style={s.polyRow} accessibilityLabel={`${t('{n}번 줄', { n: midis.length - i })} ${noteLabel(m, tuning?.flats)} ${c === null ? t('안 들림') : advice(c, t)}`}>
                     <CText bold style={s.polyName}>{noteLabel(m, tuning?.flats)}</CText>
-                    <View style={{ flex: 1 }}><Meter cents={c} small /></View>
+                    <View style={{ flex: 1 }}><Meter cents={c} small t={t} /></View>
                     <CText bold style={[s.polyCents, c !== null && { color: tuneColor(c) }]}>
-                      {c === null ? '–' : p.far ? '많이!' : `${c > 0 ? '+' : ''}${Math.round(c)}`}
+                      {c === null ? '–' : p.far ? t('많이!') : `${c > 0 ? '+' : ''}${Math.round(c)}`}
                     </CText>
                   </View>
                 );
               })}
-              <CText style={[s.tip, { marginTop: 6 }]}>※ 높은 줄(B·E)은 낮은 줄 소리와 겹쳐 가끔 틀릴 수 있어요. 마무리는 ‘한 줄씩’으로!</CText>
+              <CText style={[s.tip, { marginTop: 6 }]}>※ {t('높은 줄(B·E)은 낮은 줄 소리와 겹쳐 가끔 틀릴 수 있어요. 마무리는 ‘한 줄씩’으로!')}</CText>
             </View>
           )}
-          <CButton label={listening ? '■ 그만 듣기' : '🎤 듣기 시작'} color={listening ? colors.pink : colors.green}
+          <CButton label={listening ? `■ ${t('그만 듣기')}` : `🎤 ${t('듣기 시작')}`} color={listening ? colors.pink : colors.green}
             onPress={toggleMic} style={{ marginTop: 12 }} />
         </CrayonBox>
 
         {tuning && (
           <CrayonBox style={gap} shadow={colors.pink} shape={2}>
-            <Label>줄을 누르면 기준음이 나와요 (귀로 맞추기)</Label>
+            <Label>{t('줄을 누르면 기준음이 나와요 (귀로 맞추기)')}</Label>
             <View style={s.strings}>
               {midis.map((m, i) => (
                 <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"
-                  accessibilityLabel={`${midis.length - i}번 줄 ${noteLabel(m, tuning.flats)} 기준음 듣기`}
+                  accessibilityLabel={t('{n}번 줄 {note} 기준음 듣기', { n: midis.length - i, note: noteLabel(m, tuning.flats) })}
                   style={({ pressed }) => [s.string, wobbly(i), targetIdx === i && { backgroundColor: colors.yellow }, pressed && { transform: [{ scale: 0.92 }] }]}>
-                  <CText style={s.stringNo}>{midis.length - i}번</CText>
+                  <CText style={s.stringNo}>{t('{n}번', { n: midis.length - i })}</CText>
                   <CText bold style={{ fontSize: 22 }}>{noteName(m, tuning.flats)}</CText>
-                  <CText style={s.stringNo}>{solfege(m)}</CText>
+                  <CText style={s.stringNo}>{t(solfege(m))}</CText>
                 </Pressable>
               ))}
             </View>
-            <CText style={s.tip}>왼쪽이 가장 굵은 줄이에요. 낮은 줄은 폰 스피커로는 작게 들려서, 이어폰을 끼면 더 잘 들려요.</CText>
+            <CText style={s.tip}>{t('왼쪽이 가장 굵은 줄이에요. 낮은 줄은 폰 스피커로는 작게 들려서, 이어폰을 끼면 더 잘 들려요.')}</CText>
           </CrayonBox>
         )}
       </ScreenScroll>
@@ -224,15 +228,15 @@ export function TunerScreen({ active }: { active: boolean }) {
 
 const tuneColor = (c: number) => (Math.abs(c) <= IN_TUNE_CENTS ? '#2E9E44' : Math.abs(c) <= 15 ? '#C98A00' : colors.red);
 
-function advice(c: number) {
-  if (Math.abs(c) <= IN_TUNE_CENTS) return '딱 맞아요! 🎯';
-  if (c >= 100) return `반음 넘게 높아요 (${Math.round(c / 100)}반음) ↓ 줄을 풀어요`;
-  if (c <= -100) return `반음 넘게 낮아요 (${Math.round(-c / 100)}반음) ↑ 줄을 조여요`;
-  return c > 0 ? `${Math.round(c)}센트 높아요 ↓ 살짝 풀어요` : `${Math.round(-c)}센트 낮아요 ↑ 살짝 조여요`;
+function advice(c: number, t: Translate) {
+  if (Math.abs(c) <= IN_TUNE_CENTS) return t('딱 맞아요! 🎯');
+  if (c >= 100) return t('반음 넘게 높아요 ({n}반음) ↓ 줄을 풀어요', { n: Math.round(c / 100) });
+  if (c <= -100) return t('반음 넘게 낮아요 ({n}반음) ↑ 줄을 조여요', { n: Math.round(-c / 100) });
+  return c > 0 ? t('{n}센트 높아요 ↓ 살짝 풀어요', { n: Math.round(c) }) : t('{n}센트 낮아요 ↑ 살짝 조여요', { n: Math.round(-c) });
 }
 
 /** -50 ~ +50센트 바늘 */
-function Meter({ cents, small }: { cents: number | null; small?: boolean }) {
+function Meter({ cents, small, t }: { cents: number | null; small?: boolean; t: Translate }) {
   const pos = cents === null ? null : 50 + Math.max(-50, Math.min(50, cents));
   return (
     <View style={[s.meter, small && s.meterSmall]}>
@@ -241,8 +245,8 @@ function Meter({ cents, small }: { cents: number | null; small?: boolean }) {
       {pos !== null && <View style={[s.needle, small && s.needleSmall, { left: `${pos}%`, backgroundColor: tuneColor(cents!) }]} />}
       {!small && (
         <View style={s.scale} pointerEvents="none">
-          <CText style={s.scaleText}>♭ 낮음</CText>
-          <CText style={s.scaleText}>높음 ♯</CText>
+          <CText style={s.scaleText}>♭ {t('낮음')}</CText>
+          <CText style={s.scaleText}>{t('높음')} ♯</CText>
         </View>
       )}
     </View>

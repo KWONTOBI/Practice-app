@@ -3,18 +3,21 @@
 // 사용법은 Alert.alert와 같음: showDialog(제목, 내용, 버튼들)
 import { useCallback, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useI18n } from './i18n/I18nProvider';
 
 export type DialogButton = { text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void };
 type DialogState = { title: string; message?: string; buttons: DialogButton[] };
 
 export function useDialog() {
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const { t } = useI18n();
+  const okText = t('확인');
 
   const showDialog = useCallback((title: string, message?: string, buttons?: DialogButton[]) => {
-    const btns = buttons && buttons.length > 0 ? buttons : [{ text: '확인' }];
+    const btns = buttons && buttons.length > 0 ? buttons : [{ text: okText }];
     if (Platform.OS !== 'web') return Alert.alert(title, message, btns);
     setDialog({ title, message, buttons: btns });
-  }, []);
+  }, [okText]);
 
   const press = (b?: DialogButton) => {
     setDialog(null);
@@ -25,7 +28,7 @@ export function useDialog() {
 
   const dialogView = (
     <Modal visible={dialog !== null} transparent animationType="fade" onRequestClose={cancel}>
-      <Pressable style={s.backdrop} onPress={cancel} accessibilityLabel="닫기">
+      <Pressable style={s.backdrop} onPress={cancel} accessibilityLabel={t('닫기')}>
         <Pressable style={s.box} onPress={() => {}} accessibilityRole="alert">
           <Text style={s.title}>{dialog?.title}</Text>
           {!!dialog?.message && <Text style={s.message}>{dialog.message}</Text>}

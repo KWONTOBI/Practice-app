@@ -40,8 +40,9 @@ export function CButton({ label, onPress, color = colors.orange, textColor = col
   );
 }
 
-export function Chips({ items, value, onChange, label }: {
-  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string;
+/** 고르기 칩. items는 저장되는 값, show는 화면에 보일 글자 (번역 등). 없으면 값 그대로 */
+export function Chips({ items, value, onChange, label, show }: {
+  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string; show?: (v: string) => string;
 }) {
   return (
     // flexGrow 0: 남는 세로 공간을 차지해 칩이 길쭉해지지 않게 / alignItems center: 칩 높이를 글자에 맞춤
@@ -53,7 +54,7 @@ export function Chips({ items, value, onChange, label }: {
           <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
             style={({ pressed }) => [s.chip, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] }, on && s.chipOn,
               pressed && s.pressed]}>
-            <CText bold={on} style={{ fontSize: 18 }}>{it}</CText>
+            <CText bold={on} style={{ fontSize: 18 }}>{show ? show(it) : it}</CText>
           </Pressable>
         );
       })}
@@ -65,10 +66,10 @@ export function Chips({ items, value, onChange, label }: {
 export function OptionChips<T extends string | number>({ options, value, onChange, label }: {
   options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string;
 }) {
-  const current = options.find((o) => o.id === value)?.label ?? '';
+  const find = (key: string) => options.find((o) => String(o.id) === key);
   return (
-    <Chips items={options.map((o) => o.label)} value={current} label={label}
-      onChange={(l) => { const o = options.find((x) => x.label === l); if (o) onChange(o.id); }} />
+    <Chips items={options.map((o) => String(o.id))} value={String(value)} label={label} show={(key) => find(key)?.label ?? key}
+      onChange={(key) => { const o = find(key); if (o) onChange(o.id); }} />
   );
 }
 

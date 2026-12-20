@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
 import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
 
 const useNative = Platform.OS !== 'web';
 
 export function Stamp({ done, animate, reduceMotion }: { done: boolean; animate: boolean; reduceMotion: boolean }) {
+  const { t } = useI18n();
   const [v] = useState(() => new Animated.Value(animate && !reduceMotion ? 0 : 1));
   useEffect(() => {
     if (done && animate && !reduceMotion) {
@@ -17,16 +19,16 @@ export function Stamp({ done, animate, reduceMotion }: { done: boolean; animate:
 
   if (!done) {
     return (
-      <View style={[s.circle, s.empty]} accessibilityLabel="아직 도장 없음">
-        <CText style={s.emptyText}>도장{'\n'}받기</CText>
+      <View style={[s.circle, s.empty]} accessibilityLabel={t('아직 도장 없음')}>
+        <CText style={s.emptyText} adjustsFontSizeToFit numberOfLines={3}>{t('도장\n받기')}</CText>
       </View>
     );
   }
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] });
   return (
-    <Animated.View accessibilityLabel="참 잘했어요 도장" style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
+    <Animated.View accessibilityLabel={t('참 잘했어요 도장')} style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
       <View style={s.inner}>
-        <CText bold style={s.text}>참{'\n'}잘했어요</CText>
+        <CText bold style={s.text} adjustsFontSizeToFit numberOfLines={3}>{t('참\n잘했어요')}</CText>
       </View>
     </Animated.View>
   );

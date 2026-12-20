@@ -18,6 +18,8 @@ import { GoalCard } from '../components/GoalCard';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
 import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
+import { SettingsSheet } from '../components/SettingsSheet';
 
 // 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
 const CAN_RECORD = Platform.OS !== 'web';
@@ -35,6 +37,8 @@ export function GoalsScreen({ active }: { active: boolean }) {
   const { showDialog, dialogView } = useDialog();
   const auth = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { t, lang } = useI18n();
 
   // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
@@ -57,8 +61,8 @@ export function GoalsScreen({ active }: { active: boolean }) {
   }, []);
   // 바뀔 때마다 자동 저장 (불러오기 전에 빈 목록으로 덮어쓰지 않도록 loaded 확인)
   useEffect(() => {
-    if (loaded) saveGoals(goals).catch(() => showDialog('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
-  }, [goals, loaded, showDialog]);
+    if (loaded) saveGoals(goals).catch(() => showDialog(t('저장에 실패했어요'), t('기기 저장 공간을 확인해 주세요.')));
+  }, [goals, loaded, showDialog, t]);
   useEffect(() => {
     if (loaded) saveCountIn(countIn).catch(() => {});
   }, [countIn, loaded]);
@@ -73,10 +77,10 @@ export function GoalsScreen({ active }: { active: boolean }) {
 
   // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
   const startRecording = async (goal: Goal) => {
-    if (!CAN_RECORD) return showDialog('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요. 🔊 미리 듣기로 박자는 들어볼 수 있어요.');
-    if (recordingId || metronome.counting) return showDialog('이미 다른 녹음을 하고 있어요');
+    if (!CAN_RECORD) return showDialog(t('웹에서는 아직 녹음할 수 없어요'), t('휴대폰 앱에서 녹음해 주세요. 🔊 미리 듣기로 박자는 들어볼 수 있어요.'));
+    if (recordingId || metronome.counting) return showDialog(t('이미 다른 녹음을 하고 있어요'));
     const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) return showDialog('마이크 권한이 필요해요', '설정 > 앱 > 마이크에서 허용해 주세요.');
+    if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
     try {
       stopListening();
       await setAudioModeAsync(RECORD_MODE);
@@ -89,7 +93,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
       });
     } catch {
       setCountingId(null);
-      showDialog('녹음을 시작하지 못했어요', '잠시 후 다시 시도해 주세요.');
+      showDialog(t('녹음을 시작하지 못했어요'), t('잠시 후 다시 시도해 주세요.'));
     }
   };
 
@@ -107,7 +111,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
       await setAudioModeAsync(PLAY_MODE);
       if (id && recorder.uri) setRecording(id, recorder.uri);
     } catch {
-      showDialog('녹음을 저장하지 못했어요');
+      showDialog(t('녹음을 저장하지 못했어요'));
     }
   };
 
@@ -115,9 +119,9 @@ export function GoalsScreen({ active }: { active: boolean }) {
     if (countingId === goal.id) return cancelCountIn();
     if (recordingId === goal.id) return stopRecording();
     if (!goal.recordingUri) return startRecording(goal);
-    showDialog('다시 녹음할까요?', '이전 녹음은 새 녹음으로 바뀌어요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '다시 녹음', onPress: () => startRecording(goal) },
+    showDialog(t('다시 녹음할까요?'), t('이전 녹음은 새 녹음으로 바뀌어요.'), [
+      { text: t('취소'), style: 'cancel' },
+      { text: t('다시 녹음'), onPress: () => startRecording(goal) },
     ]);
   };
 
@@ -154,10 +158,10 @@ export function GoalsScreen({ active }: { active: boolean }) {
     setGoals((prev) => prev.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
   };
   const remove = (id: string) => {
-    if (recordingId === id || countingId === id) return showDialog('녹음 중에는 지울 수 없어요', '먼저 녹음을 멈춰 주세요.');
-    showDialog('이 목표를 지울까요?', '녹음도 함께 지워져요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '지우기', style: 'destructive', onPress: () => {
+    if (recordingId === id || countingId === id) return showDialog(t('녹음 중에는 지울 수 없어요'), t('먼저 녹음을 멈춰 주세요.'));
+    showDialog(t('이 목표를 지울까요?'), t('녹음도 함께 지워져요.'), [
+      { text: t('취소'), style: 'cancel' },
+      { text: t('지우기'), style: 'destructive', onPress: () => {
         if (selectedId === id) stopListening();
         deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
         setGoals((prev) => prev.filter((g) => g.id !== id));
@@ -177,21 +181,24 @@ export function GoalsScreen({ active }: { active: boolean }) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
+            extraData={[lang, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
             ListHeaderComponent={
               <View>
-                <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? '👤 프로필' : '👤 로그인'}
-                  accessibilityLabel="내 계정" onPress={() => setAccountOpen(true)} color={colors.card} style={s.account} />
-                <CText bold style={s.h1}>🎵 오늘의 연습 목표</CText>
+                <View style={s.topRow}>
+                  <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
+                    accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />
+                  <CButton small label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
+                </View>
+                <CText bold style={s.h1}>🎵 {t('오늘의 연습 목표')}</CText>
                 <CText style={s.sub}>
-                  {goals.length > 0 ? `도장 ${doneCount}개 / 목표 ${goals.length}개 · 오늘도 한 걸음씩!` : '작은 목표 하나부터 시작해 봐요!'}
+                  {goals.length > 0 ? t('도장 {done}개 / 목표 {total}개 · 오늘도 한 걸음씩!', { done: doneCount, total: goals.length }) : t('작은 목표 하나부터 시작해 봐요!')}
                 </CText>
                 <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
                 <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />
-                {goals.length > 0 && <CText bold style={s.section}>📒 내 목표</CText>}
+                {goals.length > 0 && <CText bold style={s.section}>📒 {t('내 목표')}</CText>}
               </View>
             }
-            ListEmptyComponent={<CText style={s.empty}>{loaded ? '아직 목표가 없어요.\n위에서 첫 목표를 선언해 보세요! 🐣' : '불러오는 중…'}</CText>}
+            ListEmptyComponent={<CText style={s.empty}>{loaded ? t('아직 목표가 없어요.\n위에서 첫 목표를 선언해 보세요! 🐣') : t('불러오는 중…')}</CText>}
             renderItem={({ item, index }) => (
               <GoalCard
                 goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
@@ -209,6 +216,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
         <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
+        <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </View>
   );
 }
@@ -216,7 +224,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
 const s = StyleSheet.create({
   inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2 },
-  account: { alignSelf: 'flex-end', marginBottom: 2 },
+  topRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginBottom: 2 },
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
   section: { fontSize: 24, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.inkSoft, marginTop: 20, fontSize: 20, lineHeight: 26 },

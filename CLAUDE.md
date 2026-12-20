@@ -19,13 +19,14 @@
 8. **비밀정보 보호**: 토큰·비밀번호·API 키를 코드나 깃 기록에 저장하지 말 것. `.env` 파일은 깃에 올리지 않기.
 
 ## 3. 완료 전 체크리스트
-- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인 테스트)
+- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인·번역 테스트)
 - [ ] `npx tsc --noEmit` (타입 검사)
 - [ ] `npx expo lint` (코드 검사)
 - [ ] `HANDOFF.md`의 진행 상황 업데이트
 
 ## 4. 이 앱의 결정사항 (바꾸기 전에 나에게 물어볼 것)
-- **앱 이름**: Practice and peace (폴더·저장소 이름은 Practice-app 그대로)
+- **앱 이름**: 홈 화면 아이콘 이름은 **Practice&P's**, 그 밖의 모든 곳은 **Practice and peace** (폴더·저장소 이름은 Practice-app 그대로)
+- **언어**: 한국어가 대표(원본). 설정(⚙️)에서 영어·일본어·중국어·스페인어·러시아어·포르투갈어·힌디어·독일어·프랑스어·네덜란드어·이탈리아어·인도네시아어·태국어로 바꿀 수 있음. 처음엔 폰 언어를 따라감. 화면 문장은 `t('한국어')`로 쓰고 `src/i18n/`에 번역 추가
 - **컨셉**: 악기 연주자가 그날의 연습 목표(교재/앨범/곡/릭/기타)를 선언 → 녹음 업로드 → 다른 이용자가 듣고 별점 피드백.
 - **"기타"의 의미**: "그 밖의 것"(직접 입력). 악기 guitar는 "어쿠스틱 기타 / 일렉 기타"로 표기.
 - **악기**: 어쿠스틱 기타, 일렉 기타, 베이스, 드럼, 피아노, 보컬, 바이올린, 관악기, 기타(직접 입력)

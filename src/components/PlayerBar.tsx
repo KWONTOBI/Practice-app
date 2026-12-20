@@ -2,6 +2,7 @@
 import { StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
 import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 export const SKIP_SECONDS = 5;
@@ -14,24 +15,25 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
   playing: boolean; current: number; duration: number; rate: number;
   onToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
 }) {
+  const { t } = useI18n();
   const pct = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
   return (
     <View style={s.wrap}>
       <View style={s.row}>
-        <CButton small label={`⏪ ${SKIP_SECONDS}초`} color={colors.sky} onPress={() => onSkip(-SKIP_SECONDS)}
-          accessibilityLabel={`${SKIP_SECONDS}초 뒤로`} />
-        <CButton label={playing ? '⏸ 멈춤' : '▶️ 듣기'} color={colors.green} onPress={onToggle} shape={0} />
-        <CButton small label={`${SKIP_SECONDS}초 ⏩`} color={colors.sky} onPress={() => onSkip(SKIP_SECONDS)}
-          accessibilityLabel={`${SKIP_SECONDS}초 앞으로`} />
+        <CButton small label={`⏪ ${t('{n}초', { n: SKIP_SECONDS })}`} color={colors.sky} onPress={() => onSkip(-SKIP_SECONDS)}
+          accessibilityLabel={t('{n}초 뒤로', { n: SKIP_SECONDS })} />
+        <CButton label={playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('듣기')}`} color={colors.green} onPress={onToggle} shape={0} />
+        <CButton small label={`${t('{n}초', { n: SKIP_SECONDS })} ⏩`} color={colors.sky} onPress={() => onSkip(SKIP_SECONDS)}
+          accessibilityLabel={t('{n}초 앞으로', { n: SKIP_SECONDS })} />
       </View>
-      <View style={s.track} accessibilityLabel={`재생 위치 ${fmt(current)} / ${fmt(duration)}`}>
+      <View style={s.track} accessibilityLabel={t('재생 위치 {now} / {total}', { now: fmt(current), total: fmt(duration) })}>
         <View style={[s.fill, { width: `${pct}%` }]} />
       </View>
       <CText style={s.time}>{fmt(current)} / {fmt(duration)}</CText>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <CText style={{ fontSize: 16, color: colors.inkSoft }}>속도</CText>
+        <CText style={{ fontSize: 16, color: colors.inkSoft }}>{t('속도')}</CText>
         {SPEEDS.map((r) => (
-          <CButton key={r} small label={`${r}x`} onPress={() => onRate(r)} accessibilityLabel={`${r}배속`}
+          <CButton key={r} small label={`${r}x`} onPress={() => onRate(r)} accessibilityLabel={t('{n}배속', { n: r })}
             color={r === rate ? colors.yellow : colors.card} shape={r * 4} />
         ))}
       </View>

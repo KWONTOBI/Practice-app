@@ -2,6 +2,8 @@
 // 휴대폰 타이머는 몇 ms씩 흔들려서, 박자 소리를 미리 "몇 마디짜리 WAV 파일"로 정확하게 그려 놓고
 // 그 파일을 끊김 없이 반복 재생함 → 박자가 흔들리지 않음.
 import { seededRandom } from '../audio/dsp.ts';
+import { msg } from '../i18n/fill.ts';
+import type { Msg } from '../i18n/messages.ts';
 
 export const METRO_BPM_MIN = 30;
 export const METRO_BPM_MAX = 300;
@@ -17,19 +19,19 @@ export type MetronomeSettings = {
   accent: boolean; // 첫 박 강조
 };
 
-export const SUBDIVISIONS: { id: Subdivision; label: string; sub: string }[] = [
-  { id: 1, label: '♩', sub: '4분음표' },
-  { id: 2, label: '♪♪', sub: '8분음표' },
-  { id: 4, label: '♬♬', sub: '16분음표' },
-  { id: 3, label: '3連', sub: '셋잇단' },
-  { id: 6, label: '6連', sub: '육연음' },
+export const SUBDIVISIONS: { id: Subdivision; label: string; sub: Msg }[] = [
+  { id: 1, label: '♩', sub: msg('4분음표') },
+  { id: 2, label: '♪♪', sub: msg('8분음표') },
+  { id: 4, label: '♬♬', sub: msg('16분음표') },
+  { id: 3, label: '3連', sub: msg('셋잇단') },
+  { id: 6, label: '6連', sub: msg('육연음') },
 ];
 export const TIME_SIGNATURES = [2, 3, 4, 5, 6, 7];
-export const SOUNDS: { id: MetroSound; label: string }[] = [
-  { id: 'beep', label: '🔔 전자음' },
-  { id: 'stick', label: '🥢 드럼스틱' },
-  { id: 'wood', label: '🪵 우드블록' },
-  { id: 'cowbell', label: '🐄 카우벨' },
+export const SOUNDS: { id: MetroSound; label: Msg }[] = [
+  { id: 'beep', label: msg('🔔 전자음') },
+  { id: 'stick', label: msg('🥢 드럼스틱') },
+  { id: 'wood', label: msg('🪵 우드블록') },
+  { id: 'cowbell', label: msg('🐄 카우벨') },
 ];
 
 export const DEFAULT_METRONOME: MetronomeSettings = { bpm: 100, beatsPerBar: 4, subdivision: 1, sound: 'beep', accent: true };
