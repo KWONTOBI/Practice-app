@@ -2,11 +2,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { CButton, CInput, Chips, CrayonBox, CText, Label } from './crayon';
-import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, LICK_SOURCES, TITLE_MAX, validateDetails } from '../goals';
+import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails } from '../goals';
 import { colors } from '../theme';
 
-const OTHER = '기타';
-const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER];
 const VISIBILITY = ['나만', '친구만', '우리팀만', '모두'];
 
 export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: (title: string) => void }) {

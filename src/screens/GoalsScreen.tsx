@@ -10,7 +10,9 @@ import { useDialog } from '../dialog';
 import { deleteRecording } from '../recordingFiles';
 import { CountInSettings, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
-import { CText } from '../components/crayon';
+import { CButton, CText } from '../components/crayon';
+import { AccountSheet } from '../components/AccountSheet';
+import { useAuth } from '../auth/AuthProvider';
 import { GoalForm } from '../components/GoalForm';
 import { GoalCard } from '../components/GoalCard';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
@@ -31,6 +33,8 @@ export function GoalsScreen({ active }: { active: boolean }) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [lastStamped, setLastStamped] = useState<string | null>(null);
   const { showDialog, dialogView } = useDialog();
+  const auth = useAuth();
+  const [accountOpen, setAccountOpen] = useState(false);
 
   // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
@@ -173,9 +177,11 @@ export function GoalsScreen({ active }: { active: boolean }) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
+            extraData={[auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
             ListHeaderComponent={
               <View>
+                <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? '👤 프로필' : '👤 로그인'}
+                  accessibilityLabel="내 계정" onPress={() => setAccountOpen(true)} color={colors.card} style={s.account} />
                 <CText bold style={s.h1}>🎵 오늘의 연습 목표</CText>
                 <CText style={s.sub}>
                   {goals.length > 0 ? `도장 ${doneCount}개 / 목표 ${goals.length}개 · 오늘도 한 걸음씩!` : '작은 목표 하나부터 시작해 봐요!'}
@@ -202,6 +208,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
         <PeekingAnimals enabled={active && !reduceMotion && !busy} />
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
+        <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
     </View>
   );
 }
@@ -209,6 +216,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
 const s = StyleSheet.create({
   inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2 },
+  account: { alignSelf: 'flex-end', marginBottom: 2 },
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
   section: { fontSize: 24, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.inkSoft, marginTop: 20, fontSize: 20, lineHeight: 26 },

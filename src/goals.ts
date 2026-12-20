@@ -33,6 +33,10 @@ export type Goal = {
 
 export const TITLE_MAX = 60;
 
+/** 악기 목록 (목표 만들기·프로필이 같이 씀). '기타'는 "그 밖의 것"이라 직접 입력 */
+export const OTHER_INSTRUMENT = '기타';
+export const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER_INSTRUMENT] as const;
+
 /** 목표 제목 다듬기: 앞뒤 공백·줄바꿈 정리, 너무 길면 자름. 비어 있으면 null (저장 안 함) */
 export function cleanTitle(raw: string): string | null {
   const t = raw.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim();

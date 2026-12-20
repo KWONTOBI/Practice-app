@@ -25,7 +25,10 @@
 - 피드백: 별점만 (좋아요·싫어요 없음)
 - 별점 규칙: 5점을 전체 합산 10번 줄 때마다 낮은 별점(1~2점) 1회 권한. 3~5점은 자유 (src/feedbackRule.ts)
 - 플랫폼: iOS, Android (Expo) + macOS, Windows (웹 빌드 → Tauri로 포장 예정)
-- 기술: Expo(React Native, TypeScript), 서버는 Supabase 예정
+- 기술: Expo(React Native, TypeScript), 서버는 Supabase
+- 로그인: 이메일 6자리 인증번호(비밀번호 없음, 처음이면 자동 가입). 로그인은 공유할 때만 필요 (목표·튜너·메트로놈·플레이어는 로그인 없이 사용)
+- 프로필: 닉네임(한글·영문·숫자·_ 2~12자, 대소문자 무시 중복 금지) + 주 악기(위 악기 목록, 기타=직접 입력 20자)
+- 로그아웃은 이 기기만. 회원 탈퇴는 서버 함수 delete_my_account (계정+프로필 삭제, 폰의 목표·녹음은 남음)
 
 ## 진행 상황
 - [x] 1단계: 목표 등록/완료/삭제 화면 (메모리 저장만)
@@ -51,11 +54,18 @@
   - 2026-12-20 아이폰(Expo Go)에서 잘 작동한다고 사용자 확인함 (맥에서 npx expo login 후 실행)
 - [x] 목표 제목 고치기(✏️)·지우기(🗑) 버튼 (길게 누르기 삭제도 유지). 제목은 최대 60자 (src/goals.ts의 cleanTitle, renameGoal)
   - 참고: "호텔 캘리포니아" 같은 목표는 코드에 들어 있지 않음. 폰 Expo Go에 남아 있던 예전 테스트 저장 데이터
-- [ ] 3단계: Supabase 로그인
+- [x] 3단계: Supabase 로그인 (코드 완료, 실제 Supabase 프로젝트 연결은 사용자가 만들고 확인 필요)
+  - 서버 SQL: supabase/migrations/20261220000000_profiles.sql (profiles 표, RLS: 로그인한 사람만 보기·내 것만 만들기/고치기, 직접 지우기 불가, 탈퇴 함수). 여러 번 실행해도 안전
+    - 로컬 Postgres 16 + auth 흉내로 확인함: 남의 프로필 만들기/고치기/id 바꾸기 막힘, 비로그인 읽기·탈퇴 막힘, 닉네임 규칙·대소문자 중복 막힘, 업서트 OK, 탈퇴 시 프로필 같이 삭제
+  - 앱: src/auth/supabase.ts(.env 읽기, 없으면 null → 로그인만 꺼짐), src/auth/AuthProvider.tsx(useAuth), src/auth/profile.ts(검사·오류 한국어, 테스트 src/auth.test.ts), src/components/AccountSheet.tsx(👤 내 계정 창, 목표 탭 오른쪽 위 버튼)
+  - 비밀정보: .env 는 .gitignore. 예시는 .env.example (EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY). secret/service_role 키는 앱에 절대 넣지 않기
+  - 웹(가짜 Supabase 응답)으로 확인함: 이메일 검사·429 안내·60초 다시 받기·틀린 번호 안내·프로필 만들기·중복 닉네임 안내·새로고침 후 로그인 유지·고치기·로그아웃·탈퇴 확인창. .env 없을 때 안내 문구
+  - Supabase 설정 할 일: 이메일 템플릿 2개("Magic link or OTP", "Confirm sign up")에 {{ .Token }} 넣기. 기본 메일 발송은 프로젝트 팀원 이메일로만 가고 시간당 몇 통 제한 → 출시 전 SMTP(Resend 등) 연결 필요
+  - 다음 할 일: 사용자가 Supabase 프로젝트 만들고 아이폰에서 실제 메일 로그인 확인
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts

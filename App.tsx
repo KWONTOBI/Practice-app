@@ -11,6 +11,7 @@ import { DEFAULT_METRONOME, MetronomeSettings, parseMetronome } from './src/metr
 import { useMetronome } from './src/metronome/useMetronome';
 import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors } from './src/theme';
+import { AuthProvider } from './src/auth/AuthProvider';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({ Gaegu_400Regular, Gaegu_700Bold });
@@ -32,6 +33,7 @@ export default function App() {
   // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면을 모두 띄워 두고, 안 보이는 화면만 숨김
   const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];
   return (
+    <AuthProvider>
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg}>
       {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
@@ -43,6 +45,7 @@ export default function App() {
         <TabBar value={tab} onChange={setTab} badges={{ metronome: engine.running ? '🔊' : undefined }} />
       </SafeAreaView>
     </ImageBackground>
+    </AuthProvider>
   );
 }
 

@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files (서버 주소·키가 들어 있어서 깃에 올리지 않음)
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
