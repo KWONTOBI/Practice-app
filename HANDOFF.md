@@ -72,6 +72,17 @@
   - 번역은 기계 초안 → 원어민 검토 필요. 개구 글씨체는 한글·영문만 있어서 다른 글자는 폰 기본 글씨로 보임
   - 닉네임 규칙은 아직 한글·영문·숫자·_ 만 (일본어·중국어 등 닉네임 불가). 바꾸려면 앱+서버 SQL 같이 고쳐야 함
   - 메일 발송: Gmail SMTP로 연결 예정 (사용자가 Supabase 대시보드에서 설정, 앱 비밀번호는 대시보드에만)
+- [x] 처음 안내 + 설정 메뉴 확장 + 앱스토어 준비 파일 (2026-12-20)
+  - 처음 안내: 넘기는 카드 4장 (src/onboarding.ts 내용, src/components/Onboarding.tsx 화면). 처음 실행 때 1번만, 건너뛰기 가능. 본 기록은 practice-app/onboarding/v1
+  - ⚙️ 설정: 언어 / 📖 처음 안내 다시 보기 / 💛 이 앱을 만든 이유(사용자 글, 맞춤법만 고침 → src/onboarding.ts의 PURPOSE) / 📄 개인정보처리방침·이용약관·문의 링크
+  - 앱 ID: iOS·Android 둘 다 com.kwontobi.practiceandpeace (스토어에 올린 뒤에는 못 바꿈)
+  - app.json: 암호화 없음 신고, 개인정보 매니페스트(UserDefaults CA92.1), 필요 없는 안드로이드 권한 막기, 마이크 안내 문구 14개 언어(native-strings/*.json)
+  - 백그라운드 재생 끔(enableBackgroundPlayback false): 앱을 나가면 소리가 멈춤. 필요하면 나중에 다시 켜기
+  - eas.json: 스토어 빌드 설정. .env는 깃에 없으니 EAS 환경 변수로 따로 등록해야 함
+  - docs/: GitHub Pages용 개인정보처리방침(privacy.html)·이용약관(terms.html)·지원 페이지(index.html). [운영자 이름] [문의 이메일] [서버 지역] [시행일] 채우고 Pages 켜야 함
+  - supabase/templates/otp-email.html: 인증번호 메일 디자인 (제목 "Practice and peace 인증번호 · Verification code"). 인증번호는 Supabase가 매번 자동으로 만드는 6자리({{ .Token }})
+  - store/CHECKLIST.md(출시 전 할 일), store/listing.md(스토어 설명 문구 한/영)
+  - 남은 결정: 앱 아이콘(아직 Expo 기본), 1.0을 공유 기능 포함으로 낼지(신고·차단 필수) 도구만 낼지("곧 열려요" 문구 정리), 아이패드 지원(supportsTablet) 유지 여부
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장

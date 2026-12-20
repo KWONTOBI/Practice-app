@@ -7,6 +7,7 @@ import { DEFAULT_LANG, LANGUAGES, parseLangChoice, pickLanguage, toLang } from '
 import { KO_MESSAGES } from './i18n/messages.ts';
 import { DICTS, translate, translateValue } from './i18n/index.ts';
 import { GOAL_TYPES, INSTRUMENTS, LICK_SOURCES, VISIBILITY, describeGoal } from './goals.ts';
+import { ONBOARDING_CARDS, PURPOSE, parseOnboardingSeen } from './onboarding.ts';
 
 // 폰 언어 → 앱 언어
 assert.equal(toLang('pt-BR'), 'pt');
@@ -36,6 +37,14 @@ assert.equal(translate('ko', '{n}초 뒤로', { n: 5 }), '5초 뒤로');
 assert.equal(translateValue('ko', '우쿨렐레 아님'), '우쿨렐레 아님'); // 직접 적은 글자는 그대로
 assert.notEqual(translateValue('en', '교재'), '교재'); // 아는 값은 번역
 assert.equal(describeGoal('릭', { lickFrom: '교재', book: '재즈 교본' }, koT), '출처: 교재 『재즈 교본』');
+
+// 처음 안내: 봤는지 읽기 (깨진 값이면 다시 보여 줌), 카드 4장
+assert.equal(parseOnboardingSeen(null), false);
+assert.equal(parseOnboardingSeen('true'), true);
+assert.equal(parseOnboardingSeen('"yes"'), false);
+assert.equal(parseOnboardingSeen('{oops'), false);
+assert.equal(ONBOARDING_CARDS.length, 4);
+assert.equal(PURPOSE.length, 3);
 
 // 저장되는 값(종류·악기·공개 범위)은 모두 번역 목록에 있어야 함
 const known = new Set<string>(KO_MESSAGES);

@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "Mikrofon digunakan untuk merekam latihanmu dan untuk tuner."
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

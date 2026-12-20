@@ -1,0 +1,14 @@
+<!-- Supabase 대시보드 > Authentication > Emails > Templates 에서
+     "Magic link" 와 "Confirm sign up" 두 곳의 본문(Source)에 이 내용을 붙여넣기.
+     제목(Subject): Practice and peace 인증번호 · Verification code
+     {{ .Token }} 자리에 Supabase가 매번 새로 만든 6자리 번호가 들어감 (직접 정하는 번호 아님) -->
+<div style="font-family:-apple-system,'Apple SD Gothic Neo','Segoe UI',sans-serif;max-width:460px;margin:0 auto;padding:24px;background:#FFF7E2;border-radius:16px;color:#3B2F2F">
+  <h2 style="margin:0 0 12px">🎵 Practice and peace</h2>
+  <p style="margin:0 0 6px">앱에 아래 6자리 인증번호를 입력해 주세요.</p>
+  <p style="margin:0 0 16px;color:#7A6A5F">Enter this 6-digit code in the app.</p>
+  <p style="font-size:34px;font-weight:700;letter-spacing:8px;background:#FFFDF6;border:2px solid #3B2F2F;border-radius:12px;padding:12px;text-align:center;margin:0 0 16px">{{ .Token }}</p>
+  <p style="font-size:13px;color:#7A6A5F;margin:0">
+    번호는 잠시 뒤 만료돼요. 직접 요청하지 않았다면 이 메일은 무시해 주세요.<br>
+    The code expires soon. If you didn't request it, you can ignore this email.
+  </p>
+</div>

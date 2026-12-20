@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "De microfoon wordt gebruikt om je oefening op te nemen en voor de stemmer."
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

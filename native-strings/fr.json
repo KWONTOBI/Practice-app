@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "Le micro sert à enregistrer ta pratique et pour l'accordeur."
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "ใช้ไมโครโฟนเพื่ออัดเสียงการซ้อมและสำหรับเครื่องตั้งสาย"
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

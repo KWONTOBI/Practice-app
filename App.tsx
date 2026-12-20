@@ -13,6 +13,8 @@ import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors } from './src/theme';
 import { AuthProvider } from './src/auth/AuthProvider';
 import { I18nProvider, useI18n } from './src/i18n/I18nProvider';
+import { Onboarding } from './src/components/Onboarding';
+import { ONBOARDING_KEY, parseOnboardingSeen } from './src/onboarding';
 
 export default function App() {
   return (
@@ -30,6 +32,15 @@ function Main() {
   const [metro, setMetro] = useState<MetronomeSettings>(DEFAULT_METRONOME);
   const [metroLoaded, setMetroLoaded] = useState(false);
   const engine = useMetronome(metro);
+  // 처음 설치 후 안내: 한 번 보면(건너뛰기 포함) 다시 안 뜸. null = 아직 읽는 중
+  const [onboarding, setOnboarding] = useState<boolean | null>(null);
+  useEffect(() => {
+    loadSetting(ONBOARDING_KEY, parseOnboardingSeen).then((seen) => setOnboarding(!seen));
+  }, []);
+  const finishOnboarding = () => {
+    setOnboarding(false);
+    saveSetting(ONBOARDING_KEY, true).catch(() => {});
+  };
 
   useEffect(() => {
     loadSetting(TOOL_KEYS.metronome, parseMetronome).then((m) => { setMetro(m); setMetroLoaded(true); });
@@ -38,7 +49,7 @@ function Main() {
     if (metroLoaded) saveSetting(TOOL_KEYS.metronome, metro).catch(() => {});
   }, [metro, metroLoaded]);
 
-  if ((!fontsLoaded && !fontError) || !i18n.ready) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
+  if ((!fontsLoaded && !fontError) || !i18n.ready || onboarding === null) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
 
   // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면을 모두 띄워 두고, 안 보이는 화면만 숨김
   const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];
@@ -48,11 +59,12 @@ function Main() {
       {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
         <StatusBar style="dark" />
-        <View style={screen('goals')}><GoalsScreen active={tab === 'goals'} /></View>
+        <View style={screen('goals')}><GoalsScreen active={tab === 'goals'} onShowOnboarding={() => setOnboarding(true)} /></View>
         <View style={screen('tuner')}><TunerScreen active={tab === 'tuner'} /></View>
         <View style={screen('metronome')}><MetronomeScreen settings={metro} onChange={setMetro} engine={engine} /></View>
         <View style={screen('player')}><PlayerScreen metro={metro} onMetro={setMetro} engine={engine} /></View>
         <TabBar value={tab} onChange={setTab} badges={{ metronome: engine.running ? '🔊' : undefined }} />
+        <Onboarding visible={onboarding} onDone={finishOnboarding} />
       </SafeAreaView>
     </ImageBackground>
     </AuthProvider>

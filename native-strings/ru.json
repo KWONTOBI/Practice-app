@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "Микрофон нужен для записи занятий и для тюнера."
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Practice&P's",
+    "NSMicrophoneUsageDescription": "Usamos el micrófono para grabar tu práctica y para el afinador."
+  },
+  "android": {
+    "app_name": "Practice&P's"
+  }
+}

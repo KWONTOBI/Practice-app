@@ -28,7 +28,7 @@ const RECORD_MODE = { playsInSilentMode: true, allowsRecording: true, shouldRout
 const PLAY_MODE = { playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false };
 
 /** 목표 탭: 목표 선언 → 카운트인 후 녹음 → 듣기 → 도장 */
-export function GoalsScreen({ active }: { active: boolean }) {
+export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onShowOnboarding: () => void }) {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [countIn, setCountIn] = useState<CountInSettings>(DEFAULT_COUNT_IN);
@@ -216,7 +216,12 @@ export function GoalsScreen({ active }: { active: boolean }) {
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
         <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
-        <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
+          onShowOnboarding={() => {
+            // 창 두 개를 겹쳐 띄우면 아이폰에서 안 열려서, 설정 창이 닫힌 뒤에 안내를 띄움
+            setSettingsOpen(false);
+            setTimeout(onShowOnboarding, Platform.OS === 'web' ? 0 : 450);
+          }} />
     </View>
   );
 }

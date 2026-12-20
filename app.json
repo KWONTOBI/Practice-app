@@ -7,16 +7,39 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kwontobi.practiceandpeace",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          }
+        ]
+      }
     },
     "android": {
+      "package": "com.kwontobi.practiceandpeace",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "name": "Practice and peace",
@@ -28,13 +51,30 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "연습 녹음을 위해 마이크를 사용해요.",
+          "microphonePermission": "연습 녹음과 튜너(음 높이 확인)에 마이크를 사용해요.",
+          "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
         }
       ],
       "expo-asset",
       "expo-font",
       "expo-localization"
-    ]
+    ],
+    "locales": {
+      "ko": "./native-strings/ko.json",
+      "en": "./native-strings/en.json",
+      "ja": "./native-strings/ja.json",
+      "zh-Hans": "./native-strings/zh-Hans.json",
+      "es": "./native-strings/es.json",
+      "pt": "./native-strings/pt.json",
+      "ru": "./native-strings/ru.json",
+      "hi": "./native-strings/hi.json",
+      "de": "./native-strings/de.json",
+      "fr": "./native-strings/fr.json",
+      "nl": "./native-strings/nl.json",
+      "it": "./native-strings/it.json",
+      "id": "./native-strings/id.json",
+      "th": "./native-strings/th.json"
+    }
   }
 }
