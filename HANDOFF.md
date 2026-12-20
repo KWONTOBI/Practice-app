@@ -82,6 +82,7 @@
   - docs/: GitHub Pages용 개인정보처리방침(privacy.html)·이용약관(terms.html)·지원 페이지(index.html). [운영자 이름] [문의 이메일] [서버 지역] [시행일] 채우고 Pages 켜야 함
   - supabase/templates/otp-email.html: 인증번호 메일 디자인 (제목 "Practice and peace 인증번호 · Verification code"). 인증번호는 Supabase가 매번 자동으로 만드는 6자리({{ .Token }})
   - store/CHECKLIST.md(출시 전 할 일), store/listing.md(스토어 설명 문구 한/영)
+  - 앱 아이콘 시안 3개(A 공책+도장 / B P&P 손글씨 / C 기타 피크): store/icon-drafts/ (node store/icon-drafts/render.cjs 로 PNG 생성). 아직 적용 안 함
   - 남은 결정: 앱 아이콘(아직 Expo 기본), 1.0을 공유 기능 포함으로 낼지(신고·차단 필수) 도구만 낼지("곧 열려요" 문구 정리), 아이패드 지원(supportsTablet) 유지 여부
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
