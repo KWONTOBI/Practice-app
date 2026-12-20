@@ -12,6 +12,15 @@
 - 듣기: 5초 앞뒤 이동, 속도 0.5/0.75/1/1.25/1.5배 (음 높이 유지)
 - 완료 표시: ✅ 대신 "참 잘했어요" 도장
 - 디자인: 크레용 느낌(종이 배경, 삐뚤한 테두리, 개구(Gaegu) 글씨체), 동물이 가끔 화면 가장자리에서 빼꼼 (움직임 줄이기 설정이면 꺼짐)
+- 화면 구조: 아래 탭 4개 (📒목표 / 🎸튜너 / 🥁메트로놈 / 🎧플레이어). 탭을 바꿔도 메트로놈·노래는 계속 재생 (안 보이는 탭은 숨기기만 함)
+- 튜너: 한 줄씩(정확, YIN 방식) / 한 번에(폴리, 줄마다 결과). 기준음 A4 430~450Hz
+  - 악기: 6현·7현 기타, 4현·5현 베이스, 우쿨렐레, 아무 음(크로매틱). 튜닝 목록은 src/tuner/tunings.ts
+  - 기타 튜닝: 표준, 하프 다운, 온음 다운, 드롭 D/C#/C/B, 더블 드롭 D, 오픈 G/D/E/A/C, DADGAD (각각 팁 문구)
+  - 폴리 한계: 높은 줄(B·E)은 낮은 줄의 배음(숨은 높은 소리)과 겹쳐 틀릴 수 있음 → 화면에 안내
+- 메트로놈: 30~300 BPM, 2/4~7/4, 4분·8분·16분·셋잇단·육연음, 소리 4종(전자음·드럼스틱·우드블록·카우벨), 첫 박 강조, 탭 템포
+  - 방식: 한 마디 이상(8초)을 소리 파일로 미리 그려서 끊김 없이 반복 (타이밍이 정확함)
+- 플레이어: 노래 파일 불러오기(expo-document-picker), 속도 50~150% 1% 단위(음 높이 유지), A-B 구간 반복(±0.5초 미세조정), 박자(BPM) 찾기 → 지금 속도에 맞춰 메트로놈 BPM 적용, ÷2/×2 보정
+  - 박자 찾기: 웹은 파일 전체를 읽어서 바로, 폰은 지금 위치부터 12초 원래 속도로 들어보고 찾음
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 별점만 (좋아요·싫어요 없음)
 - 별점 규칙: 5점을 전체 합산 10번 줄 때마다 낮은 별점(1~2점) 1회 권한. 3~5점은 자유 (src/feedbackRule.ts)
@@ -30,6 +39,12 @@
   - 부품: src/components/ (crayon.tsx 기본 부품, GoalForm, GoalCard, Stamp, PlayerBar, CountIn, PeekingAnimals), 색·글씨는 src/theme.ts
   - 웹(폰 크기 화면)에서 목표 추가·검사 안내·도장·박자 미리 듣기·새로고침 유지 확인함
   - 다음 할 일: 아이폰(Expo Go)에서 카운트인 후 녹음·앞뒤 이동·속도 조절·저장 실제 확인
+- [x] 2.6단계: 연습 도구 탭 (튜너·메트로놈·플레이어)
+  - 계산 로직: src/tuner/ (notes, tunings, pitch), src/metronome/ (metronome, useMetronome), src/player/practice.ts, src/audio/ (dsp, tempSound)
+  - 화면: src/screens/ (GoalsScreen, TunerScreen, MetronomeScreen, PlayerScreen), 탭: src/components/TabBar.tsx
+  - 마이크: src/tuner/useMic.ts(폰, expo-audio useAudioStream) / useMic.web.ts(웹, getUserMedia)
+  - 웹(폰 크기)에서 확인함: 가짜 마이크 110Hz → A2 딱 맞음, 메트로놈 5/4·셋잇단·드럼스틱 재생, 노래 불러오기·89% 속도·A-B 반복·120 BPM 찾기 → 메트로놈 107 BPM 적용
+  - 다음 할 일: 아이폰에서 튜너 마이크, 메트로놈 소리·박 표시 맞는지, 노래 불러오기·박자 찾기(12초 듣기) 실제 확인
 - [ ] 3단계: Supabase 로그인
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
@@ -37,4 +52,4 @@
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts

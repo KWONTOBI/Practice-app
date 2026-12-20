@@ -1,0 +1,270 @@
+// 튜너 탭: 한 줄씩(정밀) / 한 번에(폴리) 튜닝, 튜닝 레퍼런스, 기준음 듣기
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
+import { ScreenScroll, gap } from '../components/ScreenScroll';
+import { useDialog } from '../dialog';
+import { colors, wobbly } from '../theme';
+import { createRing, decimate, synthPluck } from '../audio/dsp';
+import { writeTempWav } from '../audio/tempSound';
+import { analyzePoly, detectPitch, PolyString } from '../tuner/pitch';
+import { centsBetween, clampA4, freqToMidi, IN_TUNE_CENTS, midiToFreq, nearestNote, noteLabel, noteName, octaveOf, solfege } from '../tuner/notes';
+import {
+  closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TunerMode, TunerSettings, tuningMidis, tuningsFor,
+} from '../tuner/tunings';
+import { useMic } from '../tuner/useMic';
+import { loadSetting, saveSetting, TOOL_KEYS } from '../storage';
+
+type Reading = { freq: number; at: number };
+const HOLD_MS = 1500; // 소리가 끊겨도 잠깐 결과를 남겨둠
+
+const median = (a: number[]) => {
+  const s = [...a].sort((x, y) => x - y);
+  return s[s.length >> 1];
+};
+
+export function TunerScreen({ active }: { active: boolean }) {
+  const [cfg, setCfg] = useState<TunerSettings>(DEFAULT_TUNER);
+  const [loaded, setLoaded] = useState(false);
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [poly, setPoly] = useState<(PolyString & { at: number })[]>([]);
+  const { showDialog, dialogView } = useDialog();
+  const refPlayer = useAudioPlayer();
+
+  const tuning = cfg.instrument === 'chromatic' ? undefined : findTuning(cfg.instrument, cfg.tuningId);
+  const midis = tuning ? tuningMidis(tuning) : [];
+  const mode: TunerMode = tuning ? cfg.mode : 'single';
+
+  useEffect(() => {
+    loadSetting(TOOL_KEYS.tuner, parseTuner).then((c) => { setCfg(c); setLoaded(true); });
+  }, []);
+  useEffect(() => {
+    if (loaded) saveSetting(TOOL_KEYS.tuner, cfg).catch(() => {});
+  }, [cfg, loaded]);
+
+  // ── 마이크 소리 분석 ──
+  const ring = useRef(createRing(48000 * 2));
+  const recent = useRef<number[]>([]);
+  const lastRun = useRef(0);
+  // 분석에 필요한 최신 설정을 콜백 안에서 읽기 위해 ref에 담아 둠
+  const live = useRef({ mode, midis, a4: cfg.a4 });
+  useEffect(() => { live.current = { mode, midis, a4: cfg.a4 }; });
+
+  const onSamples = useCallback((samples: Float32Array, sr: number) => {
+    ring.current.push(samples);
+    const now = Date.now();
+    const { mode: m, midis: ms, a4 } = live.current;
+    if (now - lastRun.current < (m === 'poly' ? 300 : 90)) return;
+    lastRun.current = now;
+    if (m === 'single') {
+      // 24kHz로 줄여서 분석. 베이스처럼 낮은 음이 있으면 창을 2배로
+      const factor = Math.max(1, Math.round(sr / 24000));
+      const lowest = ms.length ? Math.min(...ms) : 28;
+      const win = midiToFreq(lowest, a4) < 45 ? 4096 : 2048;
+      const raw = ring.current.latest(win * factor);
+      if (raw.length < win * factor) return;
+      const r = detectPitch(decimate(raw, factor), sr / factor, 25, 1500);
+      if (!r || r.clarity < 0.8) {
+        // 조용해진 지 잠깐 지나면 화면을 비움
+        setReading((prev) => (prev && now - prev.at > HOLD_MS ? null : prev));
+        return;
+      }
+      recent.current = [...recent.current, r.freq].slice(-5);
+      setReading({ freq: median(recent.current), at: now });
+    } else {
+      const factor = Math.max(1, Math.round(sr / 12000));
+      const n = 16384;
+      const raw = ring.current.latest(n * factor);
+      if (raw.length < n * factor) return;
+      const res = analyzePoly(decimate(raw, factor), sr / factor, ms.map((x) => midiToFreq(x, a4)));
+      setPoly((prev) => res.map((p, i) => (p.cents !== null ? { ...p, at: now } : prev[i] && now - prev[i].at < HOLD_MS * 1.5 ? prev[i] : { ...p, at: now })));
+    }
+  }, []);
+
+  const { listening, start: startMic, stop: stopMic } = useMic(onSamples);
+
+  // 다른 탭으로 가면 마이크를 끔 (배터리·개인정보)
+  useEffect(() => {
+    if (!active && listening) stopMic();
+  }, [active, listening, stopMic]);
+
+  const toggleMic = async () => {
+    if (listening) { stopMic(); return; }
+    ring.current.clear();
+    recent.current = [];
+    const r = await startMic();
+    if (r === 'denied') showDialog('마이크 권한이 필요해요', '설정에서 이 앱의 마이크를 허용해 주세요.');
+    else if (r === 'error') showDialog('마이크를 켜지 못했어요', '다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.');
+  };
+
+  const playRef = async (midi: number) => {
+    try {
+      if (listening) stopMic(); // 기준음이 마이크로 다시 들어가지 않게
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
+      const sr = 22050;
+      refPlayer.replace({ uri: writeTempWav('ref-tone', synthPluck(midiToFreq(midi, cfg.a4), sr), sr) });
+      refPlayer.play();
+    } catch {
+      showDialog('기준음을 재생하지 못했어요');
+    }
+  };
+
+  const update = (p: Partial<TunerSettings>) => {
+    setCfg((c) => {
+      const next = { ...c, ...p };
+      if (p.instrument && p.instrument !== c.instrument) next.tuningId = tuningsFor(p.instrument)[0]?.id ?? 'std';
+      return next;
+    });
+    setPoly([]);
+    setReading(null);
+  };
+
+  // ── 화면에 보여줄 값 계산 ──
+  const fresh = listening ? reading : null;
+  let big = '—';
+  let bigSub = listening ? '소리를 내 보세요 🎵' : '아래 🎤 버튼을 눌러 시작';
+  let cents: number | null = null;
+  let targetIdx = -1;
+  if (fresh) {
+    if (tuning && midis.length) {
+      targetIdx = closestString(midis, freqToMidi(fresh.freq, cfg.a4));
+      const target = midis[targetIdx];
+      cents = centsBetween(fresh.freq, midiToFreq(target, cfg.a4));
+      big = noteName(target, tuning.flats);
+      bigSub = `${midis.length - targetIdx}번 줄 (${noteLabel(target, tuning.flats)} · ${solfege(target)}) — ${fresh.freq.toFixed(1)}Hz`;
+    } else {
+      const n = nearestNote(fresh.freq, cfg.a4);
+      cents = n.cents;
+      big = noteName(n.midi);
+      bigSub = `${octaveOf(n.midi)}옥타브 · ${solfege(n.midi)} — ${fresh.freq.toFixed(1)}Hz`;
+    }
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScreenScroll title="🎸 튜너" sub="줄을 하나씩 맞추거나, 한 번에 촤랑~ 쳐서 맞춰요">
+        <CrayonBox style={gap} shadow={colors.sky}>
+          <Label>악기</Label>
+          <OptionChips options={INSTRUMENTS} value={cfg.instrument} onChange={(v) => update({ instrument: v })} label="악기" />
+          {tuning && (
+            <>
+              <Label>튜닝</Label>
+              <OptionChips options={tuningsFor(cfg.instrument).map((t) => ({ id: t.id, label: t.name }))} value={tuning.id}
+                onChange={(v) => update({ tuningId: v })} label="튜닝" />
+              {!!tuning.tip && <CText style={s.tip}>💡 {tuning.tip}</CText>}
+              <Label>방식</Label>
+              <OptionChips options={[{ id: 'single', label: '🎯 한 줄씩 (정확)' }, { id: 'poly', label: '🌈 한 번에 (폴리)' }] as const}
+                value={mode} onChange={(v) => update({ mode: v })} label="튜닝 방식" />
+            </>
+          )}
+          <View style={s.row}>
+            <CText style={s.a4}>기준음 A4 = {cfg.a4}Hz</CText>
+            <CButton small label="-1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 - 1) })} accessibilityLabel="기준음 1헤르츠 내리기" />
+            <CButton small label="+1" color={colors.card} onPress={() => update({ a4: clampA4(cfg.a4 + 1) })} accessibilityLabel="기준음 1헤르츠 올리기" />
+          </View>
+        </CrayonBox>
+
+        <CrayonBox style={gap} shadow={colors.yellow} shape={1}>
+          {mode === 'single' ? (
+            <View style={{ alignItems: 'center' }}>
+              <CText bold style={[s.big, cents !== null && { color: tuneColor(cents) }]} accessibilityLiveRegion="polite">{big}</CText>
+              <CText style={s.bigSub}>{bigSub}</CText>
+              <Meter cents={cents} />
+              <CText bold style={[s.say, cents !== null && { color: tuneColor(cents) }]}>{cents === null ? ' ' : advice(cents)}</CText>
+            </View>
+          ) : (
+            <View>
+              <CText style={s.tip}>모든 줄을 한 번에 촤랑~ 치고 1초쯤 울리게 두세요. 줄마다 결과가 나와요.</CText>
+              {midis.map((m, i) => {
+                const p = poly[i];
+                const c = p && p.cents !== null ? p.cents : null;
+                return (
+                  <View key={i} style={s.polyRow} accessibilityLabel={`${midis.length - i}번 줄 ${noteLabel(m, tuning?.flats)} ${c === null ? '안 들림' : advice(c)}`}>
+                    <CText bold style={s.polyName}>{noteLabel(m, tuning?.flats)}</CText>
+                    <View style={{ flex: 1 }}><Meter cents={c} small /></View>
+                    <CText bold style={[s.polyCents, c !== null && { color: tuneColor(c) }]}>
+                      {c === null ? '–' : p.far ? '많이!' : `${c > 0 ? '+' : ''}${Math.round(c)}`}
+                    </CText>
+                  </View>
+                );
+              })}
+              <CText style={[s.tip, { marginTop: 6 }]}>※ 높은 줄(B·E)은 낮은 줄 소리와 겹쳐 가끔 틀릴 수 있어요. 마무리는 ‘한 줄씩’으로!</CText>
+            </View>
+          )}
+          <CButton label={listening ? '■ 그만 듣기' : '🎤 듣기 시작'} color={listening ? colors.pink : colors.green}
+            onPress={toggleMic} style={{ marginTop: 12 }} />
+        </CrayonBox>
+
+        {tuning && (
+          <CrayonBox style={gap} shadow={colors.pink} shape={2}>
+            <Label>줄을 누르면 기준음이 나와요 (귀로 맞추기)</Label>
+            <View style={s.strings}>
+              {midis.map((m, i) => (
+                <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"
+                  accessibilityLabel={`${midis.length - i}번 줄 ${noteLabel(m, tuning.flats)} 기준음 듣기`}
+                  style={({ pressed }) => [s.string, wobbly(i), targetIdx === i && { backgroundColor: colors.yellow }, pressed && { transform: [{ scale: 0.92 }] }]}>
+                  <CText style={s.stringNo}>{midis.length - i}번</CText>
+                  <CText bold style={{ fontSize: 22 }}>{noteName(m, tuning.flats)}</CText>
+                  <CText style={s.stringNo}>{solfege(m)}</CText>
+                </Pressable>
+              ))}
+            </View>
+            <CText style={s.tip}>왼쪽이 가장 굵은 줄이에요.</CText>
+          </CrayonBox>
+        )}
+      </ScreenScroll>
+      {dialogView}
+    </View>
+  );
+}
+
+const tuneColor = (c: number) => (Math.abs(c) <= IN_TUNE_CENTS ? '#2E9E44' : Math.abs(c) <= 15 ? '#C98A00' : colors.red);
+
+function advice(c: number) {
+  if (Math.abs(c) <= IN_TUNE_CENTS) return '딱 맞아요! 🎯';
+  if (c >= 100) return `반음 넘게 높아요 (${Math.round(c / 100)}반음) ↓ 줄을 풀어요`;
+  if (c <= -100) return `반음 넘게 낮아요 (${Math.round(-c / 100)}반음) ↑ 줄을 조여요`;
+  return c > 0 ? `${Math.round(c)}센트 높아요 ↓ 살짝 풀어요` : `${Math.round(-c)}센트 낮아요 ↑ 살짝 조여요`;
+}
+
+/** -50 ~ +50센트 바늘 */
+function Meter({ cents, small }: { cents: number | null; small?: boolean }) {
+  const pos = cents === null ? null : 50 + Math.max(-50, Math.min(50, cents));
+  return (
+    <View style={[s.meter, small && s.meterSmall]}>
+      <View style={s.okZone} />
+      <View style={s.center} />
+      {pos !== null && <View style={[s.needle, small && s.needleSmall, { left: `${pos}%`, backgroundColor: tuneColor(cents!) }]} />}
+      {!small && (
+        <View style={s.scale} pointerEvents="none">
+          <CText style={s.scaleText}>♭ 낮음</CText>
+          <CText style={s.scaleText}>높음 ♯</CText>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  a4: { fontSize: 17, color: colors.inkSoft, flex: 1 },
+  tip: { fontSize: 16, color: colors.inkSoft, marginBottom: 6, lineHeight: 20 },
+  big: { fontSize: 96, lineHeight: 104 },
+  bigSub: { fontSize: 17, color: colors.inkSoft, marginBottom: 10, textAlign: 'center' },
+  say: { fontSize: 22, marginTop: 10, textAlign: 'center' },
+  meter: { width: '100%', height: 46, borderWidth: 2.5, borderColor: colors.ink, borderRadius: 14, backgroundColor: '#fff', overflow: 'hidden' },
+  meterSmall: { height: 22, borderWidth: 2, borderRadius: 8 },
+  okZone: { position: 'absolute', left: `${50 - IN_TUNE_CENTS}%`, width: `${IN_TUNE_CENTS * 2}%`, top: 0, bottom: 0, backgroundColor: '#C1F2B0' },
+  center: { position: 'absolute', left: '50%', width: 2, marginLeft: -1, top: 0, bottom: 0, backgroundColor: colors.ink },
+  needle: { position: 'absolute', width: 8, marginLeft: -4, top: 3, bottom: 3, borderRadius: 4, borderWidth: 1.5, borderColor: colors.ink },
+  needleSmall: { width: 6, marginLeft: -3, top: 2, bottom: 2 },
+  scale: { ...StyleSheet.absoluteFill, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 6 },
+  scaleText: { fontSize: 13, color: colors.inkSoft },
+  polyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 },
+  polyName: { width: 44, fontSize: 19 },
+  polyCents: { width: 48, textAlign: 'right', fontSize: 18 },
+  strings: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 },
+  string: { minWidth: 52, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 6, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.card },
+  stringNo: { fontSize: 13, color: colors.inkSoft, lineHeight: 15 },
+});

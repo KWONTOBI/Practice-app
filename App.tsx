@@ -1,213 +1,46 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, FlatList, ImageBackground, Platform, SafeAreaView, StyleSheet, View } from 'react-native';
+import { ImageBackground, SafeAreaView, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import {
-  useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
-  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync,
-} from 'expo-audio';
 import { useFonts, Gaegu_400Regular, Gaegu_700Bold } from '@expo-google-fonts/gaegu';
-import { Goal } from './src/goals';
-import { loadCountIn, loadGoals, saveCountIn, saveGoals } from './src/storage';
-import { useDialog } from './src/dialog';
-import { deleteRecording } from './src/recordingFiles';
-import { CountInSettings, DEFAULT_COUNT_IN } from './src/countIn';
-import { useCountIn } from './src/useCountIn';
-import { CText } from './src/components/crayon';
-import { GoalForm } from './src/components/GoalForm';
-import { GoalCard } from './src/components/GoalCard';
-import { CountInBar, CountInOverlay } from './src/components/CountIn';
-import { PeekingAnimals } from './src/components/PeekingAnimals';
+import { GoalsScreen } from './src/screens/GoalsScreen';
+import { TunerScreen } from './src/screens/TunerScreen';
+import { MetronomeScreen } from './src/screens/MetronomeScreen';
+import { PlayerScreen } from './src/screens/PlayerScreen';
+import { TabBar, TabId } from './src/components/TabBar';
+import { DEFAULT_METRONOME, MetronomeSettings, parseMetronome } from './src/metronome/metronome';
+import { useMetronome } from './src/metronome/useMetronome';
+import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors } from './src/theme';
-
-// 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
-const CAN_RECORD = Platform.OS !== 'web';
-// 녹음 모드에서도 소리가 작은 수화기 스피커가 아니라 큰 스피커로 나오게
-const RECORD_MODE = { playsInSilentMode: true, allowsRecording: true, shouldRouteThroughEarpiece: false };
-const PLAY_MODE = { playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false };
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({ Gaegu_400Regular, Gaegu_700Bold });
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [countIn, setCountIn] = useState<CountInSettings>(DEFAULT_COUNT_IN);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [lastStamped, setLastStamped] = useState<string | null>(null);
-  const { showDialog, dialogView } = useDialog();
+  const [tab, setTab] = useState<TabId>('goals');
+  // 메트로놈은 메트로놈 탭·플레이어 탭이 같이 쓰므로 여기(맨 위)에 둠
+  const [metro, setMetro] = useState<MetronomeSettings>(DEFAULT_METRONOME);
+  const [metroLoaded, setMetroLoaded] = useState(false);
+  const engine = useMetronome(metro);
 
-  // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
-  const recState = useAudioRecorderState(recorder);
-  const [recordingId, setRecordingId] = useState<string | null>(null);
-  const [countingId, setCountingId] = useState<string | null>(null);
-  const metronome = useCountIn();
-  // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
-  const player = useAudioPlayer();
-  const status = useAudioPlayerStatus(player);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [rate, setRate] = useState(1);
-
-  // 앱을 켤 때 저장된 목표·메트로놈 설정 불러오기
   useEffect(() => {
-    Promise.all([loadGoals(), loadCountIn()]).then(([g, c]) => { setGoals(g); setCountIn(c); setLoaded(true); });
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => sub.remove();
+    loadSetting(TOOL_KEYS.metronome, parseMetronome).then((m) => { setMetro(m); setMetroLoaded(true); });
   }, []);
-  // 바뀔 때마다 자동 저장 (불러오기 전에 빈 목록으로 덮어쓰지 않도록 loaded 확인)
   useEffect(() => {
-    if (loaded) saveGoals(goals).catch(() => showDialog('저장에 실패했어요', '기기 저장 공간을 확인해 주세요.'));
-  }, [goals, loaded, showDialog]);
-  useEffect(() => {
-    if (loaded) saveCountIn(countIn).catch(() => {});
-  }, [countIn, loaded]);
-
-  const setRecording = (id: string, uri: string) => {
-    const oldUri = goals.find((g) => g.id === id)?.recordingUri;
-    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, recordingUri: uri } : g)));
-    if (oldUri !== uri) deleteRecording(oldUri); // 다시 녹음했으면 이전 파일 정리
-  };
-
-  const stopListening = () => { player.pause(); setSelectedId(null); };
-
-  // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
-  const startRecording = async (goal: Goal) => {
-    if (!CAN_RECORD) return showDialog('웹에서는 아직 녹음할 수 없어요', '휴대폰 앱에서 녹음해 주세요. 🔊 미리 듣기로 박자는 들어볼 수 있어요.');
-    if (recordingId || metronome.counting) return showDialog('이미 다른 녹음을 하고 있어요');
-    const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) return showDialog('마이크 권한이 필요해요', '설정 > 앱 > 마이크에서 허용해 주세요.');
-    try {
-      stopListening();
-      await setAudioModeAsync(RECORD_MODE);
-      await recorder.prepareToRecordAsync(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
-      setCountingId(goal.id);
-      metronome.start(countIn, () => {
-        recorder.record();
-        setCountingId(null);
-        setRecordingId(goal.id);
-      });
-    } catch {
-      setCountingId(null);
-      showDialog('녹음을 시작하지 못했어요', '잠시 후 다시 시도해 주세요.');
-    }
-  };
-
-  const cancelCountIn = () => {
-    metronome.cancel();
-    setCountingId(null);
-    setAudioModeAsync(PLAY_MODE).catch(() => {});
-  };
-
-  const stopRecording = async () => {
-    const id = recordingId;
-    setRecordingId(null);
-    try {
-      await recorder.stop();
-      await setAudioModeAsync(PLAY_MODE);
-      if (id && recorder.uri) setRecording(id, recorder.uri);
-    } catch {
-      showDialog('녹음을 저장하지 못했어요');
-    }
-  };
-
-  const onRecordPress = (goal: Goal) => {
-    if (countingId === goal.id) return cancelCountIn();
-    if (recordingId === goal.id) return stopRecording();
-    if (!goal.recordingUri) return startRecording(goal);
-    showDialog('다시 녹음할까요?', '이전 녹음은 새 녹음으로 바뀌어요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '다시 녹음', onPress: () => startRecording(goal) },
-    ]);
-  };
-
-  const previewCountIn = async () => {
-    if (metronome.counting) return cancelCountIn();
-    await setAudioModeAsync(PLAY_MODE).catch(() => {});
-    metronome.start(countIn);
-  };
-
-  // 듣기
-  const select = (goal: Goal) => {
-    if (!goal.recordingUri) return;
-    player.replace({ uri: goal.recordingUri });
-    player.setPlaybackRate(rate, 'high'); // 'high': 속도를 바꿔도 음 높이는 그대로
-    setSelectedId(goal.id);
-    player.play();
-  };
-  const playToggle = () => {
-    if (status.playing) return player.pause();
-    if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.05)) player.seekTo(0);
-    player.play();
-  };
-  const skip = (sec: number) => {
-    const max = status.duration > 0 ? status.duration : Infinity;
-    player.seekTo(Math.max(0, Math.min(max, status.currentTime + sec)));
-  };
-  const changeRate = (r: number) => { setRate(r); player.setPlaybackRate(r, 'high'); };
-
-  const addGoal = (g: Goal) => setGoals((prev) => [g, ...prev]);
-  const toggle = (id: string) => {
-    const g = goals.find((x) => x.id === id);
-    setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
-    setGoals((prev) => prev.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
-  };
-  const remove = (id: string) => {
-    if (recordingId === id || countingId === id) return showDialog('녹음 중에는 지울 수 없어요', '먼저 녹음을 멈춰 주세요.');
-    showDialog('이 목표를 지울까요?', '녹음도 함께 지워져요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '지우기', style: 'destructive', onPress: () => {
-        if (selectedId === id) stopListening();
-        deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
-        setGoals((prev) => prev.filter((g) => g.id !== id));
-      } },
-    ]);
-  };
+    if (metroLoaded) saveSetting(TOOL_KEYS.metronome, metro).catch(() => {});
+  }, [metro, metroLoaded]);
 
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
 
-  const busy = !!recordingId || !!countingId;
-  const doneCount = goals.filter((g) => g.done).length;
-
+  // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면을 모두 띄워 두고, 안 보이는 화면만 숨김
+  const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];
   return (
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg}>
-      {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 안쪽 View(s.inner)에 줌 */}
+      {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
-        <View style={s.inner}>
-          <StatusBar style="dark" />
-          <FlatList
-            data={goals}
-            keyExtractor={(g) => g.id}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 90 }}
-            extraData={[recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
-            ListHeaderComponent={
-              <View>
-                <CText bold style={s.h1}>🎵 오늘의 연습 목표</CText>
-                <CText style={s.sub}>
-                  {goals.length > 0 ? `도장 ${doneCount}개 / 목표 ${goals.length}개 · 오늘도 한 걸음씩!` : '작은 목표 하나부터 시작해 봐요!'}
-                </CText>
-                <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
-                <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />
-                {goals.length > 0 && <CText bold style={s.section}>📒 내 목표</CText>}
-              </View>
-            }
-            ListEmptyComponent={<CText style={s.empty}>{loaded ? '아직 목표가 없어요.\n위에서 첫 목표를 선언해 보세요! 🐣' : '불러오는 중…'}</CText>}
-            renderItem={({ item, index }) => (
-              <GoalCard
-                goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
-                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recState.durationMillis / 1000}
-                busy={busy && recordingId !== item.id && countingId !== item.id}
-                selected={selectedId === item.id}
-                player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
-                onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
-                onSelect={() => select(item)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
-              />
-            )}
-          />
-        </View>
-        <PeekingAnimals enabled={!reduceMotion && !busy} />
-        {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
-        {dialogView}
+        <StatusBar style="dark" />
+        <View style={screen('goals')}><GoalsScreen active={tab === 'goals'} /></View>
+        <View style={screen('tuner')}><TunerScreen active={tab === 'tuner'} /></View>
+        <View style={screen('metronome')}><MetronomeScreen settings={metro} onChange={setMetro} engine={engine} /></View>
+        <View style={screen('player')}><PlayerScreen metro={metro} onMetro={setMetro} engine={engine} /></View>
+        <TabBar value={tab} onChange={setTab} badges={{ metronome: engine.running ? '🔊' : undefined }} />
       </SafeAreaView>
     </ImageBackground>
   );
@@ -215,10 +48,6 @@ export default function App() {
 
 const s = StyleSheet.create({
   bg: { flex: 1, backgroundColor: colors.paper },
-  // 위쪽 여백: 아이폰은 SafeAreaView가 노치를 피해주고, 안드로이드는 상태바 높이만큼 직접 띄움
-  inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
-  h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2 },
-  sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
-  section: { fontSize: 24, marginBottom: 8 },
-  empty: { textAlign: 'center', color: colors.inkSoft, marginTop: 20, fontSize: 20, lineHeight: 26 },
+  screen: { flex: 1 },
+  hidden: { display: 'none' },
 });

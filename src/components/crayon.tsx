@@ -61,6 +61,17 @@ export function Chips({ items, value, onChange, label }: {
   );
 }
 
+/** id와 보이는 글자가 다른 선택 칩 (예: id 'bass4' → '4현 베이스') */
+export function OptionChips<T extends string | number>({ options, value, onChange, label }: {
+  options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string;
+}) {
+  const current = options.find((o) => o.id === value)?.label ?? '';
+  return (
+    <Chips items={options.map((o) => o.label)} value={current} label={label}
+      onChange={(l) => { const o = options.find((x) => x.label === l); if (o) onChange(o.id); }} />
+  );
+}
+
 export function CInput({ style, ...rest }: TextInputProps & { style?: StyleProp<TextStyle> }) {
   return <TextInput placeholderTextColor={colors.inkSoft} {...rest} style={[s.input, wobbly(2), style]} />;
 }
