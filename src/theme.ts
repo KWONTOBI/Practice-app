@@ -28,3 +28,6 @@ export const wobbly = (n = 0) => {
   const r = [[18, 9, 20, 11], [10, 20, 12, 18], [16, 12, 9, 21]][n % 3];
   return { borderTopLeftRadius: r[0], borderTopRightRadius: r[1], borderBottomRightRadius: r[2], borderBottomLeftRadius: r[3] };
 };
+
+// 아이패드·맥처럼 넓은 화면에서 내용이 너무 길게 늘어나지 않도록 가운데 기둥의 최대 폭
+export const MAX_CONTENT_WIDTH = 760;

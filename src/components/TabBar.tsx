@@ -1,7 +1,7 @@
 // 화면 아래 탭 4개 (크레용 버튼 느낌). 추가 설치 없이 직접 만든 탭.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
-import { colors, crayonPalette, wobbly } from '../theme';
+import { colors, crayonPalette, MAX_CONTENT_WIDTH, wobbly } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { msg } from '../i18n/fill';
 import type { Msg } from '../i18n/messages';
@@ -24,6 +24,7 @@ export function labelFontSize(label: string, base = 15, fit = 10): number {
 export function TabBar({ value, onChange, badges }: { value: TabId; onChange: (t: TabId) => void; badges?: Partial<Record<TabId, string>> }) {
   const { t } = useI18n();
   return (
+    <View style={s.outer}>
     <View style={s.bar} accessibilityRole="tablist">
       {TABS.map((tab, i) => {
         const on = tab.id === value;
@@ -39,12 +40,14 @@ export function TabBar({ value, onChange, badges }: { value: TabId; onChange: (t
         );
       })}
     </View>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 6, borderTopWidth: 2.5,
-    borderColor: colors.ink, backgroundColor: colors.card },
+  outer: { borderTopWidth: 2.5, borderColor: colors.ink, backgroundColor: colors.card },
+  bar: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 6,
+    width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 3, borderWidth: 2, borderColor: 'transparent', minHeight: 52 },
   icon: { fontSize: 22, lineHeight: 26, fontFamily: undefined },
   label: { fontSize: 15, lineHeight: 18 },

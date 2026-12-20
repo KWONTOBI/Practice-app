@@ -18,6 +18,7 @@ export const gap = { marginBottom: 14 };
 
 const s = StyleSheet.create({
   inner: { paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }), paddingBottom: 40 },
-  h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2 },
+  // alignSelf: 글자 길이만큼만 기울여야 넓은 화면에서 아래 줄과 겹치지 않음
+  h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
 });

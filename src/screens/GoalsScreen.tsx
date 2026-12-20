@@ -323,7 +323,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
 const s = StyleSheet.create({
   inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
-  h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2 },
+  // alignSelf: 글자 길이만큼만 기울여야 넓은 화면에서 아래 줄과 겹치지 않음
+  h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },
   topRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginBottom: 2 },
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
   section: { fontSize: 24, marginBottom: 8 },

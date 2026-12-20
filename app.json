@@ -64,6 +64,14 @@
         {
           "color": "#E4572E"
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFF7E2",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
       ]
     ],
     "locales": {
