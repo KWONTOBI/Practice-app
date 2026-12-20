@@ -110,7 +110,7 @@
   - 참고: 파란 톱니 버튼과 검은 메뉴는 Expo Go 개발 도구(Tools button). 정식 앱엔 없음. 메뉴 안 "Tools button" 스위치로 숨길 수 있음
   - 앱 이름: 앱 화면 안은 이미 모두 Practice and peace. Practice&P's는 홈 화면 아이콘 이름이라 iOS가 마이크 권한 팝업·알림 맨 위·설정 앱에서도 이 이름을 씀(iOS 규칙, 따로 못 바꿈)
 - [x] 출시 준비 3차 (2026-12-20)
-  - 문서(docs/): 문의 메일 everypracticeandpeace@gmail.com, 서버 지역 아시아, 시행일 2026-12-20. **운영자 실명만 남음** (privacy.html [운영자 이름]/[operator name])
+  - 문서(docs/): 문의 메일 everypracticeandpeace@gmail.com, 서버 지역 아시아, 시행일 2026-12-20. 운영자 YOUNGDAE KWON
   - 시작 화면: expo-splash-screen(사용자 승인 설치). 공책 아이콘 + 종이색 배경, 글꼴·설정 다 읽으면 숨김 (App.tsx)
   - 아이패드·맥: 넓은 화면 가운데 정렬, 기울인 제목이 아래 줄과 겹치던 문제(alignSelf), 웹에서 종이 무늬 한 칸만 깔리던 문제
   - 웹·윈도우 녹음: 이제 웹에서도 녹음됨. 녹음은 IndexedDB에 'idb:이름'으로 보관 (src/recordingFiles.web.ts). 휴대폰은 recordingFiles.ts(그대로 파일). 크롬 가짜 마이크로 녹음→새로고침→재생 확인
