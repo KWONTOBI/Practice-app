@@ -9,6 +9,7 @@ import { fmt } from './PlayerBar';
 import { describeGoal, Goal } from '../goals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
+import { playableUri } from '../recordingFiles';
 
 export type ComparePair = { first: Goal; previous: Goal | null; now: Goal };
 
@@ -22,9 +23,13 @@ export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onCl
   const nowUri = pair?.now.recordingUri;
 
   useEffect(() => {
-    if (firstUri) a.replace({ uri: firstUri });
-    if (prevUri) c.replace({ uri: prevUri });
-    if (nowUri) b.replace({ uri: nowUri });
+    // 웹·윈도우는 저장소에서 꺼내 와야 해서 기다렸다가 넣음 (휴대폰은 바로)
+    const load = (p: AudioPlayer, uri?: string) => {
+      if (uri) playableUri(uri).then((u) => p.replace({ uri: u })).catch(() => {});
+    };
+    load(a, firstUri);
+    load(c, prevUri);
+    load(b, nowUri);
   }, [a, b, c, firstUri, prevUri, nowUri]);
 
   const close = () => { a.pause(); b.pause(); c.pause(); onClose(); };

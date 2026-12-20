@@ -15,7 +15,7 @@ import { SHARING_ENABLED } from '../features';
 import { RecordSheet } from '../components/RecordSheet';
 import { CompareSheet, type ComparePair } from '../components/CompareSheet';
 import { useDialog } from '../dialog';
-import { deleteRecording } from '../recordingFiles';
+import { deleteRecording, keepRecording, playableUri } from '../recordingFiles';
 import { CountInSettings, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
 import { CButton, CText } from '../components/crayon';
@@ -30,7 +30,6 @@ import { useI18n } from '../i18n/I18nProvider';
 import { SettingsSheet } from '../components/SettingsSheet';
 
 // 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
-const CAN_RECORD = Platform.OS !== 'web';
 // 녹음 모드에서도 소리가 작은 수화기 스피커가 아니라 큰 스피커로 나오게
 const RECORD_MODE = { playsInSilentMode: true, allowsRecording: true, shouldRouteThroughEarpiece: false };
 const PLAY_MODE = { playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false };
@@ -159,7 +158,6 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
   const startRecording = async (goal: Goal) => {
-    if (!CAN_RECORD) return showDialog(t('웹에서는 아직 녹음할 수 없어요'), t('휴대폰 앱에서 녹음해 주세요. 🔊 미리 듣기로 박자는 들어볼 수 있어요.'));
     if (recordingId || metronome.counting) return showDialog(t('이미 다른 녹음을 하고 있어요'));
     const perm = await requestRecordingPermissionsAsync();
     if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
@@ -191,7 +189,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     try {
       await recorder.stop();
       await setAudioModeAsync(PLAY_MODE);
-      if (id && recorder.uri) setRecording(id, recorder.uri);
+      if (id && recorder.uri) setRecording(id, await keepRecording(recorder.uri, id));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
     }
@@ -214,9 +212,15 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   };
 
   // 듣기
-  const select = (goal: Goal) => {
+  const select = async (goal: Goal) => {
     if (!goal.recordingUri) return;
-    player.replace({ uri: goal.recordingUri });
+    let uri: string;
+    try {
+      uri = await playableUri(goal.recordingUri); // 웹·윈도우: 저장소에서 꺼내 옴
+    } catch {
+      return showDialog(t('녹음을 찾을 수 없어요'), t('다시 녹음해 주세요.'));
+    }
+    player.replace({ uri });
     player.setPlaybackRate(rate, 'high'); // 'high': 속도를 바꿔도 음 높이는 그대로
     setSelectedId(goal.id);
     player.play();

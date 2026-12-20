@@ -33,7 +33,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "windows:build": "npx --yes @tauri-apps/cli@2 build",
+    "android:apk": "npx eas-cli build -p android --profile apk"
   },
   "private": true
 }

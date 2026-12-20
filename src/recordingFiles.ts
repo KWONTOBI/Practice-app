@@ -1,9 +1,19 @@
-// 녹음 파일 지우기. 목표를 삭제하거나 다시 녹음할 때, 안 쓰는 파일이 폰 저장 공간을 차지하지 않게.
-import { Platform } from 'react-native';
+// 녹음 파일 다루기 (휴대폰·아이패드·맥). 웹·윈도우 앱은 recordingFiles.web.ts가 대신 쓰임.
 import { File } from 'expo-file-system';
 
+/** 녹음이 끝난 파일을 계속 보관할 주소로 바꿈. 휴대폰은 이미 문서 폴더에 저장돼 있어서 그대로 씀 */
+export async function keepRecording(uri: string, _goalId: string): Promise<string> {
+  return uri;
+}
+
+/** 저장해 둔 녹음을 재생기에 넣을 수 있는 주소로 바꿈 (휴대폰은 그대로) */
+export async function playableUri(uri: string): Promise<string> {
+  return uri;
+}
+
+/** 녹음 파일 지우기. 목표를 삭제하거나 다시 녹음할 때, 안 쓰는 파일이 저장 공간을 차지하지 않게 */
 export function deleteRecording(uri?: string): void {
-  if (!uri || Platform.OS === 'web') return; // 웹은 녹음 파일을 만들지 않음
+  if (!uri) return;
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
