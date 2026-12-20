@@ -44,7 +44,13 @@
   - 화면: src/screens/ (GoalsScreen, TunerScreen, MetronomeScreen, PlayerScreen), 탭: src/components/TabBar.tsx
   - 마이크: src/tuner/useMic.ts(폰, expo-audio useAudioStream) / useMic.web.ts(웹, getUserMedia)
   - 웹(폰 크기)에서 확인함: 가짜 마이크 110Hz → A2 딱 맞음, 메트로놈 5/4·셋잇단·드럼스틱 재생, 노래 불러오기·89% 속도·A-B 반복·120 BPM 찾기 → 메트로놈 107 BPM 적용
-  - 다음 할 일: 아이폰에서 튜너 마이크, 메트로놈 소리·박 표시 맞는지, 노래 불러오기·박자 찾기(12초 듣기) 실제 확인
+  - 아이폰 1차 테스트 후 고침:
+    - 박자 찾기 실패 → 원인: 아이폰은 소리 조각의 시각이 항상 0으로 옴. 받은 양 ÷ 걸린 시간으로 샘플 속도를 재서 시간 계산 (createStreamCollector). 안드로이드는 시각이 밀리초로 옴
+    - 박자 찾기 "✋ 그만 찾기" 버튼 추가
+    - 튜너 기준음 안 들림 → 원인: 소리가 너무 낮아 폰 스피커(400Hz 아래 거의 못 냄)로 안 들림. 높은 배음을 많이 넣고 크게 (synthPluck)
+  - 다음 할 일: 아이폰에서 박자 찾기·기준음 다시 확인
+- [x] 목표 제목 고치기(✏️)·지우기(🗑) 버튼 (길게 누르기 삭제도 유지). 제목은 최대 60자 (src/goals.ts의 cleanTitle, renameGoal)
+  - 참고: "호텔 캘리포니아" 같은 목표는 코드에 들어 있지 않음. 폰 Expo Go에 남아 있던 예전 테스트 저장 데이터
 - [ ] 3단계: Supabase 로그인
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단

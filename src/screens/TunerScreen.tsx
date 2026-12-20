@@ -100,9 +100,12 @@ export function TunerScreen({ active }: { active: boolean }) {
 
   const playRef = async (midi: number) => {
     try {
-      if (listening) stopMic(); // 기준음이 마이크로 다시 들어가지 않게
+      if (listening) {
+        stopMic(); // 기준음이 마이크로 다시 들어가지 않게
+        await new Promise((r) => setTimeout(r, 250)); // 마이크가 완전히 꺼질 때까지 잠깐 기다림
+      }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
-      const sr = 22050;
+      const sr = 44100;
       refPlayer.replace({ uri: writeTempWav('ref-tone', synthPluck(midiToFreq(midi, cfg.a4), sr), sr) });
       refPlayer.play();
     } catch {
@@ -210,7 +213,7 @@ export function TunerScreen({ active }: { active: boolean }) {
                 </Pressable>
               ))}
             </View>
-            <CText style={s.tip}>왼쪽이 가장 굵은 줄이에요.</CText>
+            <CText style={s.tip}>왼쪽이 가장 굵은 줄이에요. 낮은 줄은 폰 스피커로는 작게 들려서, 이어폰을 끼면 더 잘 들려요.</CText>
           </CrayonBox>
         )}
       </ScreenScroll>

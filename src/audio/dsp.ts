@@ -123,16 +123,20 @@ export function createRing(capacity: number) {
 }
 
 /** 기타 줄을 튕긴 것 같은 기준음 (배음 + 서서히 작아짐) */
-export function synthPluck(freq: number, sampleRate: number, seconds = 2.5): Float32Array {
+export function synthPluck(freq: number, sampleRate: number, seconds = 3): Float32Array {
+  // 폰 스피커는 400Hz 아래 낮은 소리를 거의 못 냄 → 진짜 기타처럼 높은 배음을 넉넉히 넣어야 들림.
+  // (기본음이 안 나와도 배음들 덕분에 귀는 같은 음 높이로 느낌)
   const out = new Float32Array(Math.floor(sampleRate * seconds));
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sampleRate;
-    let v = 0;
-    for (let h = 1; h <= 6; h++) {
-      if (freq * h > sampleRate / 2.2) break;
-      v += Math.sin(2 * Math.PI * freq * h * t) * Math.exp(-t * (0.8 + h * 0.5)) / h;
-    }
-    out[i] = 0.45 * v * Math.min(1, t / 0.004);
+  const maxH = Math.min(30, Math.floor(Math.min(6000, sampleRate / 2.2) / freq));
+  for (let h = 1; h <= maxH; h++) {
+    const amp = 1 / h ** 0.6;
+    const decay = 0.7 + h * 0.25; // 높은 배음일수록 빨리 사라짐
+    const w = 2 * Math.PI * freq * h / sampleRate;
+    for (let i = 0; i < out.length; i++) out[i] += Math.sin(w * i) * amp * Math.exp(-(i / sampleRate) * decay);
   }
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  const gain = peak > 0 ? 0.85 / peak : 0;
+  for (let i = 0; i < out.length; i++) out[i] *= gain * Math.min(1, i / (sampleRate * 0.003));
   return out;
 }

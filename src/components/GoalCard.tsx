@@ -1,9 +1,10 @@
 // 목표 카드 한 장: 제목·설명·도장, 녹음 버튼, 듣기 조절
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { CButton, CrayonBox, CText } from './crayon';
+import { CButton, CInput, CrayonBox, CText } from './crayon';
 import { Stamp } from './Stamp';
 import { fmt, PlayerBar } from './PlayerBar';
-import { describeGoal, Goal } from '../goals';
+import { cleanTitle, describeGoal, Goal, TITLE_MAX } from '../goals';
 import { colors, crayonPalette } from '../theme';
 
 export type PlayerState = { playing: boolean; current: number; duration: number; rate: number };
@@ -12,19 +13,33 @@ export function GoalCard(p: {
   goal: Goal; index: number; reduceMotion: boolean; stampAnimate: boolean;
   isRec: boolean; isCounting: boolean; recSeconds: number; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
   selected: boolean; player: PlayerState;
-  onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void;
+  onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void; onRename: (title: string) => void;
   onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
 }) {
   const { goal, index } = p;
+  const [draft, setDraft] = useState<string | null>(null); // null = 보기, 글자 = 제목 고치는 중
+  const saveTitle = () => {
+    const t = draft === null ? null : cleanTitle(draft);
+    if (t && t !== goal.title) p.onRename(t);
+    setDraft(null);
+  };
   const desc = describeGoal(goal.type, goal.details);
   const recLabel = p.isCounting ? '✋ 취소' : p.isRec ? `⏹ 정지 ${fmt(p.recSeconds)}` : goal.recordingUri ? '🎙 다시 녹음' : '🎙 녹음';
   return (
     <CrayonBox tilt={index % 2 ? 0.6 : -0.6} shape={index} shadow={crayonPalette[index % crayonPalette.length]} style={{ marginBottom: 16 }}>
+      {draft !== null && (
+        <View style={s.editRow}>
+          <CInput style={{ flex: 1, minWidth: 0, textAlign: 'left' }} value={draft} onChangeText={setDraft} autoFocus maxLength={TITLE_MAX}
+            onSubmitEditing={saveTitle} returnKeyType="done" accessibilityLabel="목표 제목 고치기" />
+          <CButton small label="저장" color={colors.green} onPress={saveTitle} disabled={!cleanTitle(draft)} />
+          <CButton small label="취소" color={colors.card} onPress={() => setDraft(null)} />
+        </View>
+      )}
       <Pressable onPress={p.onToggle} onLongPress={p.onDelete} style={s.top}
         accessibilityRole="checkbox" accessibilityState={{ checked: goal.done }}
         accessibilityHint="누르면 참 잘했어요 도장, 길게 누르면 삭제">
         <View style={{ flex: 1 }}>
-          <CText bold style={s.title}>{goal.title}</CText>
+          {draft === null && <CText bold style={s.title}>{goal.title}</CText>}
           {!!desc && <CText style={s.desc}>{desc}</CText>}
           <CText style={s.meta}>{goal.instrument} · {goal.type} · {goal.visibility} · {goal.date}</CText>
         </View>
@@ -36,6 +51,12 @@ export function GoalCard(p: {
           accessibilityLabel={p.isCounting ? '카운트 취소' : p.isRec ? '녹음 멈추기' : '녹음하기'} />
         {goal.recordingUri && !p.isRec && !p.isCounting && !p.selected && (
           <CButton small label="▶️ 듣기" color={colors.green} onPress={p.onSelect} accessibilityLabel="녹음 듣기" />
+        )}
+        {draft === null && !p.isRec && !p.isCounting && (
+          <>
+            <CButton small label="✏️" color={colors.card} onPress={() => setDraft(goal.title)} accessibilityLabel="제목 고치기" />
+            <CButton small label="🗑" color={colors.card} onPress={p.onDelete} accessibilityLabel="목표 지우기" />
+          </>
         )}
       </View>
       {p.selected && goal.recordingUri && (
@@ -50,5 +71,6 @@ const s = StyleSheet.create({
   title: { fontSize: 23, lineHeight: 26 },
   desc: { fontSize: 18, marginTop: 2 },
   meta: { fontSize: 15, color: colors.inkSoft, marginTop: 2 },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
   audioRow: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
 });

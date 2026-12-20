@@ -4,7 +4,7 @@ import {
   useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
   RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync,
 } from 'expo-audio';
-import { Goal } from '../goals';
+import { Goal, renameGoal } from '../goals';
 import { loadCountIn, loadGoals, saveCountIn, saveGoals } from '../storage';
 import { useDialog } from '../dialog';
 import { deleteRecording } from '../recordingFiles';
@@ -143,6 +143,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
   const changeRate = (r: number) => { setRate(r); player.setPlaybackRate(r, 'high'); };
 
   const addGoal = (g: Goal) => setGoals((prev) => [g, ...prev]);
+  const rename = (id: string, title: string) => setGoals((prev) => renameGoal(prev, id, title));
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
@@ -193,7 +194,7 @@ export function GoalsScreen({ active }: { active: boolean }) {
                 selected={selectedId === item.id}
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
-                onSelect={() => select(item)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
+                onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
               />
             )}
           />

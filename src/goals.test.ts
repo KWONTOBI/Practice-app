@@ -1,4 +1,4 @@
-import { parseGoals, validateDetails, cleanDetails, describeGoal } from './goals.ts';
+import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, TITLE_MAX } from './goals.ts';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
@@ -36,4 +36,22 @@ assert.equal(describeGoal('교재', { book: '재즈 교본', bookPart: '32쪽' }
 assert.equal(describeGoal('곡', { artist: '아이유', song: '밤편지' }), '아이유 · 「밤편지」');
 assert.equal(describeGoal('릭', { lickFrom: '곡', artist: 'Clapton', song: 'Layla' }), '출처: 곡 Clapton 「Layla」');
 assert.equal(describeGoal('기타'), '');
+// 제목 바꾸기
+assert.equal(cleanTitle('  호텔  캘리포니아\n 솔로 '), '호텔 캘리포니아 솔로');
+assert.equal(cleanTitle('   '), null, '빈 제목은 안 됨');
+assert.equal(cleanTitle('가'.repeat(100))!.length, TITLE_MAX, '너무 길면 자름');
+{
+  const base = parseGoals(JSON.stringify([
+    { id: '1', title: '옛 제목', type: '곡', instrument: '일렉 기타', visibility: '나만', date: '2026-12-20', done: true, recordingUri: 'file:///a.m4a' },
+    { id: '2', title: '다른 목표', type: '릭', instrument: '베이스', visibility: '모두', date: '2026-12-20' },
+  ]));
+  const renamed = renameGoal(base, '1', ' 새 제목 ');
+  assert.equal(renamed[0].title, '새 제목');
+  assert.equal(renamed[0].done, true, '도장은 그대로');
+  assert.equal(renamed[0].recordingUri, 'file:///a.m4a', '녹음도 그대로');
+  assert.equal(renamed[1], base[1], '다른 목표는 안 건드림');
+  assert.equal(renameGoal(base, '1', '  '), base, '빈 제목이면 안 바꿈');
+  assert.deepEqual(renameGoal(base, '없는id', '새'), base);
+}
+
 console.log('목표 저장 테스트 통과 ✅');

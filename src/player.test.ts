@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import {
-  bpmAtRate, clampRate, createEnvelopeCollector, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
+  bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, snapSampleRate, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
 import { seededRandom } from './audio/dsp.ts';
@@ -74,5 +74,25 @@ col.push(song.subarray(0, 1024), 1.0); // 되감긴 조각은 무시
 assert.ok(col.seconds() > 13.9);
 const r = detectBpm(col.envelope());
 assert.ok(r && Math.abs(r.bpm - 110) <= 1, `조각 모으기 110 → ${r?.bpm}`);
+
+// 아이폰처럼 시각 정보가 없는 경우: 받은 시각(밀리초, 조금씩 들쭉날쭉)만으로 계산
+assert.equal(snapSampleRate(44900), 44100);
+assert.equal(snapSampleRate(47100), 48000);
+assert.equal(snapSampleRate(30000), 30000, '흔한 값과 멀면 그대로');
+assert.equal(snapSampleRate(0), 0);
+const rand = seededRandom(7);
+for (const [bpm, rate, chunk] of [[96, 44100, 4096], [128, 48000, 4800], [140, 22050, 1000]] as const) {
+  const track = drumTrack(bpm, 14, rate);
+  const st = createStreamCollector();
+  for (let s = 0; s + chunk <= track.length; s += chunk) {
+    const jitter = (rand() - 0.5) * 30; // ±15ms 늦거나 빨리 도착
+    st.push(track.subarray(s, s + chunk), 5000 + (s / rate) * 1000 + jitter);
+  }
+  assert.equal(st.sampleRate(), rate, `샘플 속도 ${rate} → ${st.sampleRate()}`);
+  assert.ok(st.seconds() > 13.5, `${bpm}: 길이 ${st.seconds()}`);
+  const got = detectBpm(st.envelope());
+  assert.ok(got && Math.abs(got.bpm - bpm) <= 1, `아이폰식 ${bpm} → ${got?.bpm}`);
+}
+assert.equal(createStreamCollector().envelope().length, 0, '빈 것');
 
 console.log('플레이어 테스트 통과 ✅');

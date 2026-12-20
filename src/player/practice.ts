@@ -117,6 +117,74 @@ export function createEnvelopeCollector() {
   };
 }
 
+const COMMON_RATES = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000];
+/** 대충 잰 샘플 속도를 흔한 값(44100, 48000 등)에 붙임. 4% 넘게 차이 나면 잰 값 그대로 */
+export function snapSampleRate(measured: number): number {
+  if (!(measured > 0)) return 0;
+  let best = measured;
+  let bestDiff = 0.04;
+  for (const r of COMMON_RATES) {
+    const d = Math.abs(measured / r - 1);
+    if (d < bestDiff) { bestDiff = d; best = r; }
+  }
+  return best;
+}
+
+/**
+ * 아이폰용: 소리 조각에 시각 정보가 없어서(항상 0) "몇 개의 소리 알갱이를 받았나"로 시간을 계산.
+ * 조각들은 끊김 없이 이어진다고 보고, 샘플 속도는 (받은 알갱이 수 ÷ 걸린 시간)으로 잰 뒤 흔한 값에 맞춤.
+ */
+export function createStreamCollector() {
+  const SUB = 128;
+  const energies: number[] = []; // 알갱이 128개마다 소리 크기 하나
+  let acc = 0;
+  let accN = 0;
+  let frames = 0; // 첫 조각을 뺀 알갱이 수 (속도 재기용)
+  let total = 0;
+  let t0 = -1;
+  let t1 = -1;
+  return {
+    /** now: 조각을 받은 시각(밀리초) */
+    push(chunk: ArrayLike<number>, now: number) {
+      if (chunk.length === 0) return;
+      if (t0 < 0) t0 = now;
+      else frames += chunk.length;
+      t1 = now;
+      total += chunk.length;
+      for (let i = 0; i < chunk.length; i++) {
+        acc += chunk[i] * chunk[i];
+        if (++accN === SUB) { energies.push(acc / SUB); acc = 0; accN = 0; }
+      }
+    },
+    sampleRate(): number {
+      const sec = (t1 - t0) / 1000;
+      return sec >= 1 ? snapSampleRate(frames / sec) : 0;
+    },
+    seconds(): number {
+      const sr = this.sampleRate();
+      return sr > 0 ? total / sr : 0;
+    },
+    envelope(): Float32Array {
+      const sr = this.sampleRate();
+      if (!sr || energies.length < 2) return new Float32Array(0);
+      const per = sr / SUB; // 초당 소리 크기 개수
+      const n = Math.floor((energies.length / per) * ENV_RATE);
+      const sum = new Float32Array(n);
+      const cnt = new Float32Array(n);
+      energies.forEach((e, j) => {
+        const idx = Math.floor((j / per) * ENV_RATE);
+        if (idx < n) { sum[idx] += e; cnt[idx]++; }
+      });
+      let prev = 0;
+      for (let i = 0; i < n; i++) {
+        if (cnt[i] > 0) prev = sum[i] / cnt[i];
+        sum[i] = prev;
+      }
+      return sum;
+    },
+  };
+}
+
 /** 소리 크기 그래프 → BPM. 확신도(confidence 0~1)가 낮으면 박자가 뚜렷하지 않은 곡 */
 export function detectBpm(env: ArrayLike<number>, rate = ENV_RATE): { bpm: number; confidence: number } | null {
   if (env.length < rate * 4) return null; // 최소 4초

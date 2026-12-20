@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { CButton, CInput, Chips, CrayonBox, CText, Label } from './crayon';
-import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, LICK_SOURCES, validateDetails } from '../goals';
+import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, LICK_SOURCES, TITLE_MAX, validateDetails } from '../goals';
 import { colors } from '../theme';
 
 const OTHER = '기타';
@@ -90,7 +90,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
 
       <Label>오늘의 목표</Label>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-        <CInput style={{ flex: 1, minWidth: 0 }} placeholder="예: BPM 100으로 3번 완주!" value={title} onChangeText={setTitle}
+        <CInput style={{ flex: 1, minWidth: 0 }} placeholder="예: BPM 100으로 3번 완주!" maxLength={TITLE_MAX} value={title} onChangeText={setTitle}
           onSubmitEditing={add} accessibilityLabel="오늘의 목표" />
         <CButton label="추가" onPress={add} />
       </View>

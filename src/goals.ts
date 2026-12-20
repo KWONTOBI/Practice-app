@@ -31,6 +31,21 @@ export type Goal = {
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
 };
 
+export const TITLE_MAX = 60;
+
+/** 목표 제목 다듬기: 앞뒤 공백·줄바꿈 정리, 너무 길면 자름. 비어 있으면 null (저장 안 함) */
+export function cleanTitle(raw: string): string | null {
+  const t = raw.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX).trim();
+  return t.length > 0 ? t : null;
+}
+
+/** 목표 하나의 제목만 바꾼 새 목록 (없는 id면 그대로) */
+export function renameGoal(goals: Goal[], id: string, title: string): Goal[] {
+  const clean = cleanTitle(title);
+  if (!clean) return goals;
+  return goals.map((g) => (g.id === id ? { ...g, title: clean } : g));
+}
+
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 const DETAIL_TEXT_KEYS = ['book', 'bookPart', 'artist', 'album', 'song'] as const;
 

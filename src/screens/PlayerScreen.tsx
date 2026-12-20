@@ -10,7 +10,7 @@ import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
 import {
-  ABLoop, bpmAtRate, clampRate, createEnvelopeCollector, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
+  ABLoop, bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, RATE_MAX, RATE_MIN, setLoopA, setLoopB,
 } from '../player/practice';
 
@@ -34,6 +34,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const [found, setFound] = useState<BpmResult | null>(null);
   const [detecting, setDetecting] = useState<number | null>(null); // 진행률 0~1, null = 안 하는 중
   const cancelDetect = useRef<(() => void) | null>(null);
+  const webCancelled = useRef(false);
 
   const duration = status.duration || 0;
   const current = status.currentTime || 0;
@@ -88,6 +89,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   }, [showDialog]);
 
   const detectWeb = async (uri: string) => {
+    webCancelled.current = false;
     setDetecting(0.3);
     try {
       const buf = await (await fetch(uri)).arrayBuffer();
@@ -103,14 +105,22 @@ export function PlayerScreen({ metro, onMetro, engine }: {
         const ch = audio.getChannelData(c);
         for (let i = 0; i < len; i++) mono[i] += ch[from + i] / audio.numberOfChannels;
       }
-      finishDetect(detectBpm(energyEnvelope(mono, sr)));
+      if (!webCancelled.current) finishDetect(detectBpm(energyEnvelope(mono, sr)));
     } catch {
-      finishDetect(null);
+      if (!webCancelled.current) finishDetect(null);
     }
   };
 
   const detectNative = () => {
-    const collector = createEnvelopeCollector();
+    // 아이폰: 소리 조각에 시각이 없어서(항상 0) 받은 양으로 시간 계산 / 안드로이드: 조각마다 재생 위치(밀리초)가 옴
+    if (!player.isAudioSamplingSupported) {
+      showDialog('이 기기에서는 박자 찾기가 안 돼요 🥲', '메트로놈 탭의 👆 탭 템포로 노래에 맞춰 톡톡 눌러 보세요.');
+      return;
+    }
+    const ios = Platform.OS === 'ios';
+    const stream = createStreamCollector();
+    const stamped = createEnvelopeCollector();
+    const seconds = () => (ios ? stream.seconds() : stamped.seconds());
     const wasPlaying = status.playing;
     player.setPlaybackRate(1, 'high'); // 원래 빠르기로 들어야 정확
     player.setAudioSamplingEnabled(true);
@@ -119,24 +129,28 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       if (!chs.length) return;
       const n = chs[0].frames.length;
       const mono = new Float32Array(n);
-      for (const ch of chs) for (let i = 0; i < n; i++) mono[i] += ch.frames[i] / chs.length;
-      collector.push(mono, d.timestamp);
+      for (const ch of chs) for (let i = 0; i < n; i++) mono[i] += (ch.frames[i] ?? 0) / chs.length;
+      if (ios) stream.push(mono, Date.now());
+      else stamped.push(mono, d.timestamp / 1000);
     });
     setAudioModeAsync(PLAY_MODE).catch(() => {});
     player.play();
     const startedAt = Date.now();
+    let done = false;
     const stop = () => {
+      if (done) return;
+      done = true;
       clearInterval(timer);
       sub.remove();
       player.setAudioSamplingEnabled(false);
       if (!wasPlaying) player.pause();
     };
     const timer = setInterval(() => {
-      const got = collector.seconds();
+      const got = seconds();
       setDetecting(Math.min(1, got / LISTEN_SECONDS));
       if (got >= LISTEN_SECONDS) {
         stop();
-        finishDetect(detectBpm(collector.envelope()));
+        finishDetect(detectBpm(ios ? stream.envelope() : stamped.envelope()));
       } else if (Date.now() - startedAt > (LISTEN_SECONDS + 10) * 1000) {
         stop();
         finishDetect(null); // 소리 조각이 안 들어옴 (이 기기에서 지원 안 될 수도)
@@ -144,6 +158,14 @@ export function PlayerScreen({ metro, onMetro, engine }: {
     }, 400);
     cancelDetect.current = stop;
     setDetecting(0);
+  };
+
+  /** 박자 찾기 그만두기 (결과 없이) */
+  const stopDetect = () => {
+    cancelDetect.current?.();
+    cancelDetect.current = null;
+    webCancelled.current = true;
+    setDetecting(null);
   };
 
   const detect = () => {
@@ -217,8 +239,14 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 
       <CrayonBox style={gap} shadow={colors.green}>
         <Label>박자 찾기 → 메트로놈 맞추기</Label>
-        <CButton label={detecting !== null ? `👂 듣는 중… ${Math.round(detecting * 100)}%` : '👂 이 노래 박자 찾기'} color={colors.sky}
-          onPress={detect} disabled={!song || detecting !== null} />
+        {detecting === null ? (
+          <CButton label="👂 이 노래 박자 찾기" color={colors.sky} onPress={detect} disabled={!song} />
+        ) : (
+          <View style={s.row}>
+            <CText bold style={{ flex: 1, fontSize: 19 }}>👂 듣는 중… {Math.round(detecting * 100)}%</CText>
+            <CButton small label="✋ 그만 찾기" color={colors.pink} onPress={stopDetect} accessibilityLabel="박자 찾기 멈추기" />
+          </View>
+        )}
         {Platform.OS !== 'web' && detecting === null && !found && (
           <CText style={s.tip}>지금 위치부터 {LISTEN_SECONDS}초 동안 원래 속도로 들어보고 찾아요. 드럼이 나오는 부분에서 해보세요.</CText>
         )}
