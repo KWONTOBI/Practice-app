@@ -33,6 +33,6 @@
 - **공개 범위**: 나만 / 친구만 / 우리팀만 / 모두
 - **피드백**: 별점만 (좋아요·싫어요 없음)
 - **별점 규칙**: 3~5점은 자유. 낮은 별점(1~2점)은 5점을 **전체 합산 10번** 줄 때마다 1회 가능. (`src/feedbackRule.ts`) 서버에서도 같은 규칙으로 검사해야 함.
-- **플랫폼**: iOS, Android(Expo) + macOS, Windows(웹 빌드 → Tauri 포장 예정)
+- **플랫폼**: iPhone·iPad(Expo) + **Mac은 아이패드 앱을 그대로** Mac App Store에 (M1 이상 맥). Android·Windows는 스토어에 안 올리고 **GitHub Releases에 설치 파일**(APK·.exe)로 배포. Windows는 웹 빌드 → Tauri 포장 (2026-12-20 결정)
 - **기술**: Expo(React Native, TypeScript), 서버는 Supabase 예정. 패키지 설치는 `npx expo install` 사용.
 - **저장소**: https://github.com/KWONTOBI/Practice-app

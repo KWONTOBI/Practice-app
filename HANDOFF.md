@@ -11,8 +11,8 @@
   - 교재: 교재 이름(필수) + 페이지/챕터 / 앨범: 아티스트+앨범(필수) / 곡: 아티스트+곡(필수), 수록 앨범(선택)
   - 릭: 출처(교재/곡) 선택 + 그 교재 이름 또는 아티스트+곡 (규칙은 src/goals.ts의 validateDetails)
 - 녹음 전 메트로놈: BPM 40~240, 4박 또는 8박 센 뒤 녹음 시작. 설정은 기기에 저장 (src/countIn.ts)
-- 듣기: 5초 앞뒤 이동, 속도 0.5/0.75/1/1.25/1.5배 (음 높이 유지)
-- 완료 표시: ✅ 대신 "참 잘했어요" 도장
+- 듣기: 5초 앞뒤 이동, 속도 0.5~1.5배 0.1 단위 (음 높이 유지)
+- 완료 표시: ✅ 대신 "과업 완료!" 도장
 - 디자인: 크레용 느낌(종이 배경, 삐뚤한 테두리, 개구(Gaegu) 글씨체), 동물이 가끔 화면 가장자리에서 빼꼼 (움직임 줄이기 설정이면 꺼짐)
 - 화면 구조: 아래 탭 4개 (📒목표 / 🎸튜너 / 🥁메트로놈 / 🎧플레이어). 탭을 바꿔도 메트로놈·노래는 계속 재생 (안 보이는 탭은 숨기기만 함)
 - 튜너: 한 줄씩(정확, YIN 방식) / 한 번에(폴리, 줄마다 결과). 기준음 A4 430~450Hz
@@ -26,7 +26,11 @@
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 별점만 (좋아요·싫어요 없음)
 - 별점 규칙: 5점을 전체 합산 10번 줄 때마다 낮은 별점(1~2점) 1회 권한. 3~5점은 자유 (src/feedbackRule.ts)
-- 플랫폼: iOS, Android (Expo) + macOS, Windows (웹 빌드 → Tauri로 포장 예정)
+- 플랫폼 (2026-12-20 결정)
+  - iPhone·iPad: App Store. iPad는 가로·세로·화면 나누기 모두 지원, 넓은 화면은 가운데 760px 기둥(theme.ts MAX_CONTENT_WIDTH)
+  - Mac: 아이패드 앱을 그대로 Mac App Store에 (App Store Connect → 가격 및 사용 가능 여부 → "Apple Silicon Mac" 체크). M1 이상만, 인텔 맥 X
+  - Android: Play 스토어 X. EAS로 APK 빌드(`npm run android:apk`) → GitHub Releases에 올림
+  - Windows: 스토어 X. 웹 빌드를 Tauri(src-tauri)로 포장 → GitHub Actions(.github/workflows/windows-app.yml)가 v태그에서 .exe/.msi를 Releases 초안에 올림
 - 기술: Expo(React Native, TypeScript), 서버는 Supabase
 - 로그인: 이메일 6자리 인증번호(비밀번호 없음, 처음이면 자동 가입). 로그인은 공유할 때만 필요 (목표·튜너·메트로놈·플레이어는 로그인 없이 사용)
 - 프로필: 닉네임(한글·영문·숫자·_ 2~12자, 대소문자 무시 중복 금지) + 주 악기(위 악기 목록, 기타=직접 입력 20자)
@@ -105,9 +109,15 @@
   - 🆚 비교: 같은 곡 녹음이 3개 이상이면 처음·직전·지금 3개를 나란히 (practice.ts previousRecordingFor)
   - 참고: 파란 톱니 버튼과 검은 메뉴는 Expo Go 개발 도구(Tools button). 정식 앱엔 없음. 메뉴 안 "Tools button" 스위치로 숨길 수 있음
   - 앱 이름: 앱 화면 안은 이미 모두 Practice and peace. Practice&P's는 홈 화면 아이콘 이름이라 iOS가 마이크 권한 팝업·알림 맨 위·설정 앱에서도 이 이름을 씀(iOS 규칙, 따로 못 바꿈)
+- [x] 출시 준비 3차 (2026-12-20)
+  - 문서(docs/): 문의 메일 everypracticeandpeace@gmail.com, 서버 지역 아시아, 시행일 2026-12-20. **운영자 실명만 남음** (privacy.html [운영자 이름]/[operator name])
+  - 시작 화면: expo-splash-screen(사용자 승인 설치). 공책 아이콘 + 종이색 배경, 글꼴·설정 다 읽으면 숨김 (App.tsx)
+  - 아이패드·맥: 넓은 화면 가운데 정렬, 기울인 제목이 아래 줄과 겹치던 문제(alignSelf), 웹에서 종이 무늬 한 칸만 깔리던 문제
+  - 웹·윈도우 녹음: 이제 웹에서도 녹음됨. 녹음은 IndexedDB에 'idb:이름'으로 보관 (src/recordingFiles.web.ts). 휴대폰은 recordingFiles.ts(그대로 파일). 크롬 가짜 마이크로 녹음→새로고침→재생 확인
+  - 윈도우: src-tauri (Tauri 2), 창 이름·설치 이름 Practice and peace. 로컬(리눅스)에선 빌드 못 함 → GitHub Actions 윈도우에서 빌드
+  - 웹·윈도우에 없는 것: 연습 알림(REMINDERS_SUPPORTED), 플레이어 '지금 위치부터 박자 찾기'(웹은 파일 전체로 찾음)
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
-- [ ] 데스크톱: Tauri 포장
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
