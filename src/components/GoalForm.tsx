@@ -4,6 +4,8 @@ import { View } from 'react-native';
 import { CButton, CInput, Chips, CrayonBox, CText, Label } from './crayon';
 import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails, VISIBILITY } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
+import { dayKey } from '../practice';
+import { SHARING_ENABLED } from '../features';
 import { colors } from '../theme';
 
 export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: (title: string) => void }) {
@@ -27,7 +29,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
     const details = cleanDetails(type, d);
     onAdd({
       id: String(Date.now()), title: title.trim() || t('{type} 연습', { type: tx(kind) }), type: kind, instrument: inst, visibility, done: false,
-      date: new Date().toISOString().slice(0, 10), ...(details ? { details } : {}),
+      date: dayKey(new Date()), ...(details ? { details } : {}),
     });
     setTitle('');
     setD({});
@@ -83,8 +85,11 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
         <CInput placeholder={t('종류 직접 입력 (예: 스케일, 청음)')} value={customType} onChangeText={setCustomType} accessibilityLabel={t('연습 종류')} />
       )}
 
-      <Label>{t('공개 범위')}</Label>
-      <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} label={t('공개 범위')} show={tx} />
+      {/* 공개 범위는 공유 기능(1.1)과 함께 보임. 그전엔 모두 '나만' */}
+      {SHARING_ENABLED && <>
+        <Label>{t('공개 범위')}</Label>
+        <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} label={t('공개 범위')} show={tx} />
+      </>}
 
       <Label>{t('오늘의 목표')}</Label>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>

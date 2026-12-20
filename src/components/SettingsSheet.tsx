@@ -1,4 +1,4 @@
-// ⚙️ 설정 창: 언어 고르기 (폰 언어 따라가기 + 14개 언어), 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
+// ⚙️ 설정 창: 언어 고르기 (폰 언어 따라가기 + 14개 언어), ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
 import { LEGAL_URLS, PURPOSE } from '../onboarding';
@@ -6,10 +6,18 @@ import { Sheet } from './Sheet';
 import { colors, crayonPalette, wobbly } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { LangChoice, LANGUAGES, languageName } from '../i18n/languages';
+import type { Reminder } from '../practice';
+import { REMINDERS_SUPPORTED } from '../reminders';
+
+// 고를 수 있는 알림 시각 (시, 분)
+const REMINDER_TIMES: [number, number][] = [[7, 0], [8, 0], [12, 0], [18, 0], [19, 0], [20, 0], [21, 0], [22, 0]];
+const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
 export const APP_NAME = 'Practice and peace';
 
-export function SettingsSheet({ visible, onClose, onShowOnboarding }: { visible: boolean; onClose: () => void; onShowOnboarding: () => void }) {
+export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange }: {
+  visible: boolean; onClose: () => void; onShowOnboarding: () => void; reminder: Reminder; onReminderChange: (r: Reminder) => void;
+}) {
   const { t, choice, setChoice, deviceLang } = useI18n();
   const options: { id: LangChoice; label: string }[] = [
     { id: 'auto', label: `📱 ${t('폰 언어 따라가기')} (${languageName(deviceLang)})` },
@@ -36,6 +44,28 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding }: { visible:
         </View>
         <CText style={s.note}>{t('번역은 아직 다듬는 중이에요. 어색한 말이 있으면 알려 주세요.')}</CText>
       </CrayonBox>
+
+      {REMINDERS_SUPPORTED && (
+        <CrayonBox color={colors.card} shadow={colors.orange} shape={3} style={s.gap}>
+          <CText bold style={s.h2} accessibilityRole="header">⏰ {t('연습 알림')}</CText>
+          <CText style={s.note}>{t('매일 정한 시각에 알려 드려요. 그날 이미 연습했으면 알림이 오지 않아요.')}</CText>
+          <CButton label={reminder.on ? `🔔 ${t('켜짐')}` : `🔕 ${t('꺼짐')}`} color={reminder.on ? colors.green : colors.card} style={s.btn}
+            accessibilityLabel={`${t('연습 알림')}: ${reminder.on ? t('켜짐') : t('꺼짐')}`}
+            onPress={() => onReminderChange({ ...reminder, on: !reminder.on })} />
+          {reminder.on && (
+            <View style={[s.links, { marginTop: 10 }]} accessibilityRole="radiogroup" accessibilityLabel={t('알림 시각')}>
+              {REMINDER_TIMES.map(([h, m], i) => {
+                const on = reminder.hour === h && reminder.minute === m;
+                return (
+                  <CButton key={i} small label={hhmm(h, m)} shape={i} color={on ? colors.yellow : colors.card}
+                    accessibilityLabel={`${t('알림 시각')} ${hhmm(h, m)}${on ? ` ✓` : ''}`}
+                    onPress={() => onReminderChange({ ...reminder, hour: h, minute: m })} />
+                );
+              })}
+            </View>
+          )}
+        </CrayonBox>
+      )}
 
       <CrayonBox color={colors.card} shadow={colors.yellow} shape={1} style={s.gap}>
         <CText bold style={s.h2} accessibilityRole="header">📖 {t('처음 안내')}</CText>

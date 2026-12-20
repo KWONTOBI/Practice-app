@@ -7,6 +7,8 @@ import { fmt, PlayerBar } from './PlayerBar';
 import { cleanTitle, describeGoal, Goal, TITLE_MAX } from '../goals';
 import { colors, crayonPalette } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
+import { formatDuration } from '../practice';
+import { SHARING_ENABLED } from '../features';
 
 export type PlayerState = { playing: boolean; current: number; duration: number; rate: number };
 
@@ -14,6 +16,9 @@ export function GoalCard(p: {
   goal: Goal; index: number; reduceMotion: boolean; stampAnimate: boolean;
   isRec: boolean; isCounting: boolean; recSeconds: number; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
   selected: boolean; player: PlayerState;
+  timerSec: number | null; // 이 목표의 ⏱ 타이머가 돌고 있으면 지금까지 몇 초인지, 아니면 null
+  canCompare: boolean; // 같은 곡의 더 이전 녹음이 있으면 🆚 비교 버튼
+  onTimer: () => void; onCompare: () => void;
   onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void; onRename: (title: string) => void;
   onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
 }) {
@@ -43,7 +48,10 @@ export function GoalCard(p: {
         <View style={{ flex: 1 }}>
           {draft === null && <CText bold style={s.title}>{goal.title}</CText>}
           {!!desc && <CText style={s.desc}>{desc}</CText>}
-          <CText style={s.meta}>{tx(goal.instrument)} · {tx(goal.type)} · {tx(goal.visibility)} · {goal.date}</CText>
+          <CText style={s.meta}>
+            {[tx(goal.instrument), tx(goal.type), SHARING_ENABLED && tx(goal.visibility), goal.date].filter(Boolean).join(' · ')}
+            {goal.practiceSec ? ` · ⏱ ${formatDuration(goal.practiceSec)}` : ''}
+          </CText>
         </View>
         <Stamp done={goal.done} animate={p.stampAnimate} reduceMotion={p.reduceMotion} />
       </Pressable>
@@ -53,6 +61,12 @@ export function GoalCard(p: {
           accessibilityLabel={p.isCounting ? t('카운트 취소') : p.isRec ? t('녹음 멈추기') : t('녹음하기')} />
         {goal.recordingUri && !p.isRec && !p.isCounting && !p.selected && (
           <CButton small label={`▶️ ${t('듣기')}`} color={colors.green} onPress={p.onSelect} accessibilityLabel={t('녹음 듣기')} />
+        )}
+        <CButton small label={p.timerSec === null ? `⏱ ${t('연습 시작')}` : `⏹ ${formatDuration(p.timerSec)}`} onPress={p.onTimer}
+          color={p.timerSec === null ? colors.sky : colors.orange}
+          accessibilityLabel={p.timerSec === null ? t('연습 타이머 시작') : t('연습 타이머 멈추기 ({time})', { time: formatDuration(p.timerSec) })} />
+        {p.canCompare && !p.isRec && !p.isCounting && (
+          <CButton small label={`🆚 ${t('처음과 비교')}`} color={colors.yellow} onPress={p.onCompare} accessibilityLabel={t('처음 녹음과 지금 녹음 비교하기')} />
         )}
         {draft === null && !p.isRec && !p.isCounting && (
           <>

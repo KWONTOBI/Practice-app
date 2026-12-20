@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, FlatList, Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
 import {
   useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
   RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync,
 } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
-import { loadCountIn, loadGoals, saveCountIn, saveGoals } from '../storage';
+import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
+import {
+  addPractice, currentStreak, dayKey, firstRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
+  PRACTICE_LOG_KEY, REMINDER_KEY, sessionSeconds, TIMER_KEY, DEFAULT_REMINDER, type PracticeLog, type Reminder, type RunningTimer,
+} from '../practice';
+import { askReminderPermission, syncReminders } from '../reminders';
+import { SHARING_ENABLED } from '../features';
+import { RecordSheet } from '../components/RecordSheet';
+import { CompareSheet, type ComparePair } from '../components/CompareSheet';
 import { useDialog } from '../dialog';
 import { deleteRecording } from '../recordingFiles';
 import { CountInSettings, DEFAULT_COUNT_IN } from '../countIn';
@@ -26,6 +34,8 @@ const CAN_RECORD = Platform.OS !== 'web';
 // 녹음 모드에서도 소리가 작은 수화기 스피커가 아니라 큰 스피커로 나오게
 const RECORD_MODE = { playsInSilentMode: true, allowsRecording: true, shouldRouteThroughEarpiece: false };
 const PLAY_MODE = { playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false };
+// 지금 시각(밀리초). 버튼을 누를 때·타이머가 돌 때만 부름
+const nowMs = () => Date.now();
 
 /** 목표 탭: 목표 선언 → 카운트인 후 녹음 → 듣기 → 도장 */
 export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onShowOnboarding: () => void }) {
@@ -39,6 +49,13 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { t, lang } = useI18n();
+  // 연습 기록: 날짜별 연습 시간, 돌고 있는 ⏱ 타이머, 알림 설정
+  const [log, setLog] = useState<PracticeLog>({});
+  const [timer, setTimer] = useState<RunningTimer | null>(null);
+  const [now, setNow] = useState(nowMs);
+  const [reminder, setReminder] = useState<Reminder>(DEFAULT_REMINDER);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [comparePair, setComparePair] = useState<ComparePair | null>(null);
 
   // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
@@ -54,7 +71,13 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   // 앱을 켤 때 저장된 목표·메트로놈 설정 불러오기
   useEffect(() => {
-    Promise.all([loadGoals(), loadCountIn()]).then(([g, c]) => { setGoals(g); setCountIn(c); setLoaded(true); });
+    Promise.all([
+      loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
+    ]).then(([g, c, l, tm, r]) => {
+      setGoals(g); setCountIn(c); setLog(l); setReminder(r);
+      setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
+      setLoaded(true);
+    });
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => sub.remove();
@@ -66,6 +89,65 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     if (loaded) saveCountIn(countIn).catch(() => {});
   }, [countIn, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(PRACTICE_LOG_KEY, log).catch(() => {});
+  }, [log, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(TIMER_KEY, timer).catch(() => {});
+  }, [timer, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(REMINDER_KEY, reminder).catch(() => {});
+  }, [reminder, loaded]);
+  // 타이머가 도는 동안 1초마다 화면 갱신 (시간 자체는 시작 시각으로 계산해서, 앱이 잠깐 꺼져도 정확함)
+  useEffect(() => {
+    if (!timer) return;
+    const id = setInterval(() => setNow(nowMs()), 1000);
+    return () => clearInterval(id);
+  }, [timer]);
+  // 앱으로 돌아오면 '오늘' 날짜를 새로 (자정이 지났을 수 있음 → 연속 기록·알림 다시 계산)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setNow(nowMs()); });
+    return () => sub.remove();
+  }, []);
+
+  const today = dayKey(new Date(now));
+  const days = useMemo(() => practiceDays(goals, log), [goals, log]);
+  const streak = currentStreak(days, today);
+  const practicedToday = days.has(today);
+  const openToday = goals.filter((g) => g.date === today && !g.done).length;
+  // ⏰ 알림 다시 예약: 목표·기록·알림 설정·언어가 바뀌면 (잠깐 기다렸다가 한 번만)
+  useEffect(() => {
+    if (!loaded) return;
+    const id = setTimeout(() => { syncReminders(reminder, practicedToday, openToday, t); }, 800);
+    return () => clearTimeout(id);
+  }, [loaded, reminder, practicedToday, openToday, t]);
+
+  const changeReminder = async (next: Reminder) => {
+    if (next.on && !reminder.on && !(await askReminderPermission())) {
+      return showDialog(t('알림 권한이 필요해요'), t('설정 > 알림에서 이 앱의 알림을 허용해 주세요.'));
+    }
+    setReminder(next);
+  };
+
+  // ⏱ 연습 타이머: 한 번에 하나만. 멈추면 목표의 연습 시간과 그날 기록에 더함
+  const stopTimer = () => {
+    if (!timer) return;
+    const sec = sessionSeconds(timer.startedAt, nowMs());
+    setGoals((prev) => prev.map((g) => (g.id === timer.goalId ? { ...g, practiceSec: (g.practiceSec ?? 0) + sec } : g)));
+    setLog((prev) => addPractice(prev, dayKey(new Date(timer.startedAt)), sec));
+    setTimer(null);
+  };
+  const onTimerPress = (goal: Goal) => {
+    const same = timer?.goalId === goal.id;
+    stopTimer();
+    if (!same) { const t0 = nowMs(); setNow(t0); setTimer({ goalId: goal.id, startedAt: t0 }); }
+  };
+  const openCompare = (goal: Goal) => {
+    const first = firstRecordingFor(goals, goal);
+    if (!first) return;
+    stopListening();
+    setComparePair({ first, now: goal });
+  };
 
   const setRecording = (id: string, uri: string) => {
     const oldUri = goals.find((g) => g.id === id)?.recordingUri;
@@ -155,7 +237,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
-    setGoals((prev) => prev.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
+    setGoals((prev) => prev.map((x) => {
+      if (x.id !== id) return x;
+      if (x.done) { const { doneAt: _drop, ...rest } = x; return { ...rest, done: false }; }
+      return { ...x, done: true, doneAt: dayKey(new Date()) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
+    }));
   };
   const remove = (id: string) => {
     if (recordingId === id || countingId === id) return showDialog(t('녹음 중에는 지울 수 없어요'), t('먼저 녹음을 멈춰 주세요.'));
@@ -163,6 +249,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       { text: t('취소'), style: 'cancel' },
       { text: t('지우기'), style: 'destructive', onPress: () => {
         if (selectedId === id) stopListening();
+        if (timer?.goalId === id) stopTimer(); // 연습한 시간은 기록에 남김
         deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
         setGoals((prev) => prev.filter((g) => g.id !== id));
       } },
@@ -181,12 +268,14 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
+            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
-                  <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
-                    accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />
+                  <CButton small label={streak > 0 ? `🔥 ${t('{n}일 연속', { n: streak })}` : `📅 ${t('연습 기록')}`}
+                    accessibilityLabel={t('연습 기록 보기')} onPress={() => setRecordOpen(true)} color={streak > 0 ? colors.yellow : colors.card} shape={2} />
+                  {SHARING_ENABLED && <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
+                    accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
                   <CButton small label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
                 </View>
                 <CText bold style={s.h1}>🎵 {t('오늘의 연습 목표')}</CText>
@@ -205,6 +294,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recState.durationMillis / 1000}
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
+                timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}
+                canCompare={!!firstRecordingFor(goals, item)}
+                onTimer={() => onTimerPress(item)} onCompare={() => openCompare(item)}
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
                 onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
@@ -215,8 +307,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         <PeekingAnimals enabled={active && !reduceMotion && !busy} />
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
-        <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
+        {SHARING_ENABLED && <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />}
+        <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
+        <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
+          reminder={reminder} onReminderChange={changeReminder}
           onShowOnboarding={() => {
             // 창 두 개를 겹쳐 띄우면 아이폰에서 안 열려서, 설정 창이 닫힌 뒤에 안내를 띄움
             setSettingsOpen(false);

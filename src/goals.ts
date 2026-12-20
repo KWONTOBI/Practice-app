@@ -33,6 +33,8 @@ export type Goal = {
   date: string;
   details?: GoalDetails;
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
+  doneAt?: string; // 도장 받은 날 'YYYY-MM-DD' (연속 기록·달력용. 옛 데이터엔 없어서 date로 대신함)
+  practiceSec?: number; // ⏱ 타이머로 연습한 시간 합계(초)
 };
 
 export const TITLE_MAX = 60;
@@ -126,6 +128,8 @@ function toGoal(v: unknown): Goal | null {
     done: g.done === true,
     ...(details ? { details } : {}),
     ...(isText(g.recordingUri) ? { recordingUri: g.recordingUri } : {}),
+    ...(g.done === true && typeof g.doneAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
+    ...(typeof g.practiceSec === 'number' && Number.isFinite(g.practiceSec) && g.practiceSec > 0 ? { practiceSec: Math.round(g.practiceSec) } : {}),
   };
 }
 

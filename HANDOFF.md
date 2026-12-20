@@ -82,12 +82,24 @@
   - docs/: GitHub Pages용 개인정보처리방침(privacy.html)·이용약관(terms.html)·지원 페이지(index.html). [운영자 이름] [문의 이메일] [서버 지역] [시행일] 채우고 Pages 켜야 함
   - supabase/templates/otp-email.html: 인증번호 메일 디자인 (제목 "Practice and peace 인증번호 · Verification code"). 인증번호는 Supabase가 매번 자동으로 만드는 6자리({{ .Token }})
   - store/CHECKLIST.md(출시 전 할 일), store/listing.md(스토어 설명 문구 한/영)
-  - 앱 아이콘 시안 3개(A 공책+도장 / B P&P 손글씨 / C 기타 피크): store/icon-drafts/ (node store/icon-drafts/render.cjs 로 PNG 생성). 아직 적용 안 함
-  - 남은 결정: 앱 아이콘(아직 Expo 기본), 1.0을 공유 기능 포함으로 낼지(신고·차단 필수) 도구만 낼지("곧 열려요" 문구 정리), 아이패드 지원(supportsTablet) 유지 여부
+  - 앱 아이콘 시안 3개(A 공책+도장 / B P&P 손글씨 / C 기타 피크): store/icon-drafts/ (node store/icon-drafts/render.cjs 로 PNG 생성)
+  - 남은 결정: 아이패드 지원(supportsTablet) 유지 여부
+- [x] 1.0 범위 확정 + 연습 기록 기능 5가지 (2026-12-20, 사용자가 "싹 다 진행" 승인)
+  - 앱 아이콘 A(공책+도장) 적용: assets/ 아이콘·안드로이드 적응형(배경 #FFF7E2)·흑백·스플래시·파비콘. 다시 만들기: NODE_PATH=$(npm root -g) node store/icon-drafts/render-a.cjs (+ PIL로 크기 맞춤)
+  - 1.0 = 도구 + 개인 기록만. 공유(로그인·공개 범위)는 1.1. 스위치: src/features.ts의 SHARING_ENABLED (EXPO_PUBLIC_SHARING=on 일 때만 켜짐). 로컬에서 로그인 시험하려면 .env에 EXPO_PUBLIC_SHARING=on (.env.example 참고). 스토어 빌드(EAS)엔 안 넣음
+  - 계산 로직: src/practice.ts (테스트 src/practice.test.ts) — 날짜 키(폰 시간 기준), 연습 시간 기록, 타이머, 연속·최고 기록, 달력, 같은 곡 찾기(pieceKey), 알림 일정
+  - ⏱ 연습 타이머: 목표 카드 버튼. 한 번에 하나만. 최대 4시간. 시간은 목표(practiceSec)와 날짜별 기록(practice-app/practice-log/v1)에 쌓임. 실행 중 타이머는 practice-app/timer/v1 (앱 껐다 켜도 이어짐)
+  - 🔥 연속 기록 + 📅 도장 달력: 목표 탭 위 버튼 → src/components/RecordSheet.tsx. 연습한 날 = 타이머를 쓴 날 또는 도장 받은 날(doneAt, 옛 데이터는 date)
+  - 🆚 처음 vs 지금: 같은 악기+같은 곡/앨범/교재(대소문자·띄어쓰기 무시)의 첫 녹음과 나란히 듣기 → src/components/CompareSheet.tsx
+  - ⏰ 연습 알림: expo-notifications(사용자 승인 후 npx expo install). src/reminders.ts. ⚙️ 설정에서 켜기·시각 선택(practice-app/reminder/v1). 14일치 알림을 미리 예약, 오늘 이미 연습했으면 오늘 알림은 건너뜀. 웹에선 숨김
+  - 고친 버그: 새 목표 날짜를 UTC가 아니라 폰 시간 기준으로 (GoalForm, 한국 아침 9시 전엔 어제 날짜로 들어가던 문제)
+  - 처음 안내 카드 3·4 문구를 1.0 기능에 맞게 바꿈. 번역 403문장
+  - 웹(폰 크기, 예시 데이터)에서 확인함: 연속 기록 버튼, 타이머 시작·멈춤·시간 쌓임, 달력 도장·이번 달 합계, 처음 vs 지금 창. 폰에서 알림·비교 재생은 아직 미확인
+  - 스토어 문구(store/listing.md)·체크리스트도 1.0 기준으로 고침. 1.0 개인정보 = "데이터 수집 안 함"
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 - [ ] 데스크톱: Tauri 포장
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts

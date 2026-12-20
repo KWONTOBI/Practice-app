@@ -1,0 +1,76 @@
+// 🆚 처음 vs 지금: 같은 곡(같은 연습 거리)의 가장 처음 녹음과 이번 녹음을 나란히 듣기.
+// 하나를 틀면 다른 하나는 멈춰서, 번갈아 누르며 비교할 수 있음.
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { Sheet } from './Sheet';
+import { CButton, CrayonBox, CText } from './crayon';
+import { fmt } from './PlayerBar';
+import { describeGoal, Goal } from '../goals';
+import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
+
+export type ComparePair = { first: Goal; now: Goal };
+
+export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onClose: () => void }) {
+  const { t, tx } = useI18n();
+  const a = useAudioPlayer();
+  const b = useAudioPlayer();
+  const firstUri = pair?.first.recordingUri;
+  const nowUri = pair?.now.recordingUri;
+
+  useEffect(() => {
+    if (firstUri) a.replace({ uri: firstUri });
+    if (nowUri) b.replace({ uri: nowUri });
+  }, [a, b, firstUri, nowUri]);
+
+  const close = () => { a.pause(); b.pause(); onClose(); };
+  if (!pair) return null;
+  const desc = describeGoal(pair.now.type, pair.now.details, t);
+  return (
+    <Sheet visible onClose={close} title={`🆚 ${t('처음 vs 지금')}`}>
+      <CText style={s.what}>{pair.now.title}{desc ? `\n${desc}` : ''}{`\n${tx(pair.now.instrument)}`}</CText>
+      <Side label={`🌱 ${t('처음')}`} date={pair.first.date} player={a} other={b} color={colors.sky} />
+      <Side label={`🌳 ${t('지금')}`} date={pair.now.date} player={b} other={a} color={colors.yellow} />
+      <CText style={s.tip}>{t('번갈아 들어 보면 그동안 얼마나 늘었는지 들려요. 👂')}</CText>
+    </Sheet>
+  );
+}
+
+function Side({ label, date, player, other, color }: { label: string; date: string; player: AudioPlayer; other: AudioPlayer; color: string }) {
+  const { t } = useI18n();
+  const st = useAudioPlayerStatus(player);
+  const pct = st.duration > 0 ? Math.min(100, (st.currentTime / st.duration) * 100) : 0;
+  const toggle = () => {
+    if (st.playing) return player.pause();
+    other.pause();
+    if (st.didJustFinish || (st.duration > 0 && st.currentTime >= st.duration - 0.05)) player.seekTo(0);
+    player.play();
+  };
+  return (
+    <CrayonBox color={colors.card} shadow={color} style={s.box}>
+      <View style={s.row}>
+        <View style={{ flex: 1 }}>
+          <CText bold style={s.label}>{label}</CText>
+          <CText style={s.date}>{date}</CText>
+        </View>
+        <CButton label={st.playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('듣기')}`} color={colors.green} onPress={toggle} />
+        <CButton small label="⏮" color={colors.card} onPress={() => player.seekTo(0)} accessibilityLabel={t('처음부터')} />
+      </View>
+      <View style={s.track}><View style={[s.fill, { width: `${pct}%` }]} /></View>
+      <CText style={s.time}>{fmt(st.currentTime)} / {fmt(st.duration)}</CText>
+    </CrayonBox>
+  );
+}
+
+const s = StyleSheet.create({
+  what: { fontSize: 19, marginVertical: 8, lineHeight: 24 },
+  box: { marginTop: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { fontSize: 24 },
+  date: { fontSize: 15, color: colors.inkSoft },
+  track: { height: 12, borderWidth: 2, borderColor: colors.ink, borderRadius: 8, backgroundColor: '#fff', overflow: 'hidden', marginTop: 10 },
+  fill: { height: '100%', backgroundColor: colors.green },
+  time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right', marginTop: 4 },
+  tip: { fontSize: 17, color: colors.inkSoft, marginTop: 16, textAlign: 'center' },
+});

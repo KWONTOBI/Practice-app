@@ -11,13 +11,14 @@ export function CText({ bold, style, ...rest }: TextProps & { bold?: boolean }) 
 }
 
 // 크레용으로 그린 상자: 굵은 테두리 + 뒤에 살짝 비껴 칠한 색(스티커 느낌)
-export function CrayonBox({ children, color = colors.card, shadow = colors.ink, shape = 0, style, tilt = 0 }: {
-  children: ReactNode; color?: string; shadow?: string; shape?: number; style?: StyleProp<ViewStyle>; tilt?: number;
+export function CrayonBox({ children, color = colors.card, shadow = colors.ink, shape = 0, style, innerStyle, tilt = 0 }: {
+  children: ReactNode; color?: string; shadow?: string; shape?: number; style?: StyleProp<ViewStyle>;
+  innerStyle?: StyleProp<ViewStyle>; tilt?: number;
 }) {
   return (
     <View style={[{ transform: [{ rotate: `${tilt}deg` }] }, style]}>
       <View style={[StyleSheet.absoluteFill, wobbly(shape), { backgroundColor: shadow, top: 4, left: 3, right: -3, bottom: -4 }]} />
-      <View style={[wobbly(shape), { backgroundColor: color, borderWidth: 2.5, borderColor: colors.ink, padding: 14 }]}>
+      <View style={[wobbly(shape), { backgroundColor: color, borderWidth: 2.5, borderColor: colors.ink, padding: 14 }, innerStyle]}>
         {children}
       </View>
     </View>
