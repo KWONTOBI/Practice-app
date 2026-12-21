@@ -39,6 +39,10 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -89,6 +93,11 @@
       "it": "./native-strings/it.json",
       "id": "./native-strings/id.json",
       "th": "./native-strings/th.json"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "693a36f1-5c44-4a4d-ade0-e1ac6fb14f21"
+      }
     }
   }
 }
