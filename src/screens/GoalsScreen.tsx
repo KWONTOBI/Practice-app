@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
-import {
-  useAudioRecorder, useAudioRecorderState, useAudioPlayer, useAudioPlayerStatus,
-  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync,
-} from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
@@ -28,6 +25,10 @@ import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { SettingsSheet } from '../components/SettingsSheet';
+import { ToneSheet } from '../components/ToneSheet';
+import { useToneRecorder } from '../tone/useToneRecorder';
+import { TONE_SUPPORTED } from '../tone/live';
+import { DEFAULT_TONE, parseTone, TONE_KEY, type ToneSettings } from '../tone/tone';
 
 // 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
 // 녹음 모드에서도 소리가 작은 수화기 스피커가 아니라 큰 스피커로 나오게
@@ -56,9 +57,10 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [recordOpen, setRecordOpen] = useState(false);
   const [comparePair, setComparePair] = useState<ComparePair | null>(null);
 
-  // 녹음기: 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
-  const recState = useAudioRecorderState(recorder);
+  // 🎛 톤(IR): 켜져 있으면 녹음에 입힘 (지금은 웹·윈도우만)
+  const [tone, setTone] = useState<ToneSettings>(DEFAULT_TONE);
+  const [toneOpen, setToneOpen] = useState(false);
+  const recorder = useToneRecorder(tone);
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [countingId, setCountingId] = useState<string | null>(null);
   const metronome = useCountIn(countIn);
@@ -72,8 +74,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     Promise.all([
       loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
-    ]).then(([g, c, l, tm, r]) => {
-      setGoals(g); setCountIn(c); setLog(l); setReminder(r);
+      loadSetting(TONE_KEY, parseTone),
+    ]).then(([g, c, l, tm, r, tn]) => {
+      setGoals(g); setCountIn(c); setLog(l); setReminder(r); setTone(tn);
       setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
       setLoaded(true);
     });
@@ -97,6 +100,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     if (loaded) saveSetting(REMINDER_KEY, reminder).catch(() => {});
   }, [reminder, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(TONE_KEY, tone).catch(() => {});
+  }, [tone, loaded]);
   // 타이머가 도는 동안 1초마다 화면 갱신 (시간 자체는 시작 시각으로 계산해서, 앱이 잠깐 꺼져도 정확함)
   useEffect(() => {
     if (!timer) return;
@@ -164,7 +170,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     try {
       stopListening();
       await setAudioModeAsync(RECORD_MODE);
-      await recorder.prepareToRecordAsync(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
+      await recorder.prepare(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
       setCountingId(goal.id);
       metronome.start(countIn, () => {
         recorder.record();
@@ -172,6 +178,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         setRecordingId(goal.id);
       });
     } catch {
+      recorder.release();
       setCountingId(null);
       showDialog(t('녹음을 시작하지 못했어요'), t('잠시 후 다시 시도해 주세요.'));
     }
@@ -179,6 +186,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const cancelCountIn = () => {
     metronome.cancel();
+    if (countingId) recorder.release(); // 톤 녹음 준비로 켜 둔 마이크 끄기
     setCountingId(null);
     setAudioModeAsync(PLAY_MODE).catch(() => {});
   };
@@ -187,9 +195,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     const id = recordingId;
     setRecordingId(null);
     try {
-      await recorder.stop();
+      const uri = await recorder.stop();
       await setAudioModeAsync(PLAY_MODE);
-      if (id && recorder.uri) setRecording(id, await keepRecording(recorder.uri, id));
+      if (id && uri) setRecording(id, await keepRecording(uri, id));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
     }
@@ -272,7 +280,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recState.durationMillis, lastStamped, reduceMotion]}
+            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
@@ -280,6 +288,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                     accessibilityLabel={t('연습 기록 보기')} onPress={() => setRecordOpen(true)} color={streak > 0 ? colors.yellow : colors.card} shape={2} />
                   {SHARING_ENABLED && <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
                     accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
+                  {TONE_SUPPORTED && <CButton small label={`🎛 ${t('톤')}${tone.on ? ' ON' : ''}`} accessibilityLabel={t('톤')}
+                    onPress={() => setToneOpen(true)} color={tone.on ? colors.sky : colors.card} />}
                   <CButton small label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
                 </View>
                 <CText bold style={s.h1}>🎵 {t('오늘의 연습 목표')}</CText>
@@ -295,7 +305,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             renderItem={({ item, index }) => (
               <GoalCard
                 goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
-                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recState.durationMillis / 1000}
+                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recorder.durationMillis / 1000}
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
                 timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}
@@ -314,6 +324,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         {SHARING_ENABLED && <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />}
         <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
+        {TONE_SUPPORTED && <ToneSheet visible={toneOpen} onClose={() => setToneOpen(false)} tone={tone} onChange={setTone} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
           reminder={reminder} onReminderChange={changeReminder}
           onShowOnboarding={() => {

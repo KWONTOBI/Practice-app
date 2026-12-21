@@ -20,7 +20,7 @@
   - 입력: 2채널로 받아 소리 나는 쪽을 자동 선택(src/tuner/channels.ts) → 오디오 인터페이스 2번 입력도 됨. 지금 입력 장치 이름·소리 막대 표시, 장치 2개 이상이면 고르기 칩. 듣는 중 장치를 꽂거나 빼면(소리가 2.5초 끊기거나 입력이 바뀌면) 자동으로 다시 켬 (src/tuner/useMic.ts)
   - 안정화: createPitchSmoother (src/tuner/pitch.ts) — 새 음은 선명도 0.8 이상, 울리던 음은 0.6 이상이면 믿음, 옥타브 실수는 접고, 한 번 튀는 값은 다음 값이 같을 때만 음이 바뀐 걸로 봄
   - 기준음을 누르면 마이크를 잠깐 끄고, 3초 기준음이 끝나면 다시 켬. 사인파는 폰 스피커로 들리게 260Hz 이상으로 옥타브를 올리고 최대 크기 (dsp.ts sineRefFreq)
-  - 한계: 다른 앱(멀티이펙터 앱 등)의 소리는 iOS가 막아서 받을 수 없음. 인터페이스 입력(마른 소리)만 들음
+  - 한계: 다른 앱의 '재생 소리'를 그대로 가져오는 건 iOS가 막음. 대신 AUv3 이펙터를 앱 안에 불러오는 건 가능 → 톤 계획(아래) 참고
   - 기타 튜닝: 표준, 하프 다운, 온음 다운, 드롭 D/C#/C/B, 더블 드롭 D, 오픈 G/D/E/A/C, DADGAD (각각 팁 문구)
   - 폴리 한계: 높은 줄(B·E)은 낮은 줄의 배음(숨은 높은 소리)과 겹쳐 틀릴 수 있음 → 화면에 안내
 - 메트로놈: 30~300 BPM, 2/4~7/4, 4분·8분·16분·셋잇단·육연음, 소리 4종(전자음·드럼스틱·우드블록·카우벨), 첫 박 강조, 탭 템포
@@ -28,6 +28,13 @@
   - 방식: 한 마디 이상(8초)을 소리 파일로 미리 그려서 끊김 없이 반복 (타이밍이 정확함)
 - 플레이어: 노래 파일 불러오기(expo-document-picker), 속도 50~150% 1% 단위(음 높이 유지), A-B 구간 반복(±0.5초 미세조정), 👆 노래에 맞춰 톡톡(탭 템포)으로 박자 재기 → 원래 속도 BPM으로 바꿔 기억(bpmAtOriginal) → 지금 속도에 맞춰 메트로놈 BPM 적용
   - 자동 박자 찾기는 2026-12-21에 뺌 (아이폰에서 계속 안 맞음, 사용자 결정)
+- 🎛 톤 (2026-12-21 시작, 사용자 요청 "쌩소리만 녹음되면 재미없다"): 목표 탭 위 '🎛 톤' 버튼 → IR 파일(.wav) 고르기 → 섞는 양(25~100%)·음량(-6~+6dB) → 🎧 들어보기 → 녹음에 입히기, 녹음 중 이어폰 모니터(하울링 경고)
+  - 지금은 **웹·윈도우만** (src/tone/live.web.ts: 마이크 → 두 채널 합치기 → 원래 소리+ConvolverNode → 음량 → 리미터 → MediaRecorder). 폰에선 버튼이 안 보임(live.ts TONE_SUPPORTED=false), 녹음은 예전 그대로
+  - IR 다듬기 src/tone/tone.ts prepareIr: 10초 이하·소리 있는 파일만, 앞 조용한 부분(-40dB) 자르기(늦게 들리지 않게), 뒤 -70dB 아래 자르기, 100Hz~4kHz 평균 크기를 1로 맞춤(bandGain) → IR마다 녹음 크기가 비슷
+  - IR 파일은 브라우저 저장소 IndexedDB 'practice-and-peace-tone'(녹음 보관함과 따로), 설정은 practice-app/tone/v1
+  - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① 개발용 빌드(expo-dev-client, 설치 동의 필요) ② iOS: NAM(NeuralAmpModelerCore, MIT)+IR+AUv3 불러오기 네이티브 모듈 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)
 - 규칙: 다른 사용자의 일일수련에 좋아요 10번 → 싫어요 1번 권한. 내 것엔 못 누름 (src/feedbackRule.ts)
@@ -140,6 +147,11 @@
   - 튜너: 오디오 인터페이스 채널 자동 선택, 입력 이름·소리 막대·장치 고르기, 장치 바뀌면 자동 재시작, 음 안정화, 기준음 뒤 마이크 자동 재시작
   - 사인파 기준음: 옥타브 올림(≥260Hz) + 크게(0.98)
   - Expo Go 오른쪽 톱니바퀴(Tools button)는 진짜 앱엔 없음: 눌러서(또는 폰 흔들기) 개발 메뉴 → Tools button 끄기
+- [x] **🎛 톤 1단계: 웹·윈도우 IR (2026-12-21)**
+  - 새 파일: src/tone/tone.ts(계산, 테스트 src/tone.test.ts), live.web.ts / live.ts(폰은 아직 없음), useToneRecorder.ts(톤 켜면 직접 만든 녹음기, 끄면 expo-audio 그대로), src/components/ToneSheet.tsx
+  - 크롬 가짜 마이크(110Hz 톱니파, 오른쪽 채널만)로 확인: 어두운 IR을 입히니 높은 소리 비율 0.019→0.0004, 소리 크기 정상, 새로고침해도 IR·설정 유지, 잘못된 파일(무음·WAV 아님) 알림, 들어보기 켜고 끄기, 오류 0
+  - 고친 것: 톤 창 위 알림창이 창 뒤에 가려지던 문제 → 창 안에 알림 띄움(Sheet overlay)
+  - 새 문장 18개 × 13개 언어
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
@@ -150,4 +162,4 @@
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts
