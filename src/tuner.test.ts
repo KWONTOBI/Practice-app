@@ -99,6 +99,7 @@ assert.ok(Math.abs(centsBetween(detectPitch(ref.subarray(2000, 4048), 24000)!.fr
 
 // 저장된 설정 읽기
 assert.deepEqual(parseTuner(null), DEFAULT_TUNER);
+assert.equal(parseTuner('{"tone":"sine"}').tone, 'organ', '예전 사인파 설정은 오르간으로');
 assert.deepEqual(parseTuner('{"instrument":"bass5","tuningId":"std","a4":442,"mode":"poly"}'), { instrument: 'bass5', tuningId: 'std', a4: 442, mode: 'poly', tone: 'pluck' }, '예전 설정(음색 없음)은 줄 튕기기');
 assert.deepEqual(parseTuner('{"instrument":"bass4","tuningId":"openG","a4":999}'), { instrument: 'bass4', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck' });
 assert.equal(parseTuner('{"instrument":"chromatic","mode":"poly"}').mode, 'single', '크로매틱은 폴리 불가');
@@ -118,7 +119,7 @@ for (const tone of REF_TONES) {
     const y = synthRef(tone, f, 24000, 1.2);
     const peak = Math.max(...Array.from(y.subarray(0, 24000), Math.abs));
     assert.ok(y.length === 28800 && peak <= 0.99, `${tone} 크기`);
-    if (tone === 'sine') assert.ok(peak > 0.85, '사인파는 충분히 크게');
+    if (tone === 'organ') assert.ok(peak > 0.8, '오르간은 충분히 크게');
     const r = detectPitch(y.subarray(12000, 12000 + 4096), 24000);
     assert.ok(r && Math.abs(centsBetween(r.freq, f)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
   }

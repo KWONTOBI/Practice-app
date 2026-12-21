@@ -142,10 +142,10 @@ export function synthPluck(freq: number, sampleRate: number, seconds = 3): Float
 }
 
 // ───────── 기준음 음색 ─────────
-export type RefTone = 'pluck' | 'sine' | 'violin' | 'bass';
-export const REF_TONES: RefTone[] = ['pluck', 'sine', 'violin', 'bass'];
+export type RefTone = 'pluck' | 'organ' | 'violin' | 'bass';
+export const REF_TONES: RefTone[] = ['pluck', 'organ', 'violin', 'bass'];
 
-/** 한 주기 모양(배음 세기 목록)을 표로 만든 뒤 계속 읽어서 길게 내는 소리 (활로 켜는 소리·사인파용) */
+/** 한 주기 모양(배음 세기 목록)을 표로 만든 뒤 계속 읽어서 길게 내는 소리 (활로 켜는 소리·오르간용) */
 function synthSustained(
   freq: number, sampleRate: number, seconds: number,
   harmonic: (h: number, hz: number) => number, attack: number, vibratoCents: number, peakTo = 0.85,
@@ -182,13 +182,14 @@ function synthSustained(
 
 const bump = (hz: number, center: number, widthOct: number) => Math.exp(-0.5 * (Math.log2(hz / center) / widthOct) ** 2);
 
-/** 기준음 만들기: 줄 튕기기 / 사인파 / 바이올린 / 더블베이스 */
+/** 기준음 만들기: 줄 튕기기 / 오르간 / 바이올린 / 더블베이스 */
 export function synthRef(tone: RefTone, freq: number, sampleRate: number, seconds = 3): Float32Array {
   switch (tone) {
-    case 'sine':
-      // 순수한 한 가지 음, 실제 음 높이 그대로 (2026-12-21: 옥타브 올리기 없앰, 사용자 요청)
-      // 낮은 음을 최대 크기로 내면 폰 스피커가 떨려서 조금 낮춤(0.9)
-      return synthSustained(freq, sampleRate, seconds, (h) => (h === 1 ? 1 : 0), 0.03, 0, 0.9);
+    case 'organ':
+      // 오르간(사인파 대신, 2026-12-21): 흔들림 없이 길게 나서 귀로 맞추기 좋고,
+      // 2·3·4·6·8배 배음이 있어 낮은 음도 폰 스피커로 '실제 높이'로 들림 (기본음이 가장 큼 → 옥타브 헷갈림 없음)
+      return synthSustained(freq, sampleRate, seconds,
+        (h) => ({ 1: 1, 2: 0.55, 3: 0.35, 4: 0.25, 6: 0.12, 8: 0.08 } as Record<number, number>)[h] ?? 0, 0.04, 0, 0.85);
     case 'violin':
       // 활로 켠 줄(톱니 모양 파형) + 바이올린 몸통이 울리는 높이(약 450Hz, 3kHz)를 강조
       return synthSustained(freq, sampleRate, seconds,

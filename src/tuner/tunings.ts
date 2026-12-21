@@ -92,7 +92,8 @@ export function parseTuner(raw: string | null): TunerSettings {
     const tuningId = typeof v.tuningId === 'string' && tuningsFor(instrument).some((t) => t.id === v.tuningId) ? v.tuningId : 'std';
     const a4 = typeof v.a4 === 'number' && v.a4 >= 430 && v.a4 <= 450 ? Math.round(v.a4) : 440;
     const mode: TunerMode = v.mode === 'poly' && instrument !== 'chromatic' ? 'poly' : 'single';
-    const tone: RefTone = REF_TONES.includes(v.tone) ? v.tone : 'pluck';
+    // 예전 '사인파'를 고른 사람은 그 자리를 이어받은 오르간으로
+    const tone: RefTone = v.tone === 'sine' ? 'organ' : REF_TONES.includes(v.tone) ? v.tone : 'pluck';
     return { instrument, tuningId, a4, mode, tone };
   } catch {
     return DEFAULT_TUNER;

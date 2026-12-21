@@ -251,7 +251,6 @@ export function TunerScreen({ active }: { active: boolean }) {
             <Label>{t('줄을 누르면 기준음이 나와요 (귀로 맞추기)')}</Label>
             <OptionChips options={TONE_OPTIONS.map((o) => ({ id: o.id, label: t(o.label) }))} value={cfg.tone}
               onChange={(v) => update({ tone: v })} label={t('기준음 소리')} />
-            {cfg.tone === 'sine' && <CText style={s.tip}>〰️ {t('사인파는 실제 음 높이 그대로 들려줘요. 낮은 음은 폰 스피커로 작게 들리니 이어폰을 써 보세요.')}</CText>}
             <View style={s.strings}>
               {midis.map((m, i) => (
                 <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"
@@ -275,7 +274,7 @@ export function TunerScreen({ active }: { active: boolean }) {
 // 기준음 음색 고르기 (설정에 저장됨)
 const TONE_OPTIONS: { id: RefTone; label: Msg }[] = [
   { id: 'pluck', label: msg('🎸 줄 튕기기') },
-  { id: 'sine', label: msg('〰️ 사인파') },
+  { id: 'organ', label: msg('🎹 오르간') },
   { id: 'violin', label: msg('🎻 바이올린') },
   { id: 'bass', label: msg('🎻 더블베이스') },
 ];
