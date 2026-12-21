@@ -94,6 +94,29 @@
    ```
 6. **맥 앱스토어에도 올리기**: App Store Connect → 앱 → 가격 및 사용 가능 여부 → "iPhone 및 iPad 앱을 Apple Silicon Mac에서 사용 가능" 체크 (따로 빌드 X). 맥에서 TestFlight로 먼저 실행해 보기
 
+### 자동화: Expo Workflows (`.eas/workflows/release.yml`)
+버전 태그(`v1.0.1` 등)를 올리면 Expo 서버가 **안드로이드 APK 빌드 + 아이폰 빌드 + TestFlight 제출**을 알아서 해요. (윈도우는 GitHub Actions가 같은 태그로 만듦)
+
+처음 한 번만 준비 (맥 터미널 / 브라우저):
+1. expo.dev → kwontobis-team → practice-app → **Project settings → GitHub** → 저장소 `KWONTOBI/Practice-app` 연결 (GitHub 앱 설치 허락)
+2. 아이폰 첫 빌드를 직접 실행 → 애플 로그인, 인증서·번들 ID를 EAS가 만들어 보관
+   ```bash
+   npx eas-cli build --platform ios --profile production
+   ```
+3. 첫 제출을 직접 실행 → App Store Connect에 앱이 없으면 만들어 주고, **API 키 만들기**에 Y → TestFlight에 올라감
+   ```bash
+   npx eas-cli submit --platform ios --latest
+   ```
+4. 끝에 나오는 **ascAppId**(숫자 10자리, App Store Connect 앱 번호)를 Claude에게 알려 주기 → `eas.json`의 submit에 넣어야 자동 제출이 돼요
+
+그 뒤 새 버전 낼 때:
+1. `app.json`의 `version` 올리기 (예: 1.0.1) → 커밋·푸시
+2. 태그 올리기: `git tag v1.0.1` → `git push origin v1.0.1`
+3. 기다리기: 윈도우 설치 파일(GitHub Releases 초안), APK·아이폰 빌드(expo.dev → Workflows), TestFlight(메일 알림)
+4. APK를 expo.dev에서 받아 Releases 초안에 올리고 Publish, App Store Connect에서 심사 제출
+
+⚠️ 무료 요금제는 한 달 빌드 횟수 제한이 있어요. 태그를 올릴 때만 빌드되게 해 둠 (코드 올릴 때마다 X)
+
 ### 안드로이드·윈도우 (GitHub Releases로 배포, 스토어 X)
 1. 버전 태그 올리기 → GitHub가 윈도우 설치 파일을 만들어 Releases에 **초안**으로 올림 (10~20분)
    ```bash

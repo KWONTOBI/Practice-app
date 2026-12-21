@@ -1,0 +1,31 @@
+# 버전 태그(v1.0.1 같은)를 올리면 Expo 서버가 자동으로:
+#   1) 안드로이드 APK 빌드 (GitHub Releases에 올릴 파일)
+#   2) 아이폰·아이패드 앱 빌드 → 3) App Store Connect(TestFlight)에 제출
+# 윈도우 설치 파일은 같은 태그로 GitHub Actions(.github/workflows/windows-app.yml)가 만듦.
+# 처음 한 번은 맥에서 직접 아이폰 빌드·제출을 해서 인증서·API 키를 Expo에 만들어 둬야 함 (store/CHECKLIST.md 5번)
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+jobs:
+  build_android:
+    name: 안드로이드 APK
+    type: build
+    params:
+      platform: android
+      profile: apk
+  build_ios:
+    name: 아이폰·아이패드 빌드
+    type: build
+    params:
+      platform: ios
+      profile: production
+  submit_ios:
+    name: TestFlight에 제출
+    needs: [build_ios]
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
