@@ -12,7 +12,7 @@
 | 가격 | 무료 |
 | 지원 URL | https://kwontobi.github.io/Practice-app/ |
 | 개인정보처리방침 URL | https://kwontobi.github.io/Practice-app/privacy.html |
-| 저작권 표시 | © 2027 [운영자 이름] |
+| 저작권 표시 | 2026 YOUNGDAE KWON (App Store Connect 칸에는 © 없이 "연도 이름"만) |
 
 ## 🇰🇷 한국어
 **부제 (30자)**: 연습 목표 선언, 연속 기록 쌓기

@@ -1,0 +1,91 @@
+// 앱스토어 스크린샷 자동 촬영 (웹 빌드를 크롬으로 열어 찍음)
+// 사용법: npx expo export -p web --output-dir dist-web → (cd dist-web && python3 -m http.server 8765) 켜 두고
+//        node store/screenshots/make-shots.cjs <저장 폴더> ko   (영어는 en)
+// 결과: <저장 폴더>/<언어>-iphone-*.png (1320×2868, 6.9인치), <언어>-ipad-*.png (2064×2752, 13인치)
+const fs = require('fs'), os = require('os'), path = require('path');
+// 튜너용 기타 5번 줄(A2, 살짝 높게) 소리와 플레이어용 데모 곡을 직접 만듦
+function wav(file, sr, sec, fn) {
+  const n = sr * sec, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, fn(i / sr))) * 30000), 44 + i * 2);
+  fs.writeFileSync(file, b);
+}
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-'));
+const TUNER_WAV = path.join(TMP, 'tuner-a2.wav'), SONG_WAV = path.join(TMP, 'demo-song.wav');
+wav(TUNER_WAV, 48000, 20, (t) => [[1, 0.5], [2, 0.3], [3, 0.15], [4, 0.08]].reduce((v, [k, a]) => v + a * Math.sin(2 * Math.PI * 110.6 * k * t), 0) * 0.55);
+const NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 246.94, 293.66], BEAT = 60 / 96;
+wav(SONG_WAV, 22050, 40, (t) => { const b = t / BEAT, ph = b % 1, n = NOTES[Math.floor(b / 2) % NOTES.length];
+  return 0.25 * Math.sin(2 * Math.PI * n * t) * Math.exp(-3 * ((b / 2) % 1)) + 0.5 * Math.exp(-40 * ph * BEAT) * Math.sin(2 * Math.PI * 90 * t); });
+const { chromium } = require('playwright');
+const OUT = process.argv[2], LANG = process.argv[3] || 'ko';
+const pad = n => String(n).padStart(2, '0');
+const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return day(d); };
+const T = LANG === 'ko' ? {
+  g1: '기타 솔로 끝까지 틀리지 않기', g2: '하농 1~5번 템포 100으로', g3: '셔플 리듬 릭 10번 반복', g4: '기타 솔로 끝까지 틀리지 않기',
+  book: '하농', part: '1~5번',
+} : {
+  g1: 'Play the guitar solo without mistakes', g2: 'Hanon 1–5 at 100 BPM', g3: 'Shuffle lick, 10 times in a row', g4: 'Play the guitar solo without mistakes',
+  book: 'Hanon', part: 'No. 1–5',
+};
+const goals = [
+  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), recordingUri: 'idb:g1', practiceSec: 2460,
+    details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
+  { id: 'g2', title: T.g2, type: '교재', instrument: '피아노', visibility: '나만', done: false, date: ago(0), practiceSec: 1320,
+    details: { book: T.book, bookPart: T.part } },
+  { id: 'g3', title: T.g3, type: '릭', instrument: '베이스', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), recordingUri: 'idb:g3', practiceSec: 900,
+    details: { lickFrom: '곡', artist: 'Lucky Hands', song: 'Midnight Shuffle' } },
+  { id: 'g4', title: T.g4, type: '곡', instrument: '일렉 기타', visibility: '나만', done: true, date: ago(20), doneAt: ago(20), recordingUri: 'idb:g4', practiceSec: 1500,
+    details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
+];
+const log = {};
+for (let i = 0; i < 12; i++) log[ago(i)] = 1200 + ((i * 737) % 2400);
+for (const i of [14, 15, 17, 18, 20]) log[ago(i)] = 900 + i * 60;
+const L = LANG === 'ko' ? { mine: '내 목표', count: '녹음 전 박자 세기', listen: '듣기 시작', stopListen: '그만 듣기', start: '▶️ 시작', stop: '■ 멈춤', load: '노래 불러오기', fwd: '5초 앞으로', back: '5초 뒤로', setA: '지금 위치를 A로', setB: '지금 위치를 B로', p80: '80%', loopOff: '반복 꺼짐' }
+  : { mine: 'My goals', count: 'Count-in before recording', listen: 'Start listening', stopListen: 'Stop listening', start: '▶️ Start', stop: '■ Pause', load: 'Load a song', fwd: 'Forward 5 seconds', back: 'Back 5 seconds', setA: 'Set current position as A', setB: 'Set current position as B', p80: '80%', loopOff: 'Loop off' };
+const store = {
+  'practice-app/goals/v1': goals, 'practice-app/practice-log/v1': log, 'practice-app/onboarding/v1': true, 'practice-app/language/v1': LANG,
+};
+const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad: { width: 1032, height: 1376, deviceScaleFactor: 2 } };
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${TUNER_WAV}`, '--autoplay-policy=no-user-gesture-required'] });
+  for (const [name, vp] of Object.entries(sizes)) {
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.deviceScaleFactor, locale: LANG, hasTouch: true, permissions: ['microphone'] });
+    await ctx.addInitScript(s => { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded', '1'); } }, store);
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto('http://localhost:8765/'); await page.waitForTimeout(3000);
+    const shot = async f => { await page.screenshot({ path: `${OUT}/${LANG}-${name}-${f}.png` }); console.log('saved', name, f); };
+    if (name === 'iphone') await page.getByText(L.mine, { exact: false }).first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(600);
+    await shot('1-goals');
+    const rec = page.getByRole('button', { name: LANG === 'ko' ? '연습 기록 보기' : 'View practice log' });
+    await rec.click(); await page.waitForTimeout(1200); await shot('2-record');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    await page.reload(); await page.waitForTimeout(2500);
+    const tabs = page.getByRole('tab');
+    await tabs.nth(1).click(); await page.waitForTimeout(800);
+    await page.getByText(L.listen).first().click(); await page.waitForTimeout(3500); await shot('3-tuner');
+    await page.getByText(L.stopListen).first().click().catch(() => {});
+    await tabs.nth(2).click(); await page.waitForTimeout(800);
+    await page.getByText(L.start, { exact: true }).first().click(); await page.waitForTimeout(1700); await shot('4-metronome');
+    await page.getByText(L.stop, { exact: true }).first().click().catch(() => {});
+    await tabs.nth(3).click(); await page.waitForTimeout(800);
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '📂 ' + L.load, exact: true }).click()]);
+    await fc.setFiles(SONG_WAV); await page.waitForTimeout(2500);
+    const fwd = page.getByRole('button', { name: L.fwd, exact: true });
+    for (let k = 0; k < 2; k++) { await fwd.click(); await page.waitForTimeout(250); }
+    await page.getByRole('button', { name: L.setA }).click(); await page.waitForTimeout(250);
+    for (let k = 0; k < 2; k++) { await fwd.click(); await page.waitForTimeout(250); }
+    await page.getByRole('button', { name: L.setB }).click(); await page.waitForTimeout(250);
+    await page.getByText(L.p80, { exact: true }).first().click(); await page.waitForTimeout(250);
+    await page.getByText(L.loopOff).first().click().catch(() => {});
+    await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(200);
+    await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(800);
+    await shot('5-player');
+    if (errs.length) console.log('errors', errs);
+    await ctx.close();
+  }
+  await browser.close();
+})();

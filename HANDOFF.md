@@ -120,7 +120,8 @@
   - ⚠️ 교훈: 터미널 명령 전에 꼭 `cd ~/Practice-app` + 프롬프트가 `Practice-app %`인지 확인 (한 번 rig-archive 폴더에서 실행해 그쪽 v1.0.0 태그가 바뀌었음 → 정리 완료, rig-archive 배포판 1.0.0은 무사)
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
-  2. GitHub Pages 켜기(main에 합친 뒤), 스크린샷(아이폰 6.9" + 아이패드 13"), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입
+  2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
+  3. GitHub Pages 켜기(Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 
