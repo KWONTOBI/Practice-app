@@ -3,7 +3,7 @@ import { centsBetween, clampA4, midiToFreq, nearestNote, noteLabel, parseNote, s
 import { closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TUNINGS, tuningMidis } from './tuner/tunings.ts';
 import { analyzePoly, createPitchSmoother, detectPitch } from './tuner/pitch.ts';
 import { createChannelPicker, levelBar } from './tuner/channels.ts';
-import { createRing, decimate, REF_TONES, rms, seededRandom, sineRefFreq, synthPluck, synthRef } from './audio/dsp.ts';
+import { createRing, decimate, REF_TONES, rms, seededRandom, synthPluck, synthRef } from './audio/dsp.ts';
 
 // 음 이름 계산
 assert.equal(parseNote('A4'), 69);
@@ -112,20 +112,15 @@ assert.deepEqual(parseTuner('깨짐'), DEFAULT_TUNER);
   assert.ok(r && Math.abs(r.freq - 110) < 0.5 && r.clarity > 0.85, `작은 소리 → ${r?.freq}`);
 }
 
-// 기준음 음색 4가지: 모두 같은 음 높이로 들려야 함 (튜너로 재 보면 ±3센트 안). 사인파는 옥타브를 올려서 같은 음 이름
-assert.equal(sineRefFreq(82.41), 82.41 * 4);
-assert.equal(sineRefFreq(110), 440);
-assert.equal(sineRefFreq(659.26), 659.26);
+// 기준음 음색 4가지: 모두 같은 음 높이(옥타브까지)로 들려야 함 (튜너로 재 보면 ±3센트 안)
 for (const tone of REF_TONES) {
   for (const f of [82.41, 220, 659.26]) {
     const y = synthRef(tone, f, 24000, 1.2);
     const peak = Math.max(...Array.from(y.subarray(0, 24000), Math.abs));
     assert.ok(y.length === 28800 && peak <= 0.99, `${tone} 크기`);
-    if (tone === 'sine') assert.ok(peak > 0.95, '사인파는 최대한 크게');
+    if (tone === 'sine') assert.ok(peak > 0.85, '사인파는 충분히 크게');
     const r = detectPitch(y.subarray(12000, 12000 + 4096), 24000);
-    const want = tone === 'sine' ? sineRefFreq(f) : f;
-    assert.ok(r && Math.abs(centsBetween(r.freq, want)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
-    assert.ok(Math.abs(centsBetween(r!.freq, f) % 1200) < 3, `${tone}: 음 이름이 같아야 함`);
+    assert.ok(r && Math.abs(centsBetween(r.freq, f)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
   }
 }
 // ── 음 높이 안정화: 한 번 튀는 값·옥타브 실수는 무시하고, 진짜 음이 바뀌면 따라감 ──

@@ -1,6 +1,7 @@
-// "일일수련 완료!" 도장. 완료하면 쾅! 찍히는 애니메이션, 아직이면 점선 동그라미.
+// "일일연습 완료!" 도장: 비둘기 그림 + peace 글자. 완료하면 쾅! 찍히는 애니메이션, 아직이면 점선 동그라미.
+// 비둘기 그림(assets/stamp-dove.png)은 검은 그림이고, tintColor로 빨간 도장 색을 입힘.
 import { useEffect, useState } from 'react';
-import { Animated, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -26,14 +27,17 @@ export function Stamp({ done, animate, reduceMotion }: { done: boolean; animate:
   }
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] });
   return (
-    <Animated.View accessibilityLabel={t('일일수련 완료 도장')} style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
+    <Animated.View accessibilityLabel={t('일일연습 완료 도장')} style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
       <View style={s.inner}>
-        <CText bold style={s.text} adjustsFontSizeToFit numberOfLines={3}>{t('일일수련\n완료!')}</CText>
+        <Image source={DOVE} style={s.dove} resizeMode="contain" accessibilityIgnoresInvertColors />
+        {/* peace는 앱 이름(Practice and peace)에서 온 글자라 번역하지 않음 */}
+        <CText bold style={s.text} numberOfLines={1}>peace</CText>
       </View>
     </Animated.View>
   );
 }
 
+const DOVE = require('../../assets/stamp-dove.png');
 const SIZE = 76;
 const s = StyleSheet.create({
   circle: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' },
@@ -42,5 +46,6 @@ const s = StyleSheet.create({
   stamp: { borderWidth: 3.5, borderColor: colors.red, backgroundColor: 'rgba(255,255,255,0.4)' },
   inner: { width: SIZE - 14, height: SIZE - 14, borderRadius: (SIZE - 14) / 2, borderWidth: 1.5, borderColor: colors.red,
     alignItems: 'center', justifyContent: 'center' },
-  text: { color: colors.red, fontSize: 15, lineHeight: 17, textAlign: 'center', letterSpacing: -1 },
+  dove: { width: 40, height: 33, tintColor: colors.red, marginTop: -2 },
+  text: { color: colors.red, fontSize: 16, lineHeight: 17, textAlign: 'center', marginTop: -1 },
 });

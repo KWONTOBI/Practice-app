@@ -251,7 +251,7 @@ export function TunerScreen({ active }: { active: boolean }) {
             <Label>{t('줄을 누르면 기준음이 나와요 (귀로 맞추기)')}</Label>
             <OptionChips options={TONE_OPTIONS.map((o) => ({ id: o.id, label: t(o.label) }))} value={cfg.tone}
               onChange={(v) => update({ tone: v })} label={t('기준음 소리')} />
-            {cfg.tone === 'sine' && <CText style={s.tip}>〰️ {t('사인파는 폰 스피커로 잘 들리게 한두 옥타브 높여서 들려줘요. 음 이름은 같아요.')}</CText>}
+            {cfg.tone === 'sine' && <CText style={s.tip}>〰️ {t('사인파는 실제 음 높이 그대로 들려줘요. 낮은 음은 폰 스피커로 작게 들리니 이어폰을 써 보세요.')}</CText>}
             <View style={s.strings}>
               {midis.map((m, i) => (
                 <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"

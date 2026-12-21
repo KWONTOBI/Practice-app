@@ -6,7 +6,7 @@ assert.equal(canReact(zero, 'dislike'), false, '처음엔 싫어요 못 누름')
 assert.equal(canReact({ likesGiven: 9, dislikesUsed: 0 }, 'dislike'), false, '좋아요 9번으론 부족');
 assert.equal(canReact({ likesGiven: 10, dislikesUsed: 0 }, 'dislike'), true, '좋아요 10번이면 싫어요 1번');
 assert.equal(canReact({ likesGiven: 10, dislikesUsed: 1 }, 'dislike'), false, '이미 썼으면 다시 10번');
-assert.equal(canReact({ likesGiven: 100, dislikesUsed: 0 }, 'like', true), false, '내 일일수련엔 못 누름');
+assert.equal(canReact({ likesGiven: 100, dislikesUsed: 0 }, 'like', true), false, '내 일일연습엔 못 누름');
 assert.equal(canReact({ likesGiven: 100, dislikesUsed: 0 }, 'dislike', true), false);
 assert.equal(canReact(zero, 'love' as never), false, '모르는 반응');
 assert.equal(availableDislikes({ likesGiven: 25, dislikesUsed: 1 }), 1);

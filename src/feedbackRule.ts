@@ -1,6 +1,6 @@
 // 좋아요·싫어요 규칙 (2026-12-21 별점에서 바꿈):
-// 다른 사람의 "일일수련"에 좋아요를 (모든 사람에게 합쳐서) 10번 누를 때마다 싫어요를 1번 누를 수 있는 권한이 생김.
-// 좋아요는 언제나 자유. 자기 일일수련에는 둘 다 못 누름. 서버(1.1)에서도 같은 규칙으로 검사해야 함.
+// 다른 사람의 "일일연습"에 좋아요를 (모든 사람에게 합쳐서) 10번 누를 때마다 싫어요를 1번 누를 수 있는 권한이 생김.
+// 좋아요는 언제나 자유. 자기 일일연습에는 둘 다 못 누름. 서버(1.1)에서도 같은 규칙으로 검사해야 함.
 export type Reaction = 'like' | 'dislike';
 export type ReactionStats = { likesGiven: number; dislikesUsed: number };
 
@@ -13,7 +13,7 @@ export function availableDislikes(s: ReactionStats): number {
   return Math.max(0, Math.floor(likes / LIKES_PER_DISLIKE) - used);
 }
 
-/** 이 반응을 누를 수 있나? (isOwn: 내 일일수련이면 true) */
+/** 이 반응을 누를 수 있나? (isOwn: 내 일일연습이면 true) */
 export function canReact(s: ReactionStats, reaction: Reaction, isOwn = false): boolean {
   if (isOwn) return false;
   if (reaction === 'like') return true;
