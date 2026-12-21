@@ -116,6 +116,11 @@
   - 웹·윈도우 녹음: 이제 웹에서도 녹음됨. 녹음은 IndexedDB에 'idb:이름'으로 보관 (src/recordingFiles.web.ts). 휴대폰은 recordingFiles.ts(그대로 파일). 크롬 가짜 마이크로 녹음→새로고침→재생 확인
   - 윈도우: src-tauri (Tauri 2), 창 이름·설치 이름 Practice and peace. 로컬(리눅스)에선 빌드 못 함 → GitHub Actions 윈도우에서 빌드
   - 웹·윈도우에 없는 것: 연습 알림(REMINDERS_SUPPORTED), 플레이어 '지금 위치부터 박자 찾기'(웹은 파일 전체로 찾음)
+- [ ] **다음에 이어서 할 일** (2026-12-21 기준)
+  1. 맥 코드가 옛 버전(e7ed023)임 → 맥에서 `git switch claude/magical-bardeen-0cxqer` → `git pull` → `npm install`
+  2. v1.0.0 태그가 옛 코드(e7ed023)에 붙어 있어 윈도우 설치 파일이 안 만들어짐 → `git tag -d v1.0.0` → `git push origin :refs/tags/v1.0.0` → `git tag v1.0.0` → `git push origin v1.0.0` (Releases 초안 생김)
+  3. `npm run android:apk` (EAS 로그인, 프로젝트 자동 생성 Y, 키스토어 생성 Y) → APK를 Releases 초안에 올리고 Publish. 끝나면 app.json에 생긴 EAS projectId 커밋
+  4. 그 뒤: GitHub Pages 켜기(main에 합친 뒤), 스크린샷(아이폰 6.9" + 아이패드 13"), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
 
