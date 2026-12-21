@@ -159,7 +159,7 @@
   - 테스트 추가: '결과 = 원본 × 같은 숫자', 아주 작은 앞소리(-64dB)도 남음. 크롬 확인: 큰 입력 +6dB → 경고·알림 뜸, -12dB → 안 뜸, 오류 0
 - [x] **🛠 개발용 빌드 준비 (2026-12-21, 사용자 동의)**: expo-dev-client 설치, eas.json에 development 프로필(developmentClient, internal) 추가
   - 이유: NAM·IR·AUv3(폰 톤)는 네이티브 코드라 Expo Go로는 못 돌림 → 내 앱 전용 '개발용 앱'을 아이폰에 설치해서 테스트
-  - 맥에서: `eas device:create`(아이폰 등록, 처음 한 번) → `eas build --profile development -p ios` → 설치 → 아이폰 설정 > 개인정보 보호 및 보안 > 개발자 모드 켜기 → `npx expo start` (이제 기본이 개발용 빌드 모드, Expo Go로 열려면 터미널에서 `s`)
+  - 맥에서 (맥엔 eas 명령이 따로 설치돼 있지 않아 `npx eas-cli@latest`로 실행): `npx eas-cli@latest login` → `npx eas-cli@latest device:create`(아이폰 등록, 처음 한 번) → `npx eas-cli@latest build --profile development -p ios` → 설치 → 아이폰 설정 > 개인정보 보호 및 보안 > 개발자 모드 켜기 → `npx expo start` (이제 기본이 개발용 빌드 모드, Expo Go로 열려면 터미널에서 `s`)
   - 스토어용(production) 빌드에는 개발 도구가 안 들어감
   - 참고: expo-doctor가 expo 58.1.2 → 58.1.4(작은 패치)를 권함. 아직 안 올림
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
