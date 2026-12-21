@@ -99,15 +99,15 @@
 
 처음 한 번만 준비 (맥 터미널 / 브라우저):
 1. expo.dev → kwontobis-team → practice-app → **Project settings → GitHub** → 저장소 `KWONTOBI/Practice-app` 연결 (GitHub 앱 설치 허락)
-2. 아이폰 첫 빌드를 직접 실행 → 애플 로그인, 인증서·번들 ID를 EAS가 만들어 보관
+2. ✅ 아이폰 첫 빌드를 직접 실행 → 애플 로그인, 인증서·번들 ID를 EAS가 만들어 보관
    ```bash
    npx eas-cli build --platform ios --profile production
    ```
-3. 첫 제출을 직접 실행 → App Store Connect에 앱이 없으면 만들어 주고, **API 키 만들기**에 Y → TestFlight에 올라감
+3. ✅ 첫 제출을 직접 실행 → App Store Connect에 앱이 없으면 만들어 주고, **API 키 만들기**에 Y → TestFlight에 올라감
    ```bash
    npx eas-cli submit --platform ios --latest
    ```
-4. 끝에 나오는 **ascAppId**(숫자 10자리, App Store Connect 앱 번호)를 Claude에게 알려 주기 → `eas.json`의 submit에 넣어야 자동 제출이 돼요
+4. ✅ ascAppId `6850186433`을 `eas.json` submit에 넣음 (2026-12-21, 첫 빌드 1.0.0(1) TestFlight 제출 완료)
 
 그 뒤 새 버전 낼 때:
 1. `app.json`의 `version` 올리기 (예: 1.0.1) → 커밋·푸시
