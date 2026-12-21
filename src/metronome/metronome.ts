@@ -149,13 +149,65 @@ export function renderLoop(s: MetronomeSettings, sr = RENDER_RATE, minSeconds = 
   return { samples: out, sampleRate: sr, bars, barSeconds: bar, seconds: total / sr };
 }
 
-/** 탭 템포: 버튼을 박자에 맞춰 두드린 시각들(ms)로 BPM 계산. 2초 넘게 쉬면 새로 시작 */
+// ───── 탭 템포 ─────
+// 예전 방식(최근 간격 5개의 가운데값)은 손이 조금만 흔들려도 ±3~4 BPM씩 튀었음.
+// 새 방식: 두드린 시각들을 "일정한 간격으로 늘어선 점"으로 보고 직선을 그어(최소제곱) 간격을 구함.
+// → 두드릴수록 정확해짐. 한 박을 건너뛰거나(간격 2배) 손가락이 두 번 닿아도(아주 짧은 간격) 알아서 처리.
+export const TAP_TIMEOUT_MS = 2000; // 이만큼 쉬면 새로 시작
+const TAP_KEEP = 16; // 최근 몇 번까지 계산에 쓸지 (빠르기를 바꾸면 따라가게)
+
+const medianOf = (a: number[]) => {
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** 두드린 시각들 → 한 박 간격(ms). 건너뛴 박은 박 번호를 2칸 띄워서 계산하고, 크게 어긋난 탭은 빼고 다시 계산 */
+export function tapInterval(taps: number[]): number | null {
+  if (taps.length < 2) return null;
+  const gaps = taps.slice(1).map((t, i) => t - taps[i]);
+  // 간격의 가운데값을 기준으로, 건너뛴 박(2배·3배)은 한 박으로 치지 않음
+  const singles = gaps.filter((g) => g < medianOf(gaps) * 1.5);
+  let guess = medianOf(singles.length ? singles : gaps);
+  let pts = taps.map((t) => ({ t, k: 0 }));
+  for (let i = 1; i < pts.length; i++) pts[i].k = Math.max(pts[i - 1].k + 1, Math.round((pts[i].t - pts[0].t) / guess));
+  const fit = (ps: { t: number; k: number }[]) => {
+    const n = ps.length;
+    const mk = ps.reduce((a, p) => a + p.k, 0) / n;
+    const mt = ps.reduce((a, p) => a + p.t, 0) / n;
+    let num = 0, den = 0;
+    for (const p of ps) { num += (p.k - mk) * (p.t - mt); den += (p.k - mk) ** 2; }
+    return den > 0 ? { slope: num / den, at: (k: number) => mt + (num / den) * (k - mk) } : null;
+  };
+  let f = fit(pts);
+  if (!f) return null;
+  // 박에서 크게(간격의 20% 넘게) 벗어난 탭은 빼고 한 번 더
+  if (pts.length >= 4) {
+    const ok = pts.filter((p) => Math.abs(p.t - f!.at(p.k)) <= f!.slope * 0.2);
+    if (ok.length >= 3 && ok.length < pts.length) { pts = ok; f = fit(pts) ?? f; }
+  }
+  guess = f.slope;
+  return guess > 0 ? guess : null;
+}
+
+/**
+ * 탭 템포: 지금까지 두드린 시각들(ms)과 새로 두드린 시각 → 새 목록과 BPM(소수점 그대로, 화면에서 반올림).
+ * - 2초 넘게 쉬면 새로 시작
+ * - 손가락이 튕겨 두 번 닿음(간격이 한 박의 30% 미만) → 이번 탭은 무시
+ * - 빠르기를 확 바꿈(한 박보다 40% 넘게 빠르거나 느림, 단 건너뛴 박은 제외) → 마지막 탭부터 새로 시작
+ */
 export function tapTempo(prevTaps: number[], now: number): { taps: number[]; bpm: number | null } {
   const last = prevTaps[prevTaps.length - 1];
-  const taps = last !== undefined && now - last <= 2000 && now > last ? [...prevTaps, now].slice(-6) : [now];
-  if (taps.length < 2) return { taps, bpm: null };
-  const gaps = taps.slice(1).map((t, i) => t - taps[i]).sort((a, b) => a - b);
-  const mid = gaps.length >> 1;
-  const median = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
-  return { taps, bpm: clampMetroBpm(60000 / median) };
+  if (last === undefined || !(now > last) || now - last > TAP_TIMEOUT_MS) return { taps: [now], bpm: null };
+  let taps = [...prevTaps, now];
+  const before = prevTaps.length >= 3 ? tapInterval(prevTaps) : null;
+  if (before) {
+    const r = (now - last) / before;
+    if (r < 0.3) return { taps: prevTaps, bpm: 60000 / before };
+    const missedBeat = r > 1.7 && r < 2.35;
+    if (!missedBeat && (r < 0.6 || r > 1.4)) taps = [last, now];
+  }
+  taps = taps.slice(-TAP_KEEP);
+  const iv = tapInterval(taps);
+  return { taps, bpm: iv ? 60000 / iv : null };
 }

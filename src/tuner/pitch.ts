@@ -135,3 +135,53 @@ export function analyzePoly(samples: ArrayLike<number>, sampleRate: number, targ
     return { target, freq, cents: centsBetween(freq, target), far };
   });
 }
+
+// ───────── 음 높이 안정화 (한 줄씩 모드) ─────────
+// 진짜 기타는 칠 때마다 소리가 지저분해서 한 번씩 엉뚱한 값(옥타브 실수 등)이 나옴.
+// 최근 값 몇 개의 가운데 값을 보여주고, 갑자기 튀는 값은 한 번 더 확인한 뒤에만 믿음.
+export const NEW_NOTE_CLARITY = 0.8; // 새 음은 이 정도로 깨끗해야 믿음
+export const KEEP_NOTE_CLARITY = 0.6; // 이미 울리던 음과 같으면 조금 지저분해도 믿음
+const SAME_CENTS = 35;
+const GAP_MS = 600; // 이만큼 조용하면 새 음으로 봄
+
+export function createPitchSmoother(keep = 5) {
+  let recent: number[] = [];
+  let pending: number | null = null;
+  let lastAt = -Infinity;
+  const mid = () => {
+    const s = [...recent].sort((a, b) => a - b);
+    return s[s.length >> 1];
+  };
+  return {
+    /** 새 측정값을 넣으면 화면에 보여줄 주파수(또는 아직 못 믿으면 null) */
+    push(r: PitchResult | null, now: number): number | null {
+      if (!r) return null;
+      if (now - lastAt > GAP_MS) { recent = []; pending = null; }
+      let f = r.freq;
+      const cur = recent.length ? mid() : null;
+      // 옥타브 실수(2배·절반)는 지금 울리는 옥타브로 접어 줌
+      if (cur !== null && recent.length >= 3) {
+        const c = centsBetween(f, cur);
+        if (Math.abs(c - 1200) < 50) f /= 2;
+        else if (Math.abs(c + 1200) < 50) f *= 2;
+      }
+      const same = cur !== null && Math.abs(centsBetween(f, cur)) < SAME_CENTS;
+      if (r.clarity < (same ? KEEP_NOTE_CLARITY : NEW_NOTE_CLARITY)) return null;
+      lastAt = now;
+      if (cur === null || same) {
+        pending = null;
+        recent = [...recent, f].slice(-keep);
+        return mid();
+      }
+      // 다른 음: 바로 다음 값도 같으면 음이 바뀐 것, 아니면 한 번 튄 것
+      if (pending !== null && Math.abs(centsBetween(f, pending)) < SAME_CENTS) {
+        recent = [pending, f];
+        pending = null;
+        return mid();
+      }
+      pending = f;
+      return cur;
+    },
+    reset() { recent = []; pending = null; lastAt = -Infinity; },
+  };
+}

@@ -148,7 +148,7 @@ export const REF_TONES: RefTone[] = ['pluck', 'sine', 'violin', 'bass'];
 /** 한 주기 모양(배음 세기 목록)을 표로 만든 뒤 계속 읽어서 길게 내는 소리 (활로 켜는 소리·사인파용) */
 function synthSustained(
   freq: number, sampleRate: number, seconds: number,
-  harmonic: (h: number, hz: number) => number, attack: number, vibratoCents: number,
+  harmonic: (h: number, hz: number) => number, attack: number, vibratoCents: number, peakTo = 0.85,
 ): Float32Array {
   const TABLE = 4096;
   const table = new Float64Array(TABLE + 1);
@@ -175,19 +175,30 @@ function synthSustained(
   }
   let peak = 0;
   for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
-  const gain = peak > 0 ? 0.85 / peak : 0;
+  const gain = peak > 0 ? peakTo / peak : 0;
   for (let i = 0; i < out.length; i++) out[i] *= gain;
   return out;
 }
 
 const bump = (hz: number, center: number, widthOct: number) => Math.exp(-0.5 * (Math.log2(hz / center) / widthOct) ** 2);
 
+/**
+ * 사인파 기준음의 실제 높이: 폰 스피커는 낮은 음(약 250Hz 아래)을 거의 못 내서, 한두 옥타브 올려 들려줌.
+ * 옥타브만 바뀌어서 음 이름(미·라·레…)은 같음. 예: 6번 줄 E2(82Hz) → E4(330Hz)
+ */
+export const SINE_MIN_HZ = 260;
+export function sineRefFreq(freq: number): number {
+  let f = freq;
+  while (f > 0 && f < SINE_MIN_HZ) f *= 2;
+  return f;
+}
+
 /** 기준음 만들기: 줄 튕기기 / 사인파 / 바이올린 / 더블베이스 */
 export function synthRef(tone: RefTone, freq: number, sampleRate: number, seconds = 3): Float32Array {
   switch (tone) {
     case 'sine':
-      // 순수한 한 가지 음. 낮은 음은 폰 스피커로 잘 안 들림 (이어폰 추천)
-      return synthSustained(freq, sampleRate, seconds, (h) => (h === 1 ? 1 : 0), 0.03, 0);
+      // 순수한 한 가지 음. 잘 들리게 옥타브를 올리고(sineRefFreq) 최대한 크게
+      return synthSustained(sineRefFreq(freq), sampleRate, seconds, (h) => (h === 1 ? 1 : 0), 0.03, 0, 0.98);
     case 'violin':
       // 활로 켠 줄(톱니 모양 파형) + 바이올린 몸통이 울리는 높이(약 450Hz, 3kHz)를 강조
       return synthSustained(freq, sampleRate, seconds,

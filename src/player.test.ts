@@ -1,9 +1,8 @@
 import assert from 'node:assert';
 import {
-  bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, snapSampleRate, detectBpm, EMPTY_LOOP, onsetEnvelope, fmtTime, fmtTimeFine,
+  bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
-import { seededRandom } from './audio/dsp.ts';
 
 // 속도: 50~150%, 1단위
 assert.equal(clampRate(49), 50);
@@ -31,71 +30,9 @@ assert.equal(fmtTime(75.9), '1:15');
 assert.equal(fmtTimeFine(75.93), '1:15.9');
 assert.equal(bpmAtRate(120, 75), 90);
 
-// 박자 찾기: 킥·스네어·하이햇 드럼 + 잡음으로 만든 테스트 곡
-function drumTrack(bpm: number, seconds: number, sr: number, swingNoise = 0.003) {
-  const rand = seededRandom(bpm);
-  const out = new Float32Array(Math.floor(seconds * sr));
-  const beat = 60 / bpm;
-  const hit = (t0: number, kind: 'kick' | 'snare' | 'hat', amp: number) => {
-    const s0 = Math.floor((t0 + (rand() - 0.5) * swingNoise) * sr);
-    const len = Math.floor(sr * (kind === 'kick' ? 0.25 : kind === 'snare' ? 0.15 : 0.04));
-    for (let i = 0; i < len && s0 + i < out.length; i++) {
-      const t = i / sr;
-      const v = kind === 'kick' ? Math.sin(2 * Math.PI * (60 + 80 * Math.exp(-t * 30)) * t) * Math.exp(-t * 12)
-        : kind === 'snare' ? (rand() * 2 - 1) * Math.exp(-t * 25)
-        : (rand() * 2 - 1) * Math.exp(-t * 90);
-      out[s0 + i] += amp * v;
-    }
-  };
-  for (let b = 0; b * beat < seconds; b++) {
-    hit(b * beat, b % 2 === 0 ? 'kick' : 'snare', 0.6);
-    hit(b * beat, 'hat', 0.2);
-    hit(b * beat + beat / 2, 'hat', 0.15);
-  }
-  for (let i = 0; i < out.length; i++) out[i] += 0.05 * Math.sin(2 * Math.PI * 220 * i / sr) + (rand() - 0.5) * 0.02; // 깔린 소리
-  return out;
-}
-for (const bpm of [95, 110, 128, 140]) {
-  const r = detectBpm(onsetEnvelope(drumTrack(bpm, 15, 22050), 22050));
-  assert.ok(r, `${bpm}: 못 찾음`);
-  assert.ok(Math.abs(r!.bpm - bpm) <= 1, `${bpm}BPM → ${r!.bpm}`);
-}
-// 아주 느린 곡은 8분음표 하이햇 때문에 두 배로 들릴 수 있음 → 화면의 ÷2 버튼으로 고침
-const slow = detectBpm(onsetEnvelope(drumTrack(72, 15, 22050), 22050))!;
-assert.ok(Math.abs(slow.bpm - 72) <= 1 || Math.abs(slow.bpm / 2 - 72) <= 1, `72 → ${slow.bpm}`);
-// 아주 빠른 곡은 절반(하프타임)으로 들릴 수 있음 → 화면의 ×2 버튼으로 고침
-const fast = detectBpm(onsetEnvelope(drumTrack(174, 15, 22050), 22050))!;
-assert.ok(Math.abs(fast.bpm - 174) <= 1 || Math.abs(fast.bpm * 2 - 174) <= 1, `174 → ${fast.bpm}`);
-assert.equal(detectBpm(onsetEnvelope(drumTrack(120, 2, 22050), 22050)), null, '너무 짧으면 null');
-
-// 재생하면서 조각조각 들어오는 경우 (조각 1024개, 시각만 알려줌)
-const sr = 44100;
-const song = drumTrack(110, 14, sr);
-const col = createEnvelopeCollector();
-for (let s = 0; s + 1024 <= song.length; s += 1024) col.push(song.subarray(s, s + 1024), s / sr + 3.0);
-col.push(song.subarray(0, 1024), 1.0); // 되감긴 조각은 무시
-assert.ok(col.seconds() > 13.9);
-const r = detectBpm(col.envelope());
-assert.ok(r && Math.abs(r.bpm - 110) <= 1, `조각 모으기 110 → ${r?.bpm}`);
-
-// 아이폰처럼 시각 정보가 없는 경우: 받은 시각(밀리초, 조금씩 들쭉날쭉)만으로 계산
-assert.equal(snapSampleRate(44900), 44100);
-assert.equal(snapSampleRate(47100), 48000);
-assert.equal(snapSampleRate(30000), 30000, '흔한 값과 멀면 그대로');
-assert.equal(snapSampleRate(0), 0);
-const rand = seededRandom(7);
-for (const [bpm, rate, chunk] of [[96, 44100, 4096], [128, 48000, 4800], [140, 22050, 1000]] as const) {
-  const track = drumTrack(bpm, 14, rate);
-  const st = createStreamCollector();
-  for (let s = 0; s + chunk <= track.length; s += chunk) {
-    const jitter = (rand() - 0.5) * 30; // ±15ms 늦거나 빨리 도착
-    st.push(track.subarray(s, s + chunk), 5000 + (s / rate) * 1000 + jitter);
-  }
-  assert.equal(st.sampleRate(), rate, `샘플 속도 ${rate} → ${st.sampleRate()}`);
-  assert.ok(st.seconds() > 13.5, `${bpm}: 길이 ${st.seconds()}`);
-  const got = detectBpm(st.envelope());
-  assert.ok(got && Math.abs(got.bpm - bpm) <= 1, `아이폰식 ${bpm} → ${got?.bpm}`);
-}
-assert.equal(createStreamCollector().envelope().length, 0, '빈 것');
+// 탭 템포: 75% 속도에서 90 BPM으로 두드림 → 원래 곡은 120
+assert.equal(bpmAtOriginal(90, 75), 120);
+assert.equal(bpmAtOriginal(100, 100), 100);
+assert.equal(bpmAtRate(bpmAtOriginal(91.3, 80), 80), 91);
 
 console.log('플레이어 테스트 통과 ✅');

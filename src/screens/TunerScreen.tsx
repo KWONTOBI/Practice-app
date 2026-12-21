@@ -6,9 +6,10 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/cra
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { useDialog } from '../dialog';
 import { colors, wobbly } from '../theme';
-import { createRing, decimate, RefTone, synthRef } from '../audio/dsp';
+import { createRing, decimate, RefTone, rms, synthRef } from '../audio/dsp';
 import { writeTempWav } from '../audio/tempSound';
-import { analyzePoly, detectPitch, PolyString } from '../tuner/pitch';
+import { analyzePoly, createPitchSmoother, detectPitch, PolyString } from '../tuner/pitch';
+import { levelBar } from '../tuner/channels';
 import { centsBetween, clampA4, freqToMidi, IN_TUNE_CENTS, midiToFreq, nearestNote, noteLabel, noteName, octaveOf, solfege } from '../tuner/notes';
 import {
   closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TunerMode, TunerSettings, tuningMidis, tuningsFor,
@@ -21,11 +22,7 @@ import type { Msg } from '../i18n/messages';
 
 type Reading = { freq: number; at: number };
 const HOLD_MS = 1500; // 소리가 끊겨도 잠깐 결과를 남겨둠
-
-const median = (a: number[]) => {
-  const s = [...a].sort((x, y) => x - y);
-  return s[s.length >> 1];
-};
+const REF_SECONDS = 3; // 기준음 길이 (끝나면 마이크를 다시 켬)
 
 export function TunerScreen({ active }: { active: boolean }) {
   const [cfg, setCfg] = useState<TunerSettings>(DEFAULT_TUNER);
@@ -49,8 +46,10 @@ export function TunerScreen({ active }: { active: boolean }) {
 
   // ── 마이크 소리 분석 ──
   const ring = useRef(createRing(48000 * 2));
-  const recent = useRef<number[]>([]);
+  const smoother = useRef(createPitchSmoother());
   const lastRun = useRef(0);
+  const [level, setLevel] = useState(0);
+  const levelAt = useRef(0);
   // 분석에 필요한 최신 설정을 콜백 안에서 읽기 위해 ref에 담아 둠
   const live = useRef({ mode, midis, a4: cfg.a4 });
   useEffect(() => { live.current = { mode, midis, a4: cfg.a4 }; });
@@ -58,6 +57,10 @@ export function TunerScreen({ active }: { active: boolean }) {
   const onSamples = useCallback((samples: Float32Array, sr: number) => {
     ring.current.push(samples);
     const now = Date.now();
+    if (now - levelAt.current > 150) { // 입력 소리 막대 (너무 자주 바꾸면 화면이 버벅여서 0.15초마다)
+      levelAt.current = now;
+      setLevel(rms(samples));
+    }
     const { mode: m, midis: ms, a4 } = live.current;
     if (now - lastRun.current < (m === 'poly' ? 300 : 90)) return;
     lastRun.current = now;
@@ -68,14 +71,14 @@ export function TunerScreen({ active }: { active: boolean }) {
       const win = midiToFreq(lowest, a4) < 45 ? 4096 : 2048;
       const raw = ring.current.latest(win * factor);
       if (raw.length < win * factor) return;
-      const r = detectPitch(decimate(raw, factor), sr / factor, 25, 1500);
-      if (!r || r.clarity < 0.85) { // 소리 기준을 낮춘 대신 "깨끗한 음" 기준은 살짝 올려 엉뚱한 값을 막음
+      // 안정화: 한 번 튀는 값·옥타브 실수는 거르고, 최근 몇 개의 가운데 값을 보여줌
+      const f = smoother.current.push(detectPitch(decimate(raw, factor), sr / factor, 25, 1500), now);
+      if (f === null) {
         // 조용해진 지 잠깐 지나면 화면을 비움
         setReading((prev) => (prev && now - prev.at > HOLD_MS ? null : prev));
         return;
       }
-      recent.current = [...recent.current, r.freq].slice(-5);
-      setReading({ freq: median(recent.current), at: now });
+      setReading({ freq: f, at: now });
     } else {
       const factor = Math.max(1, Math.round(sr / 12000));
       const n = 16384;
@@ -86,32 +89,58 @@ export function TunerScreen({ active }: { active: boolean }) {
     }
   }, []);
 
-  const { listening, start: startMic, stop: stopMic } = useMic(onSamples);
+  const { listening, start: startMic, stop: stopMic, input, inputs, chooseInput } = useMic(onSamples);
+
+  // 기준음이 끝나면 마이크를 다시 켜기 위한 타이머
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelResume = () => {
+    if (resumeTimer.current) clearTimeout(resumeTimer.current);
+    resumeTimer.current = null;
+  };
+  useEffect(() => cancelResume, []);
 
   // 다른 탭으로 가면 마이크를 끔 (배터리·개인정보)
   useEffect(() => {
-    if (!active && listening) stopMic();
+    if (active) return;
+    cancelResume();
+    if (listening) stopMic();
   }, [active, listening, stopMic]);
 
-  const toggleMic = async () => {
-    if (listening) { stopMic(); return; }
+  const beginListening = async () => {
     ring.current.clear();
-    recent.current = [];
-    const r = await startMic();
+    smoother.current.reset();
+    setLevel(0);
+    return startMic();
+  };
+
+  const toggleMic = async () => {
+    const resuming = !!resumeTimer.current;
+    cancelResume();
+    if (listening || resuming) { stopMic(); return; }
+    const r = await beginListening();
     if (r === 'denied') showDialog(t('마이크 권한이 필요해요'), t('설정에서 이 앱의 마이크를 허용해 주세요.'));
     else if (r === 'error') showDialog(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
   };
 
   const playRef = async (midi: number) => {
     try {
+      const wasListening = listening || !!resumeTimer.current;
+      cancelResume();
       if (listening) {
         stopMic(); // 기준음이 마이크로 다시 들어가지 않게
         await new Promise((r) => setTimeout(r, 250)); // 마이크가 완전히 꺼질 때까지 잠깐 기다림
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
       const sr = 44100;
-      refPlayer.replace({ uri: writeTempWav('ref-tone', synthRef(cfg.tone, midiToFreq(midi, cfg.a4), sr), sr) });
+      refPlayer.replace({ uri: writeTempWav('ref-tone', synthRef(cfg.tone, midiToFreq(midi, cfg.a4), sr, REF_SECONDS), sr) });
       refPlayer.play();
+      // 듣던 중이었으면 기준음이 끝난 뒤 마이크를 다시 켬
+      if (wasListening && active) {
+        resumeTimer.current = setTimeout(() => {
+          resumeTimer.current = null;
+          beginListening();
+        }, REF_SECONDS * 1000 + 200);
+      }
     } catch {
       showDialog(t('기준음을 재생하지 못했어요'));
     }
@@ -200,8 +229,21 @@ export function TunerScreen({ active }: { active: boolean }) {
               <CText style={[s.tip, { marginTop: 6 }]}>※ {t('높은 줄(B·E)은 낮은 줄 소리와 겹쳐 가끔 틀릴 수 있어요. 마무리는 ‘한 줄씩’으로!')}</CText>
             </View>
           )}
+          {listening && (
+            <View style={s.inputRow} accessible accessibilityLabel={`${t('입력: {name}', { name: input?.name ?? '🎤' })}, ${t('입력 소리')} ${Math.round(levelBar(level) * 100)}%`}>
+              <CText style={s.inputName} numberOfLines={1}>🎙️ {t('입력: {name}', { name: input?.name ?? '🎤' })}</CText>
+              <View style={s.levelBox}>
+                <View style={[s.levelFill, { width: `${Math.round(levelBar(level) * 100)}%` }]} />
+              </View>
+            </View>
+          )}
+          {listening && inputs.length > 1 && (
+            <OptionChips options={inputs.map((x) => ({ id: x.uid, label: x.name }))} value={input?.uid ?? ''}
+              onChange={(v) => chooseInput(v)} label={t('입력 장치')} />
+          )}
           <CButton label={listening ? `■ ${t('그만 듣기')}` : `🎤 ${t('듣기 시작')}`} color={listening ? colors.pink : colors.green}
             onPress={toggleMic} style={{ marginTop: 12 }} />
+          <CText style={[s.tip, { marginTop: 8 }]}>🔌 {t('오디오 인터페이스는 🎤 누르기 전에 꽂아 두면 그쪽 소리로 들어요. 악기를 2번 입력에 꽂아도 알아서 찾아요.')}</CText>
         </CrayonBox>
 
         {tuning && (
@@ -209,6 +251,7 @@ export function TunerScreen({ active }: { active: boolean }) {
             <Label>{t('줄을 누르면 기준음이 나와요 (귀로 맞추기)')}</Label>
             <OptionChips options={TONE_OPTIONS.map((o) => ({ id: o.id, label: t(o.label) }))} value={cfg.tone}
               onChange={(v) => update({ tone: v })} label={t('기준음 소리')} />
+            {cfg.tone === 'sine' && <CText style={s.tip}>〰️ {t('사인파는 폰 스피커로 잘 들리게 한두 옥타브 높여서 들려줘요. 음 이름은 같아요.')}</CText>}
             <View style={s.strings}>
               {midis.map((m, i) => (
                 <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"
@@ -285,4 +328,8 @@ const s = StyleSheet.create({
   strings: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 },
   string: { minWidth: 52, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 6, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.card },
   stringNo: { fontSize: 13, color: colors.inkSoft, lineHeight: 15 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  inputName: { fontSize: 15, color: colors.inkSoft, flexShrink: 1, maxWidth: '60%' },
+  levelBox: { flex: 1, height: 14, borderWidth: 2, borderColor: colors.ink, borderRadius: 7, backgroundColor: '#fff', overflow: 'hidden' },
+  levelFill: { height: '100%', backgroundColor: colors.green },
 });

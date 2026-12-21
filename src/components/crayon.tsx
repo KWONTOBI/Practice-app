@@ -1,7 +1,7 @@
 // 크레용 느낌 기본 부품: 글씨(CText), 상자(CrayonBox), 버튼(CButton), 칩(Chips), 입력칸(CInput)
 import { ReactNode } from 'react';
 import {
-  Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
+  GestureResponderEvent, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
 } from 'react-native';
 import { colors, crayonPalette, fonts, wobbly } from '../theme';
 
@@ -25,12 +25,12 @@ export function CrayonBox({ children, color = colors.card, shadow = colors.ink, 
   );
 }
 
-export function CButton({ label, onPress, color = colors.orange, textColor = colors.ink, disabled, small, accessibilityLabel, style, shape = 1 }: {
-  label: string; onPress: () => void; color?: string; textColor?: string; disabled?: boolean; small?: boolean;
+export function CButton({ label, onPress, onPressIn, color = colors.orange, textColor = colors.ink, disabled, small, accessibilityLabel, style, shape = 1 }: {
+  label: string; onPress?: () => void; onPressIn?: (e: GestureResponderEvent) => void; color?: string; textColor?: string; disabled?: boolean; small?: boolean;
   accessibilityLabel?: string; style?: StyleProp<ViewStyle>; shape?: number;
 }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+    <Pressable onPress={onPress} onPressIn={onPressIn} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         s.btn, wobbly(shape), { backgroundColor: color, opacity: disabled ? 0.4 : 1 },

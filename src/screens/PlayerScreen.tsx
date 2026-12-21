@@ -1,54 +1,49 @@
-// 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 박자(BPM) 찾아서 메트로놈에 맞추기
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
+// 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 노래에 맞춰 톡톡(탭 템포)으로 BPM 재서 메트로놈에 맞추기
+import { useEffect, useState } from 'react';
+import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
+import { TapTempoButton } from '../components/TapTempoButton';
 import { useDialog } from '../dialog';
 import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
 import {
-  ABLoop, bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, detectBpm, EMPTY_LOOP, onsetEnvelope, fmtTime, fmtTimeFine,
+  ABLoop, bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, RATE_MAX, RATE_MIN, setLoopA, setLoopB,
 } from '../player/practice';
 import { useI18n } from '../i18n/I18nProvider';
 
 const RATE_PRESETS = [50, 60, 70, 80, 90, 100];
 const SKIP = 5; // 초
-const LISTEN_SECONDS = 15; // 폰에서 박자 찾을 때 들어보는 시간
 const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 
 type Song = { uri: string; name: string };
-type BpmResult = { bpm: number; confidence: number };
 
 export function PlayerScreen({ metro, onMetro, engine }: {
   metro: MetronomeSettings; onMetro: (s: MetronomeSettings) => void; engine: MetronomeEngine;
 }) {
-  const { showDialog, dialogView } = useDialog();
+  const { dialogView } = useDialog();
   const { t } = useI18n();
   const player = useAudioPlayer(null, { updateInterval: 50 });
   const status = useAudioPlayerStatus(player);
   const [song, setSong] = useState<Song | null>(null);
   const [rate, setRate] = useState(100);
   const [loop, setLoop] = useState<ABLoop>(EMPTY_LOOP);
-  const [found, setFound] = useState<BpmResult | null>(null);
-  const [detecting, setDetecting] = useState<number | null>(null); // 진행률 0~1, null = 안 하는 중
-  const cancelDetect = useRef<(() => void) | null>(null);
-  const webCancelled = useRef(false);
+  const [found, setFound] = useState<number | null>(null); // 두드려 잰 원래 곡 BPM
 
   const duration = status.duration || 0;
   const current = status.currentTime || 0;
 
   // 속도: 노래를 바꾸거나 속도를 바꿀 때마다 적용 (음 높이는 그대로 유지)
   useEffect(() => {
-    if (song && detecting === null) player.setPlaybackRate(rate / 100, 'high');
-  }, [player, song, rate, detecting]);
+    if (song) player.setPlaybackRate(rate / 100, 'high');
+  }, [player, song, rate]);
 
   // 구간 반복: B를 지나면 A로 되돌아감. 노래 끝까지 가버려도 A로.
   useEffect(() => {
-    if (detecting !== null) return;
     if (loop.on && loop.a !== null && status.didJustFinish) {
       player.seekTo(loop.a);
       player.play();
@@ -57,9 +52,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
     if (!status.playing) return;
     const to = loopJumpTarget(loop, current);
     if (to !== null) player.seekTo(to);
-  }, [current, status.playing, status.didJustFinish, loop, player, detecting]);
-
-  useEffect(() => () => cancelDetect.current?.(), []);
+  }, [current, status.playing, status.didJustFinish, loop, player]);
 
   const pick = async () => {
     const res = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true, base64: false });
@@ -82,112 +75,12 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 
   const seek = (t: number) => player.seekTo(Math.max(0, Math.min(duration || t, t)));
 
-  // ───── 박자 찾기 ─────
-  const finishDetect = useCallback((r: BpmResult | null) => {
-    cancelDetect.current = null;
-    setDetecting(null);
-    if (r) setFound(r);
-    else showDialog(t('박자를 못 찾았어요 🥲'), t('드럼이나 리듬이 뚜렷한 부분에서 다시 해보세요. (조용한 부분은 어려워요)'));
-  }, [showDialog, t]);
-
-  const detectWeb = async (uri: string) => {
-    webCancelled.current = false;
-    setDetecting(0.3);
-    try {
-      const buf = await (await fetch(uri)).arrayBuffer();
-      const ctx = new AudioContext();
-      const audio = await ctx.decodeAudioData(buf);
-      ctx.close();
-      // 곡의 4분의 1 지점부터 최대 40초 (앞부분 인트로는 박자가 흐린 경우가 많음)
-      const sr = audio.sampleRate;
-      const from = Math.floor(Math.min(audio.duration * 0.25, 30) * sr);
-      const len = Math.min(audio.length - from, 40 * sr);
-      const mono = new Float32Array(len);
-      for (let c = 0; c < audio.numberOfChannels; c++) {
-        const ch = audio.getChannelData(c);
-        for (let i = 0; i < len; i++) mono[i] += ch[from + i] / audio.numberOfChannels;
-      }
-      if (!webCancelled.current) finishDetect(detectBpm(onsetEnvelope(mono, sr)));
-    } catch {
-      if (!webCancelled.current) finishDetect(null);
-    }
-  };
-
-  const detectNative = () => {
-    // 아이폰: 소리 조각에 시각이 없어서(항상 0) 받은 양으로 시간 계산 / 안드로이드: 조각마다 재생 위치(밀리초)가 옴
-    if (!player.isAudioSamplingSupported) {
-      showDialog(t('이 기기에서는 박자 찾기가 안 돼요 🥲'), t('메트로놈 탭의 👆 탭 템포로 노래에 맞춰 톡톡 눌러 보세요.'));
-      return;
-    }
-    const ios = Platform.OS === 'ios';
-    const stream = createStreamCollector();
-    const stamped = createEnvelopeCollector();
-    const seconds = () => (ios ? stream.seconds() : stamped.seconds());
-    const wasPlaying = status.playing;
-    player.setPlaybackRate(1, 'high'); // 원래 빠르기로 들어야 정확
-    player.setAudioSamplingEnabled(true);
-    const sub = player.addListener('audioSampleUpdate', (d) => {
-      const chs = d.channels;
-      if (!chs.length) return;
-      const n = chs[0].frames.length;
-      const mono = new Float32Array(n);
-      for (const ch of chs) for (let i = 0; i < n; i++) mono[i] += (ch.frames[i] ?? 0) / chs.length;
-      if (ios) stream.push(mono, Date.now());
-      else stamped.push(mono, d.timestamp / 1000);
-    });
-    setAudioModeAsync(PLAY_MODE).catch(() => {});
-    player.play();
-    const startedAt = Date.now();
-    let done = false;
-    const stop = () => {
-      if (done) return;
-      done = true;
-      clearInterval(timer);
-      sub.remove();
-      player.setAudioSamplingEnabled(false);
-      if (!wasPlaying) player.pause();
-    };
-    const timer = setInterval(() => {
-      const got = seconds();
-      setDetecting(Math.min(1, got / LISTEN_SECONDS));
-      if (got >= LISTEN_SECONDS) {
-        stop();
-        setDetecting(1);
-        // 계산에 1~2초 걸릴 수 있어서, 100% 화면을 먼저 보여준 뒤 계산 (그 사이 '그만 찾기'를 누르면 버림)
-        let cancelled = false;
-        cancelDetect.current = () => { cancelled = true; };
-        setTimeout(() => { if (!cancelled) finishDetect(detectBpm(ios ? stream.envelope() : stamped.envelope())); }, 50);
-      } else if (Date.now() - startedAt > (LISTEN_SECONDS + 10) * 1000) {
-        stop();
-        finishDetect(null); // 소리 조각이 안 들어옴 (이 기기에서 지원 안 될 수도)
-      }
-    }, 400);
-    cancelDetect.current = stop;
-    setDetecting(0);
-  };
-
-  /** 박자 찾기 그만두기 (결과 없이) */
-  const stopDetect = () => {
-    cancelDetect.current?.();
-    cancelDetect.current = null;
-    webCancelled.current = true;
-    setDetecting(null);
-  };
-
-  const detect = () => {
-    if (!song || detecting !== null) return;
-    if (Platform.OS === 'web') detectWeb(song.uri);
-    else detectNative();
-  };
-
-  const changeFound = (mul: number) => found && setFound({ ...found, bpm: Math.round(Math.min(300, Math.max(30, found.bpm * mul))) });
-  const metroBpm = found ? clampMetroBpm(bpmAtRate(found.bpm, rate)) : null;
-  const confText = found ? (found.confidence > 0.5 ? t('확실해요') : found.confidence > 0.25 ? t('아마도') : t('긴가민가')) : '';
+  const metroBpm = found ? clampMetroBpm(bpmAtRate(found, rate)) : null;
 
   return (
     <ScreenScroll title={`🎧 ${t('노래 연습 플레이어')}`} sub={t('노래를 불러와서 느리게, 구간 반복으로 따라 쳐봐요')}>
       <CrayonBox style={gap} shadow={colors.pink}>
-        <CButton label={song ? `📂 ${t('다른 노래 불러오기')}` : `📂 ${t('노래 불러오기')}`} color={colors.yellow} onPress={pick} disabled={detecting !== null} />
+        <CButton label={song ? `📂 ${t('다른 노래 불러오기')}` : `📂 ${t('노래 불러오기')}`} color={colors.yellow} onPress={pick} />
         <CText bold style={s.title} numberOfLines={2}>{song ? `🎵 ${song.name}` : t('mp3, m4a, wav 같은 음악 파일을 골라주세요')}</CText>
 
         <Timeline current={current} duration={duration} loop={loop} onSeek={seek} label={t('재생 위치 {now} / {total}', { now: fmtTime(current), total: fmtTime(duration) })} />
@@ -195,7 +88,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 
         <View style={s.row}>
           <CButton small label={`⏪ ${t('{n}초', { n: SKIP })}`} color={colors.sky} onPress={() => seek(current - SKIP)} disabled={!song} accessibilityLabel={t('{n}초 뒤로', { n: SKIP })} />
-          <CButton label={status.playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('재생')}`} color={colors.green} onPress={togglePlay} disabled={!song || detecting !== null} style={{ flex: 1 }} />
+          <CButton label={status.playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('재생')}`} color={colors.green} onPress={togglePlay} disabled={!song} style={{ flex: 1 }} />
           <CButton small label={`${t('{n}초', { n: SKIP })} ⏩`} color={colors.sky} onPress={() => seek(current + SKIP)} disabled={!song} accessibilityLabel={t('{n}초 앞으로', { n: SKIP })} />
         </View>
       </CrayonBox>
@@ -244,30 +137,14 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.green}>
-        <Label>{t('박자 찾기 → 메트로놈 맞추기')}</Label>
-        {detecting === null ? (
-          <CButton label={`👂 ${t('이 노래 박자 찾기')}`} color={colors.sky} onPress={detect} disabled={!song} />
-        ) : (
-          <View style={s.row}>
-            <CText bold style={{ flex: 1, fontSize: 19 }}>👂 {t('듣는 중… {n}%', { n: Math.round(detecting * 100) })}</CText>
-            <CButton small label={`✋ ${t('그만 찾기')}`} color={colors.pink} onPress={stopDetect} accessibilityLabel={t('박자 찾기 멈추기')} />
-          </View>
-        )}
-        {Platform.OS !== 'web' && detecting === null && !found && (
-          <CText style={s.tip}>{t('지금 위치부터 {n}초 동안 원래 속도로 들어보고 찾아요. 드럼이 나오는 부분에서 해보세요.', { n: LISTEN_SECONDS })}</CText>
-        )}
-        {found && (
+        <Label>{t('박자 재기 → 메트로놈 맞추기')}</Label>
+        <TapTempoButton label={`👆 ${t('노래에 맞춰 톡톡')}`} onBpm={(b) => setFound(bpmAtOriginal(b, rate))}
+          accessibilityLabel={t('탭 템포: 박자에 맞춰 여러 번 누르세요')} />
+        <CText style={s.tip}>{t('노래를 틀고 박자에 맞춰 톡톡 두드려요. 8번쯤 두드리면 정확해져요.')}</CText>
+        {found && metroBpm && (
           <>
-            <View style={[s.row, { justifyContent: 'center', marginTop: 8 }]}>
-              <CButton small label="÷2" color={colors.card} onPress={() => changeFound(0.5)} accessibilityLabel={t('절반으로')} />
-              <View style={{ alignItems: 'center', minWidth: 120 }}>
-                <CText bold style={s.found}>♩ = {found.bpm}</CText>
-                <CText style={s.tip}>{confText}</CText>
-              </View>
-              <CButton small label="×2" color={colors.card} onPress={() => changeFound(2)} accessibilityLabel={t('두 배로')} />
-            </View>
-            <CText style={s.tip}>{t('너무 느리거나 빠르게 나오면 ÷2, ×2를 눌러 고쳐요.')}</CText>
-            <CButton label={`🥁 ${t('메트로놈을 {n} BPM으로', { n: metroBpm ?? 0 })}`} color={colors.yellow} onPress={() => metroBpm && onMetro({ ...metro, bpm: metroBpm })} />
+            <CText bold style={[s.found, { textAlign: 'center', marginTop: 8 }]}>♩ = {metroBpm}</CText>
+            <CButton label={`🥁 ${t('메트로놈을 {n} BPM으로', { n: metroBpm })}`} color={colors.yellow} onPress={() => onMetro({ ...metro, bpm: metroBpm })} />
             {rate !== 100 && <CText style={s.tip}>{t('지금 속도 {n}%에 맞춰서 계산했어요.', { n: rate })}</CText>}
           </>
         )}

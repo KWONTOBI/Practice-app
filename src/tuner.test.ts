@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { centsBetween, clampA4, midiToFreq, nearestNote, noteLabel, parseNote, solfege } from './tuner/notes.ts';
 import { closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TUNINGS, tuningMidis } from './tuner/tunings.ts';
-import { analyzePoly, detectPitch } from './tuner/pitch.ts';
-import { createRing, decimate, REF_TONES, rms, seededRandom, synthPluck, synthRef } from './audio/dsp.ts';
+import { analyzePoly, createPitchSmoother, detectPitch } from './tuner/pitch.ts';
+import { createChannelPicker, levelBar } from './tuner/channels.ts';
+import { createRing, decimate, REF_TONES, rms, seededRandom, sineRefFreq, synthPluck, synthRef } from './audio/dsp.ts';
 
 // 음 이름 계산
 assert.equal(parseNote('A4'), 69);
@@ -111,15 +112,78 @@ assert.deepEqual(parseTuner('깨짐'), DEFAULT_TUNER);
   assert.ok(r && Math.abs(r.freq - 110) < 0.5 && r.clarity > 0.85, `작은 소리 → ${r?.freq}`);
 }
 
-// 기준음 음색 4가지: 모두 같은 음 높이로 들려야 함 (튜너로 재 보면 ±3센트 안)
+// 기준음 음색 4가지: 모두 같은 음 높이로 들려야 함 (튜너로 재 보면 ±3센트 안). 사인파는 옥타브를 올려서 같은 음 이름
+assert.equal(sineRefFreq(82.41), 82.41 * 4);
+assert.equal(sineRefFreq(110), 440);
+assert.equal(sineRefFreq(659.26), 659.26);
 for (const tone of REF_TONES) {
   for (const f of [82.41, 220, 659.26]) {
     const y = synthRef(tone, f, 24000, 1.2);
-    assert.ok(y.length === 28800 && Math.max(...Array.from(y.subarray(0, 24000), Math.abs)) <= 0.86, `${tone} 크기`);
+    const peak = Math.max(...Array.from(y.subarray(0, 24000), Math.abs));
+    assert.ok(y.length === 28800 && peak <= 0.99, `${tone} 크기`);
+    if (tone === 'sine') assert.ok(peak > 0.95, '사인파는 최대한 크게');
     const r = detectPitch(y.subarray(12000, 12000 + 4096), 24000);
-    assert.ok(r && Math.abs(centsBetween(r.freq, f)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
+    const want = tone === 'sine' ? sineRefFreq(f) : f;
+    assert.ok(r && Math.abs(centsBetween(r.freq, want)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
+    assert.ok(Math.abs(centsBetween(r!.freq, f) % 1200) < 3, `${tone}: 음 이름이 같아야 함`);
   }
 }
+// ── 음 높이 안정화: 한 번 튀는 값·옥타브 실수는 무시하고, 진짜 음이 바뀌면 따라감 ──
+{
+  const sm = createPitchSmoother();
+  const at = (f: number, clarity = 0.95) => ({ freq: f, clarity });
+  let t = 0;
+  let out: number | null = null;
+  for (const f of [110.1, 109.9, 110.2, 110, 109.8]) out = sm.push(at(f), (t += 90));
+  assert.ok(out && Math.abs(out - 110) < 0.3, `안정된 음 → ${out}`);
+  out = sm.push(at(220.2), (t += 90)); // 옥타브 실수
+  assert.ok(out && Math.abs(out - 110) < 0.3, `옥타브 실수 접기 → ${out}`);
+  out = sm.push(at(131), (t += 90)); // 한 번 튐
+  assert.ok(out && Math.abs(out - 110) < 0.3, `한 번 튄 값 무시 → ${out}`);
+  out = sm.push(at(110.4, 0.65), (t += 90)); // 조금 지저분해도 같은 음이면 믿음
+  assert.ok(out && Math.abs(out - 110) < 0.5);
+  assert.equal(sm.push(at(147, 0.7), (t += 90)), null, '지저분한 새 음은 아직 안 믿음 (화면은 직전 값 유지)');
+  sm.push(at(146.8), (t += 90));
+  out = sm.push(at(146.9), (t += 90));
+  assert.ok(out && Math.abs(out - 146.85) < 0.2, `음이 바뀌면 따라감 → ${out}`);
+  assert.equal(sm.push(null, (t += 90)), null);
+  out = sm.push(at(82.4), (t += 1000)); // 쉬었다가 새 줄
+  assert.ok(out && Math.abs(out - 82.4) < 0.01, '쉬었다 치면 바로 새 음');
+}
+
+// ── 오디오 인터페이스: 소리가 들어오는 채널을 자동으로 고름 ──
+{
+  const picker = createChannelPicker();
+  const guitar = synthPluck(110, 48000, 0.5);
+  const inter = (a: Float32Array, b: Float32Array) => {
+    const out = new Float32Array(a.length * 2);
+    for (let i = 0; i < a.length; i++) { out[i * 2] = a[i]; out[i * 2 + 1] = b[i]; }
+    return out;
+  };
+  const hiss = seededRandom(3);
+  const quietNoise = (n: number) => Float32Array.from({ length: n }, () => (hiss() - 0.5) * 0.0004);
+  let mono = new Float32Array(0);
+  for (let k = 0; k < 5; k++) {
+    const part = guitar.subarray(k * 4800, (k + 1) * 4800);
+    mono = picker.pick(inter(quietNoise(4800), part), 2); // 기타는 2번 입력
+  }
+  assert.equal(picker.channel, 1, '2번 입력을 골라야 함');
+  assert.equal(mono.length, 4800);
+  const r = detectPitch(decimate(mono, 2).subarray(0, 2048), 24000);
+  assert.ok(r && Math.abs(r.freq - 110) < 0.5, `2번 입력 기타 → ${r?.freq}`);
+  // 양쪽이 같은 소리(모노 마이크를 2채널로 받은 것)면 1번 그대로
+  const same = createChannelPicker();
+  for (let k = 0; k < 5; k++) same.pick(inter(guitar.subarray(0, 4800), guitar.subarray(0, 4800)), 2);
+  assert.equal(same.channel, 0);
+  // 채널 1개면 그대로
+  const one = new Float32Array([0.1, 0.2]);
+  assert.equal(createChannelPicker().pick(one, 1), one);
+  assert.equal(levelBar(1), 1);
+  assert.equal(levelBar(0.001), 0);
+  assert.equal(levelBar(0), 0);
+  assert.ok(Math.abs(levelBar(0.0316) - 0.5) < 0.01);
+}
+
 assert.equal(parseTuner(JSON.stringify({ tone: 'violin' })).tone, 'violin');
 assert.equal(parseTuner(JSON.stringify({ tone: 'kazoo' })).tone, 'pluck', '모르는 음색은 기본값');
 

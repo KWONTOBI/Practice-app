@@ -66,6 +66,33 @@ for (const t of [1500, 2000, 2500]) tap = tapTempo(tap.taps, t);
 assert.equal(tap.bpm, 120);
 tap = tapTempo(tap.taps, 9000); // 오래 쉬면 다시 시작
 assert.deepEqual(tap, { taps: [9000], bpm: null });
+// 손이 ±15ms씩 흔들려도 8번 두드리면 ±1% 안 (예전 방식은 ±3~4%)
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+for (const bpm of [60, 92, 128, 175]) {
+  for (let trial = 0; trial < 20; trial++) {
+    let r = tapTempo([], 10000);
+    for (let k = 1; k < 8; k++) r = tapTempo(r.taps, 10000 + k * (60000 / bpm) + rnd() * 30);
+    assert.ok(r.bpm !== null && Math.abs(r.bpm - bpm) <= Math.max(1, bpm * 0.01), `탭 ${bpm} → ${r.bpm}`);
+  }
+}
+// 한 박 건너뛰어도 그대로 100
+let sk = tapTempo([], 0);
+for (const t of [600, 1200, 1800, 3000, 3600]) sk = tapTempo(sk.taps, t);
+assert.ok(Math.abs(sk.bpm! - 100) < 0.01, `건너뛴 박 → ${sk.bpm}`);
+// 손가락이 튕겨서 두 번 닿음 → 무시
+let bo = tapTempo([], 0);
+for (const t of [500, 1000, 1500, 1540, 2000]) bo = tapTempo(bo.taps, t);
+assert.ok(Math.abs(bo.bpm! - 120) < 0.01, `튕김 → ${bo.bpm}`);
+assert.equal(bo.taps.length, 5);
+// 빠르기를 확 바꾸면 새로 시작해서 따라감 (120 → 80)
+let ch = tapTempo([], 0);
+for (const t of [500, 1000, 1500, 2000, 2750, 3500, 4250]) ch = tapTempo(ch.taps, t);
+assert.ok(Math.abs(ch.bpm! - 80) < 0.01, `빠르기 바꿈 → ${ch.bpm}`);
+// 하나만 크게 어긋난 탭은 빼고 계산
+let od = tapTempo([], 0);
+for (const t of [500, 1000, 1640, 2000, 2500, 3000]) od = tapTempo(od.taps, t);
+assert.ok(Math.abs(od.bpm! - 120) < 0.5, `어긋난 탭 → ${od.bpm}`);
 
 // 저장된 설정 읽기
 assert.deepEqual(parseMetronome(null), DEFAULT_METRONOME);

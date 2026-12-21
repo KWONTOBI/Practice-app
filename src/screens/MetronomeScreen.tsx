@@ -1,11 +1,11 @@
 // 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·셋잇단·육연음)·소리 4종·첫 박 강조
-import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
+import { TapTempoButton } from '../components/TapTempoButton';
 import { colors, wobbly } from '../theme';
 import {
-  clampMetroBpm, MetronomeSettings, SOUNDS, SUBDIVISIONS, tapTempo, TIME_SIGNATURES,
+  clampMetroBpm, MetronomeSettings, SOUNDS, SUBDIVISIONS, TIME_SIGNATURES,
 } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
 import { useI18n } from '../i18n/I18nProvider';
@@ -27,15 +27,10 @@ export function MetronomeScreen({ settings, onChange, engine }: {
   settings: MetronomeSettings; onChange: (s: MetronomeSettings) => void; engine: MetronomeEngine;
 }) {
   const { t } = useI18n();
-  const [taps, setTaps] = useState<number[]>([]);
   const set = (p: Partial<MetronomeSettings>) => onChange({ ...settings, ...p });
   const bump = (d: number) => set({ bpm: clampMetroBpm(settings.bpm + d) });
 
-  const tap = () => {
-    const r = tapTempo(taps, Date.now());
-    setTaps(r.taps);
-    if (r.bpm) set({ bpm: r.bpm });
-  };
+  const tap = (bpm: number) => set({ bpm: clampMetroBpm(bpm) });
 
   return (
     <ScreenScroll title={`🥁 ${t('메트로놈')}`} sub={t('박자에 맞춰 연습하면 실력이 쑥쑥!')}>
@@ -57,10 +52,10 @@ export function MetronomeScreen({ settings, onChange, engine }: {
         <View style={s.actions}>
           <CButton label={engine.running ? `■ ${t('멈춤')}` : `▶️ ${t('시작')}`} color={engine.running ? colors.pink : colors.green}
             onPress={engine.toggle} style={{ flex: 1 }} />
-          <CButton label={`👆 ${t('탭 템포')}`} color={colors.sky} onPress={tap} style={{ flex: 1 }}
+          <TapTempoButton label={`👆 ${t('탭 템포')}`} onBpm={tap} style={{ flex: 1 }}
             accessibilityLabel={t('탭 템포: 박자에 맞춰 여러 번 누르세요')} />
         </View>
-        <CText style={s.tip}>{t('탭 템포: 노래에 맞춰 4번 이상 톡톡 누르면 빠르기를 찾아줘요.')}</CText>
+        <CText style={s.tip}>{t('탭 템포: 노래에 맞춰 톡톡 누를수록 정확해져요. 2초 쉬면 처음부터 다시 재요.')}</CText>
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.sky} shape={1}>

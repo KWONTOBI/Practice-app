@@ -38,7 +38,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 30~300 BPM, 다양한 박자와 잇단음, 소리 4종, 탭 템포.
 
 🎧 연습 플레이어
-노래 파일을 불러와 A-B 구간 반복, 50~150% 속도 조절(음 높이 유지), 박자(BPM) 찾기.
+노래 파일을 불러와 A-B 구간 반복, 50~150% 속도 조절(음 높이 유지), 노래에 맞춰 톡톡 두드려 박자(BPM) 재기.
 
 ⏱ 연습 타이머
 목표마다 ⏱ 버튼으로 연습 시간을 재요. 모은 시간이 목표 카드와 기록에 남아요.
@@ -87,7 +87,7 @@ Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one str
 30–300 BPM, many time signatures and tuplets, 4 sounds, tap tempo.
 
 🎧 Practice player
-Open a song file, loop A-B sections, change speed from 50% to 150% without changing pitch, and detect the tempo (BPM).
+Open a song file, loop A-B sections, change speed from 50% to 150% without changing pitch, and tap along to measure the tempo (BPM).
 
 ⏱ Practice timer
 Time each goal with the ⏱ button. Your minutes add up on the goal card and in your log.
