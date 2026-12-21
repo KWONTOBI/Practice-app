@@ -119,7 +119,7 @@
 - [x] **첫 배포 v1.0.0 (2026-12-21)**: 맥 코드 최신화, v1.0.0 태그를 최신 코드로 옮김 → 윈도우 설치 파일(exe·msi) 자동 생성, `npm run android:apk`로 APK 생성(Expo 계정 kwontobis-team / 프로젝트 practice-app, 서명 열쇠는 Expo 보관) → Releases 초안에 3개 파일 모두 올라감. 초안 문구의 "App Store에서 받으세요" → "App Store 출시 준비 중"으로 자동 빌드 설정도 고침
   - ⚠️ 교훈: 터미널 명령 전에 꼭 `cd ~/Practice-app` + 프롬프트가 `Practice-app %`인지 확인 (한 번 rig-archive 폴더에서 실행해 그쪽 v1.0.0 태그가 바뀌었음 → 정리 완료, rig-archive 배포판 1.0.0은 무사)
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
-  1. 맥에서 app.json(EAS projectId) 커밋·푸시, Releases 초안 문구 고치고 Publish(공개)
+  1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. GitHub Pages 켜기(main에 합친 뒤), 스크린샷(아이폰 6.9" + 아이패드 13"), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입
 - [ ] 4단계: 녹음 업로드 + 피드
 - [ ] 5단계: 별점(서버에서도 규칙 검사), 신고·차단
