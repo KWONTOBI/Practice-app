@@ -21,6 +21,14 @@ export function ToneSheet({ visible, onClose, tone, onChange, busy }: {
   const preview = useRef<Preview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [irMs, setIrMs] = useState<number | null>(null);
+  // 들어보는 중 소리가 너무 크면 잠깐(1.5초) 경고 표시
+  const [loud, setLoud] = useState(false);
+  const loudTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onClip = () => {
+    setLoud(true);
+    if (loudTimer.current) clearTimeout(loudTimer.current);
+    loudTimer.current = setTimeout(() => setLoud(false), 1500);
+  };
 
   const stopPreview = () => {
     preview.current?.stop();
@@ -34,7 +42,10 @@ export function ToneSheet({ visible, onClose, tone, onChange, busy }: {
     preview.current = null;
   }, [visible, busy]);
   const live = previewing && visible && !busy;
-  useEffect(() => () => preview.current?.stop(), []);
+  useEffect(() => () => {
+    preview.current?.stop();
+    if (loudTimer.current) clearTimeout(loudTimer.current);
+  }, []);
   // 들어보는 중에 섞는 양·음량을 바꾸면 바로 반영
   useEffect(() => { preview.current?.set(tone); }, [tone]);
 
@@ -64,7 +75,7 @@ export function ToneSheet({ visible, onClose, tone, onChange, busy }: {
     if (live) return stopPreview();
     stopPreview();
     try {
-      preview.current = await startPreview(tone);
+      preview.current = await startPreview(tone, onClip);
       setPreviewing(true);
     } catch {
       notify(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
@@ -100,6 +111,7 @@ export function ToneSheet({ visible, onClose, tone, onChange, busy }: {
 
           <CButton label={live ? `■ ${t('멈춤')}` : `🎧 ${t('들어보기')}`} onPress={togglePreview} disabled={busy}
             color={live ? colors.red : colors.sky} style={{ marginTop: 6 }} />
+          {live && loud && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
 
           <Label>{`🎧 ${t('녹음할 때 내 소리 듣기')}`}</Label>
           <OptionChips options={[{ id: 'on', label: t('켜기') }, { id: 'off', label: t('끄기') }] as const}

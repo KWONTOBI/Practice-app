@@ -1,5 +1,5 @@
 // 🎛 톤: 녹음에 앰프 캐비닛·공간 울림(IR 파일)을 입히는 계산 (화면·소리 장치와 상관없는 순수 계산)
-// - IR 파일 다듬기: 앞뒤 조용한 부분 자르기, 소리 크기 맞추기, 잘못된 파일 거르기
+// - IR 파일 준비: 모양(주파수·울림)은 원본 그대로 두고, 앞뒤의 완전한 무음만 빼고, 전체 크기만 숫자 하나로 맞춤
 // - 섞는 양(원래 소리 ↔ 톤 입힌 소리), 음량(dB)
 // - 설정 저장값 읽기
 // 테스트: node src/tone.test.ts
@@ -11,7 +11,9 @@ export const MAX_IR_SECONDS = 10;
 /** 섞는 양 고르기 (1 = 톤 입힌 소리만) */
 export const MIX_STEPS = [0.25, 0.5, 0.75, 1] as const;
 /** 음량 고르기 (dB) */
-export const LEVEL_STEPS = [-6, -3, 0, 3, 6] as const;
+export const LEVEL_STEPS = [-12, -6, -3, 0, 3, 6] as const;
+/** 이 크기(1 = 디지털 최대)를 넘으면 소리가 찢어짐 → 화면에 경고 */
+export const CLIP_LEVEL = 0.99;
 
 export type ToneSettings = {
   /** 녹음에 톤 입히기 */
@@ -56,18 +58,17 @@ export function mixGains(mix: number): { dry: number; wet: number } {
 
 export type IrError = 'empty' | 'tooLong' | 'silent';
 export type PreparedIr =
-  | { ok: true; channels: Float32Array[]; ms: number }
+  | { ok: true; channels: Float32Array[]; ms: number; /** 곱한 숫자 */ gain: number }
   | { ok: false; reason: IrError };
 
-const LEAD_DB = -40; // 이보다 작은 앞부분은 자름 (녹음이 늦게 들리지 않게)
-const TAIL_DB = -70; // 이보다 작은 뒷부분은 자름 (계산량 줄이기)
-const LEAD_KEEP = 8; // 시작 직전 몇 샘플은 남겨 둠
+// 사실상 0(가장 큰 소리보다 100dB 이상 작음)인 앞뒤 부분만 뺌 → IR 모양은 그대로, 앞 무음 때문에 늦게 들리는 것만 없앰
+const SILENT_DB = -100;
 
 const BAND_LOW = 100;
 const BAND_HIGH = 4000;
 const BAND_POINTS = 24;
 
-/** IR이 100Hz~4kHz 소리를 평균 몇 배로 키우는지 (여러 채널이면 큰 쪽). 1 = 크기 그대로 */
+/** IR이 100Hz~4kHz 소리를 평균 몇 배로 키우는지 재기만 함 (여러 채널이면 큰 쪽). 1 = 크기 그대로 */
 export function bandGain(channels: readonly Float32Array[], sampleRate: number): number {
   let best = 0;
   for (const h of channels) {
@@ -91,8 +92,9 @@ export function bandGain(channels: readonly Float32Array[], sampleRate: number):
 }
 
 /**
- * IR 파일 다듬기. channels: 채널별 소리 (최대 2개만 씀), sampleRate: 초당 샘플 수.
- * 결과는 '악기 소리 크기가 대체로 그대로'가 되게 맞춰서, 파일마다 소리 크기가 들쭉날쭉하지 않음.
+ * IR 파일 준비. channels: 채널별 소리 (최대 2개만 씀), sampleRate: 초당 샘플 수.
+ * 모든 샘플에 같은 숫자 하나만 곱함 = 출력 크기만 바뀌고 톤(주파수 모양)은 원본 그대로.
+ * 그 숫자는 '악기 소리 크기가 IR 없을 때와 비슷하게' 되도록 고름 (파일마다 크기가 들쭉날쭉하지 않게).
  */
 export function prepareIr(channels: readonly Float32Array[], sampleRate: number): PreparedIr {
   const chs = channels.slice(0, 2);
@@ -104,24 +106,22 @@ export function prepareIr(channels: readonly Float32Array[], sampleRate: number)
   for (const c of chs) for (let i = 0; i < c.length; i++) { const a = Math.abs(c[i]); if (a > peak) peak = a; }
   if (!(peak > 1e-4)) return { ok: false, reason: 'silent' };
 
-  const lead = peak * Math.pow(10, LEAD_DB / 20);
-  const tail = peak * Math.pow(10, TAIL_DB / 20);
+  const silent = peak * Math.pow(10, SILENT_DB / 20);
   let start = len;
   let end = 0;
   for (const c of chs) {
-    for (let i = 0; i < c.length; i++) if (Math.abs(c[i]) >= lead) { start = Math.min(start, i); break; }
-    for (let i = c.length - 1; i >= 0; i--) if (Math.abs(c[i]) >= tail) { end = Math.max(end, i + 1); break; }
+    for (let i = 0; i < c.length; i++) if (Math.abs(c[i]) > silent) { start = Math.min(start, i); break; }
+    for (let i = c.length - 1; i >= 0; i--) if (Math.abs(c[i]) > silent) { end = Math.max(end, i + 1); break; }
   }
-  start = Math.max(0, start - LEAD_KEEP);
   const n = Math.max(1, end - start);
 
   const out = chs.map((c) => {
     const o = new Float32Array(n);
-    for (let i = 0; i < n; i++) o[i] = c[start + i] ?? 0; // -70dB 아래에서 자르므로 끝에서 '틱' 소리가 안 남
+    for (let i = 0; i < n; i++) o[i] = c[start + i] ?? 0;
     return o;
   });
 
-  // 악기 소리가 주로 있는 100Hz~4kHz에서 평균 크기가 1이 되게 맞춤 (IR이 없을 때와 비슷한 크기로 녹음됨)
+  // 크기 숫자 하나 정하기: 100Hz~4kHz 평균 크기가 1이 되게 (IR이 없을 때와 비슷한 크기로 녹음됨)
   const band = bandGain(out, sampleRate);
   let scale: number;
   if (band > 1e-6) {
@@ -133,5 +133,5 @@ export function prepareIr(channels: readonly Float32Array[], sampleRate: number)
   }
   for (const o of out) for (let i = 0; i < n; i++) o[i] *= scale;
 
-  return { ok: true, channels: out, ms: Math.round((n / sampleRate) * 1000) };
+  return { ok: true, channels: out, ms: Math.round((n / sampleRate) * 1000), gain: scale };
 }

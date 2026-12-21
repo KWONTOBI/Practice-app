@@ -35,7 +35,7 @@ assert.deepEqual(prepareIr([new Float32Array(100)], 0), { ok: false, reason: 'em
 assert.deepEqual(prepareIr([new Float32Array(100)], SR), { ok: false, reason: 'silent' });
 assert.deepEqual(prepareIr([new Float32Array(MAX_IR_SECONDS * SR + 1).fill(0.1)], SR), { ok: false, reason: 'tooLong' });
 
-// 앞의 조용한 부분(지연)과 뒤의 조용한 부분은 자르고, 크기는 맞춤
+// 앞뒤의 완전한 무음만 자르고, 크기는 맞춤
 {
   const ir = new Float32Array(SR); // 1초짜리 파일
   const at = 4800; // 0.1초 뒤에 소리 시작
@@ -49,6 +49,28 @@ assert.deepEqual(prepareIr([new Float32Array(MAX_IR_SECONDS * SR + 1).fill(0.1)]
     assert.ok(r.channels[0].length < 2400 + 16, `뒤 조용한 부분이 잘림 (${r.channels[0].length})`);
     assert.ok(r.ms >= 40 && r.ms <= 51, `길이 ${r.ms}ms`);
     assert.ok(Math.abs(bandGain(r.channels, SR) - 1) < 1e-6, '크기 맞춤');
+  }
+}
+
+// 톤(주파수 모양)은 그대로: 결과 = 원본 × 숫자 하나. 아주 작은 앞소리(-60dB)·뒤 꼬리도 지우지 않음
+{
+  const ir = new Float32Array(3000);
+  ir[100] = 0.0005; // 본 소리 앞의 아주 작은 소리 (프리링)
+  for (let i = 0; i < 2000; i++) ir[200 + i] = 0.8 * Math.exp(-i / 200) * Math.sin(i * 0.7 + 1);
+  const r = prepareIr([ir], SR);
+  assert.ok(r.ok);
+  if (r.ok) {
+    const out = r.channels[0];
+    assert.equal(Math.abs(out[0]) > 0, true, '작은 앞소리가 남음');
+    let checked = 0;
+    for (let i = 0; i < out.length; i++) {
+      const src = ir[100 + i];
+      if (src === 0) { assert.equal(out[i], 0); continue; }
+      assert.ok(Math.abs(out[i] / src - r.gain) < 1e-4 * r.gain, `샘플 ${i}: 비율이 다름`);
+      checked++;
+    }
+    assert.ok(checked > 1500, `비교한 샘플 ${checked}`);
+    assert.ok(out.length >= 2000, `꼬리가 남음 (${out.length})`);
   }
 }
 
@@ -72,7 +94,7 @@ assert.ok(bandGain([new Float32Array([0.5, 0.5])], SR) > 0.95);
   const a = prepareIr([quiet], SR);
   const b = prepareIr([loud], SR);
   assert.ok(a.ok && b.ok);
-  if (a.ok && b.ok) assert.ok(Math.abs(energy(a.channels[0]) - energy(b.channels[0])) < 1e-9);
+  if (a.ok && b.ok) assert.ok(Math.abs(energy(a.channels[0]) / energy(b.channels[0]) - 1) < 1e-6);
 }
 
 // 스테레오는 두 채널 같은 길이, 3채널 이상은 앞 2개만, 큰 쪽 채널 기준으로 크기 맞춤

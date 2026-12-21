@@ -460,4 +460,8 @@ export const nl: Dict = {
   '{n}초보다 짧은 파일을 골라 주세요.': 'Kies een bestand korter dan {n} seconden.',
   '소리가 없는 파일이에요.': 'Dit bestand heeft geen geluid.',
   'IR 파일(.wav)은 앰프·캐비닛 회사나 IR 공유 사이트에서 받을 수 있어요. 쓸 권리가 있는 파일만 써 주세요.': 'IR-bestanden (.wav) krijg je bij makers van versterkers en kasten of op IR-deelsites. Gebruik alleen bestanden die je mag gebruiken.',
+  // 🎛 톤: 너무 큰 소리 경고 (2026-12-21)
+  '소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.': 'Het geluid is zo hard dat het kan vervormen. Zet het volume lager.',
+  '녹음 소리가 너무 컸어요': 'De opname was te hard',
+  '찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.': 'Sommige stukken kunnen vervormd zijn. Zet het volume lager bij 🎛 Klank.',
 };

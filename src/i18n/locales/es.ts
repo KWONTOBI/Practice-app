@@ -460,4 +460,8 @@ export const es: Dict = {
   '{n}초보다 짧은 파일을 골라 주세요.': 'Elige un archivo de menos de {n} segundos.',
   '소리가 없는 파일이에요.': 'Este archivo no tiene sonido.',
   'IR 파일(.wav)은 앰프·캐비닛 회사나 IR 공유 사이트에서 받을 수 있어요. 쓸 권리가 있는 파일만 써 주세요.': 'Puedes conseguir archivos IR (.wav) de fabricantes de amplificadores y gabinetes o de sitios para compartir IR. Usa solo archivos que tengas derecho a usar.',
+  // 🎛 톤: 너무 큰 소리 경고 (2026-12-21)
+  '소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.': 'El sonido está tan fuerte que puede distorsionarse. Baja el volumen.',
+  '녹음 소리가 너무 컸어요': 'La grabación estaba demasiado fuerte',
+  '찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.': 'Puede haber partes distorsionadas. Baja el volumen en 🎛 Tono.',
 };

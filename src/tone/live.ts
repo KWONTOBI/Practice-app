@@ -6,11 +6,12 @@ export const TONE_SUPPORTED = false;
 
 export type PickResult = { ok: true; name: string; ms: number } | { ok: false; reason: IrError | 'notAudio' };
 export type Preview = { set: (t: ToneSettings) => void; stop: () => void };
-export type ToneSession = { start: () => void; stop: () => Promise<string>; release: () => void };
+export type ToneTake = { uri: string; clipped: boolean };
+export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 const notYet = () => Promise.reject(new Error('tone is web-only for now'));
 
 export const saveIrFile = (_uri: string, _name: string): Promise<PickResult> => notYet();
 export const clearIrFile = (): Promise<void> => notYet();
-export const startPreview = (_tone: ToneSettings): Promise<Preview> => notYet();
+export const startPreview = (_tone: ToneSettings, _onClip: () => void): Promise<Preview> => notYet();
 export const openToneSession = (_tone: ToneSettings): Promise<ToneSession> => notYet();

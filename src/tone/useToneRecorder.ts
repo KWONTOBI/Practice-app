@@ -44,8 +44,8 @@ export function useToneRecorder(tone: ToneSettings) {
     }
   };
 
-  /** 녹음 멈추고 파일 주소 돌려줌 */
-  const stop = async (): Promise<string | null> => {
+  /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (톤 녹음만 검사) */
+  const stop = async (): Promise<{ uri: string | null; clipped: boolean }> => {
     const s = session.current;
     if (s) {
       session.current = null;
@@ -53,7 +53,7 @@ export function useToneRecorder(tone: ToneSettings) {
       return s.stop();
     }
     await recorder.stop();
-    return recorder.uri;
+    return { uri: recorder.uri, clipped: false };
   };
 
   return { prepare, record, stop, release, durationMillis: toneStart !== null ? toneMs : recState.durationMillis };

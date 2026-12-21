@@ -460,4 +460,8 @@ export const id: Dict = {
   '{n}초보다 짧은 파일을 골라 주세요.': 'Pilih file yang lebih pendek dari {n} detik.',
   '소리가 없는 파일이에요.': 'File ini tidak ada suaranya.',
   'IR 파일(.wav)은 앰프·캐비닛 회사나 IR 공유 사이트에서 받을 수 있어요. 쓸 권리가 있는 파일만 써 주세요.': 'File IR (.wav) bisa kamu dapatkan dari pembuat amplifier dan kabinet atau situs berbagi IR. Gunakan hanya file yang boleh kamu pakai.',
+  // 🎛 톤: 너무 큰 소리 경고 (2026-12-21)
+  '소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.': 'Suaranya terlalu keras dan bisa pecah. Kecilkan volumenya.',
+  '녹음 소리가 너무 컸어요': 'Rekamannya terlalu keras',
+  '찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.': 'Mungkin ada bagian yang pecah. Kecilkan volume di 🎛 Nada.',
 };

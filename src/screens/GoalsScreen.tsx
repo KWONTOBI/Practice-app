@@ -195,9 +195,10 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     const id = recordingId;
     setRecordingId(null);
     try {
-      const uri = await recorder.stop();
+      const { uri, clipped } = await recorder.stop();
       await setAudioModeAsync(PLAY_MODE);
       if (id && uri) setRecording(id, await keepRecording(uri, id));
+      if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.'));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
     }

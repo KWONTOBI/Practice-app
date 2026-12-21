@@ -1,6 +1,7 @@
-// 🎛 웹·윈도우 톤: 마이크 → (원래 소리 + IR 울림) → 음량 → 안전 리미터 → 녹음 / 이어폰
+// 🎛 웹·윈도우 톤: 마이크 → (원래 소리 + IR 울림) → 음량 → 녹음 / 이어폰
+// 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 브라우저 안 저장소(IndexedDB)에 그대로 넣어 두고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
-import { dbToGain, mixGains, prepareIr, type IrError, type ToneSettings } from './tone';
+import { CLIP_LEVEL, dbToGain, mixGains, prepareIr, type IrError, type ToneSettings } from './tone';
 
 export const TONE_SUPPORTED = true;
 
@@ -71,7 +72,7 @@ export async function clearIrFile(): Promise<void> {
   await run('readwrite', (s) => s.delete(KEY));
 }
 
-// ---------- 소리 길 (원래 소리·IR 섞기 → 음량 → 리미터)
+// ---------- 소리 길 (원래 소리·IR 섞기 → 음량)
 type Chain = { output: AudioNode; set: (t: ToneSettings) => void };
 
 function buildChain(ctx: AudioContext, input: AudioNode, ir: AudioBuffer, tone: ToneSettings): Chain {
@@ -86,18 +87,10 @@ function buildChain(ctx: AudioContext, input: AudioNode, ir: AudioBuffer, tone: 
   const dry = ctx.createGain();
   const wet = ctx.createGain();
   const level = ctx.createGain();
-  // 갑자기 큰 소리가 나도 찢어지지 않게 잡아 주는 안전장치
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -3;
-  limiter.knee.value = 0;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.1;
 
   input.connect(mono);
   mono.connect(dry).connect(level);
   mono.connect(conv).connect(wet).connect(level);
-  level.connect(limiter);
 
   const set = (t: ToneSettings) => {
     const g = mixGains(t.mix);
@@ -110,7 +103,20 @@ function buildChain(ctx: AudioContext, input: AudioNode, ir: AudioBuffer, tone: 
   dry.gain.value = g0.dry;
   wet.gain.value = g0.wet;
   level.gain.value = dbToGain(tone.levelDb);
-  return { output: limiter, set };
+  return { output: level, set };
+}
+
+/** 소리가 최대치(찢어지는 크기)에 닿으면 onClip을 부름. 소리는 건드리지 않고 재기만 함. 돌려준 함수로 끔 */
+function watchClip(ctx: AudioContext, node: AudioNode, onClip: () => void): () => void {
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 2048; // 48kHz에서 약 43ms 분량 → 40ms마다 보면 빈틈이 거의 없음
+  node.connect(meter);
+  const buf = new Float32Array(meter.fftSize);
+  const id = setInterval(() => {
+    meter.getFloatTimeDomainData(buf);
+    for (let i = 0; i < buf.length; i++) if (Math.abs(buf[i]) >= CLIP_LEVEL) return onClip();
+  }, 40);
+  return () => clearInterval(id);
 }
 
 /** 악기 소리 그대로 받기 (말소리용 잡음 제거·자동 음량·울림 제거는 끔) */
@@ -147,14 +153,18 @@ async function openLive(tone: ToneSettings): Promise<Live> {
 // ---------- 🎧 들어보기 (녹음 없이 이어폰으로만)
 export type Preview = { set: (t: ToneSettings) => void; stop: () => void };
 
-export async function startPreview(tone: ToneSettings): Promise<Preview> {
+/** onClip: 소리가 너무 커서 찢어질 때마다 불림 (음량을 낮추라고 알려 주기용) */
+export async function startPreview(tone: ToneSettings, onClip: () => void): Promise<Preview> {
   const live = await openLive(tone);
   live.chain.output.connect(live.ctx.destination);
-  return { set: live.chain.set, stop: live.close };
+  const unwatch = watchClip(live.ctx, live.chain.output, onClip);
+  return { set: live.chain.set, stop: () => { unwatch(); live.close(); } };
 }
 
 // ---------- ⏺ 톤 입혀서 녹음
-export type ToneSession = { start: () => void; stop: () => Promise<string>; release: () => void };
+/** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
+export type ToneTake = { uri: string; clipped: boolean };
+export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 export async function openToneSession(tone: ToneSettings): Promise<ToneSession> {
   const live = await openLive(tone);
@@ -165,28 +175,32 @@ export async function openToneSession(tone: ToneSettings): Promise<ToneSession> 
   // 크롬·엣지는 webm, 사파리는 mp4
   const type = ['audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
   if (type) opts.mimeType = type;
+  let clipped = false;
+  let recording = false;
+  const unwatch = watchClip(live.ctx, live.chain.output, () => { if (recording) clipped = true; });
+  const close = () => { unwatch(); live.close(); };
   let rec: MediaRecorder;
   try {
     rec = new MediaRecorder(dest.stream, opts);
   } catch (e) {
-    live.close();
+    close();
     throw e;
   }
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
   return {
-    start: () => rec.start(),
-    stop: () => new Promise<string>((resolve, reject) => {
-      if (rec.state === 'inactive') { live.close(); return reject(new Error('not recording')); }
+    start: () => { recording = true; rec.start(); },
+    stop: () => new Promise<ToneTake>((resolve, reject) => {
+      if (rec.state === 'inactive') { close(); return reject(new Error('not recording')); }
       rec.onstop = () => {
-        live.close();
-        resolve(URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })));
+        close();
+        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped });
       };
       rec.stop();
     }),
     release: () => {
       if (rec.state !== 'inactive') rec.stop();
-      live.close();
+      close();
     },
   };
 }
