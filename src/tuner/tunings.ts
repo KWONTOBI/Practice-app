@@ -1,6 +1,7 @@
 // 튜닝 레퍼런스 목록. 줄은 굵은 줄(낮은 음) → 가는 줄(높은 음) 순서.
 // "기타"는 앱에서 "그 밖의 것"이라는 뜻이라, 악기 기타는 "6현 기타"처럼 줄 수로 표기.
 import { parseNote } from './notes.ts';
+import { REF_TONES, type RefTone } from '../audio/dsp.ts';
 import { msg } from '../i18n/fill.ts';
 import type { Msg } from '../i18n/messages.ts';
 
@@ -80,8 +81,8 @@ export function closestString(midis: number[], midiFloat: number): number {
 
 // ───────── 튜너 설정 저장용 ─────────
 export type TunerMode = 'single' | 'poly';
-export type TunerSettings = { instrument: TunerInstrument; tuningId: string; a4: number; mode: TunerMode };
-export const DEFAULT_TUNER: TunerSettings = { instrument: 'guitar6', tuningId: 'std', a4: 440, mode: 'single' };
+export type TunerSettings = { instrument: TunerInstrument; tuningId: string; a4: number; mode: TunerMode; tone: RefTone };
+export const DEFAULT_TUNER: TunerSettings = { instrument: 'guitar6', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck' };
 
 export function parseTuner(raw: string | null): TunerSettings {
   try {
@@ -91,7 +92,8 @@ export function parseTuner(raw: string | null): TunerSettings {
     const tuningId = typeof v.tuningId === 'string' && tuningsFor(instrument).some((t) => t.id === v.tuningId) ? v.tuningId : 'std';
     const a4 = typeof v.a4 === 'number' && v.a4 >= 430 && v.a4 <= 450 ? Math.round(v.a4) : 440;
     const mode: TunerMode = v.mode === 'poly' && instrument !== 'chromatic' ? 'poly' : 'single';
-    return { instrument, tuningId, a4, mode };
+    const tone: RefTone = REF_TONES.includes(v.tone) ? v.tone : 'pluck';
+    return { instrument, tuningId, a4, mode, tone };
   } catch {
     return DEFAULT_TUNER;
   }

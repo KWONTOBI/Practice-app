@@ -30,13 +30,13 @@ const T = LANG === 'ko' ? {
   book: 'Hanon', part: 'No. 1–5',
 };
 const goals = [
-  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), recordingUri: 'idb:g1', practiceSec: 2460,
+  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), recordingUri: 'idb:g1', practiceSec: 2460,
     details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
   { id: 'g2', title: T.g2, type: '교재', instrument: '피아노', visibility: '나만', done: false, date: ago(0), practiceSec: 1320,
     details: { book: T.book, bookPart: T.part } },
-  { id: 'g3', title: T.g3, type: '릭', instrument: '베이스', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), recordingUri: 'idb:g3', practiceSec: 900,
+  { id: 'g3', title: T.g3, type: '릭', instrument: '베이스 기타', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), recordingUri: 'idb:g3', practiceSec: 900,
     details: { lickFrom: '곡', artist: 'Lucky Hands', song: 'Midnight Shuffle' } },
-  { id: 'g4', title: T.g4, type: '곡', instrument: '일렉 기타', visibility: '나만', done: true, date: ago(20), doneAt: ago(20), recordingUri: 'idb:g4', practiceSec: 1500,
+  { id: 'g4', title: T.g4, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(20), doneAt: ago(20), recordingUri: 'idb:g4', practiceSec: 1500,
     details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
 ];
 const log = {};

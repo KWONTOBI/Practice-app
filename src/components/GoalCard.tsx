@@ -44,7 +44,7 @@ export function GoalCard(p: {
       )}
       <Pressable onPress={p.onToggle} onLongPress={p.onDelete} style={s.top}
         accessibilityRole="checkbox" accessibilityState={{ checked: goal.done }}
-        accessibilityHint={t('누르면 과업 완료 도장, 길게 누르면 삭제')}>
+        accessibilityHint={t('누르면 일일수련 완료 도장, 길게 누르면 삭제')}>
         <View style={{ flex: 1 }}>
           {draft === null && <CText bold style={s.title}>{goal.title}</CText>}
           {!!desc && <CText style={s.desc}>{desc}</CText>}

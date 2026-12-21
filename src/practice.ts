@@ -184,6 +184,12 @@ export function parseReminder(raw: string | null): Reminder {
   return DEFAULT_REMINDER;
 }
 
+/** 알림 시각을 몇 분 당기거나 미루기 (하루를 한 바퀴로: 23:59 + 1분 = 00:00) */
+export function shiftReminderTime(rem: Reminder, minutes: number): Reminder {
+  const total = (((rem.hour * 60 + rem.minute + Math.round(minutes)) % 1440) + 1440) % 1440;
+  return { ...rem, hour: Math.floor(total / 60), minute: total % 60 };
+}
+
 export type PlannedReminder = { at: Date; kind: 'open' | 'daily' }; // open: 오늘 선언한 목표가 남음, daily: 매일 응원
 /** 앞으로 days일 동안 보낼 알림. 오늘 이미 연습했으면 오늘 알림은 건너뜀 */
 export function reminderPlan(rem: Reminder, now: Date, practicedToday: boolean, openToday: number, days = 7): PlannedReminder[] {

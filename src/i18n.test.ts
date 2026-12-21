@@ -44,7 +44,7 @@ assert.equal(parseOnboardingSeen('true'), true);
 assert.equal(parseOnboardingSeen('"yes"'), false);
 assert.equal(parseOnboardingSeen('{oops'), false);
 assert.equal(ONBOARDING_CARDS.length, 4);
-assert.equal(PURPOSE.length, 3);
+assert.equal(PURPOSE.length, 4);
 
 // 저장되는 값(종류·악기·공개 범위)은 모두 번역 목록에 있어야 함
 const known = new Set<string>(KO_MESSAGES);

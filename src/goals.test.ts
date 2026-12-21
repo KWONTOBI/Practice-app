@@ -1,8 +1,8 @@
-import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, TITLE_MAX } from './goals.ts';
+import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, TITLE_MAX, INSTRUMENTS } from './goals.ts';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
-const ok = { id: '1', title: '릭 #3', type: '릭', instrument: '일렉 기타', visibility: '나만', done: true, date: '2026-12-18' };
+const ok = { id: '1', title: '릭 #3', type: '릭', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: '2026-12-18' };
 assert.deepEqual(parseGoals(null), []);
 assert.deepEqual(parseGoals('깨진 데이터{'), []);
 assert.deepEqual(parseGoals('{"a":1}'), []);
@@ -42,9 +42,12 @@ assert.equal(cleanTitle('   '), null, '빈 제목은 안 됨');
 assert.equal(cleanTitle('가'.repeat(100))!.length, TITLE_MAX, '너무 길면 자름');
 {
   const base = parseGoals(JSON.stringify([
-    { id: '1', title: '옛 제목', type: '곡', instrument: '일렉 기타', visibility: '나만', date: '2026-12-20', done: true, recordingUri: 'file:///a.m4a' },
+    { id: '1', title: '옛 제목', type: '곡', instrument: '일렉트릭 기타', visibility: '나만', date: '2026-12-20', done: true, recordingUri: 'file:///a.m4a' },
     { id: '2', title: '다른 목표', type: '릭', instrument: '베이스', visibility: '모두', date: '2026-12-20' },
   ]));
+  assert.equal(base[1].instrument, '베이스 기타', "예전 이름 '베이스'는 '베이스 기타'로");
+  assert.equal(parseGoals(JSON.stringify([{ ...ok, instrument: '일렉 기타' }]))[0].instrument, '일렉트릭 기타', "예전 '일렉 기타' → '일렉트릭 기타'");
+  assert.deepEqual(INSTRUMENTS.slice(0, 3), ['베이스 기타', '어쿠스틱 기타', '일렉트릭 기타'], '베이스 기타가 맨 앞');
   const renamed = renameGoal(base, '1', ' 새 제목 ');
   assert.equal(renamed[0].title, '새 제목');
   assert.equal(renamed[0].done, true, '도장은 그대로');

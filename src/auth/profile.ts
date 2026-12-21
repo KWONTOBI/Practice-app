@@ -1,5 +1,5 @@
 // 로그인·프로필 계산 로직 (화면·서버와 떨어진 순수 함수라 node 로 바로 테스트 가능)
-import { INSTRUMENTS, OTHER_INSTRUMENT } from '../goals.ts';
+import { currentInstrumentName, INSTRUMENTS, OTHER_INSTRUMENT } from '../goals.ts';
 import { koT, msg, type Translate } from '../i18n/fill.ts';
 import type { Msg } from '../i18n/messages.ts';
 
@@ -54,7 +54,7 @@ export function parseProfile(row: unknown): Profile | null {
   if (!row || typeof row !== 'object') return null;
   const r = row as Record<string, unknown>;
   if (typeof r.nickname !== 'string' || typeof r.instrument !== 'string') return null;
-  return { nickname: r.nickname, instrument: r.instrument };
+  return { nickname: r.nickname, instrument: currentInstrumentName(r.instrument) };
 }
 
 /** 인증번호를 보낸 시각(ms) → 다시 받기까지 남은 초 (0이면 바로 가능) */

@@ -4,7 +4,7 @@
 import { centsBetween } from './notes.ts';
 import { magnitudeSpectrum, nextPow2, rms } from '../audio/dsp.ts';
 
-export const SILENCE_RMS = 0.008; // 이보다 작으면 "조용함"
+export const SILENCE_RMS = 0.0015; // 이보다 작으면 "조용함" (작게 친 기타·멀리 있는 폰도 잡히게 낮춤)
 
 export type PitchResult = { freq: number; clarity: number };
 

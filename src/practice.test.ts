@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDays, addPractice, bestStreak, currentStreak, dayKey, DEFAULT_REMINDER, firstRecordingFor, formatDuration, hoursMinutes,
   MAX_SESSION_SEC, monthGrid, previousRecordingFor, monthSummary, parsePracticeLog, parseReminder, parseTimer, pieceKey, practiceDays,
-  reminderPlan, sessionSeconds,
+  reminderPlan, sessionSeconds, shiftReminderTime,
 } from './practice.ts';
 import { parseGoals, type Goal } from './goals.ts';
 
@@ -88,6 +88,11 @@ assert.equal(previousRecordingFor(all, mid), null); // 두 번째 녹음 → 직
 assert.equal(previousRecordingFor(all, first), null);
 
 // 연습 알림
+assert.deepEqual(shiftReminderTime({ on: true, hour: 20, minute: 0 }, 1), { on: true, hour: 20, minute: 1 });
+assert.deepEqual(shiftReminderTime({ on: true, hour: 20, minute: 59 }, 1), { on: true, hour: 21, minute: 0 }, '분이 넘치면 다음 시');
+assert.deepEqual(shiftReminderTime({ on: true, hour: 23, minute: 58 }, 5), { on: true, hour: 0, minute: 3 }, '자정 넘기기');
+assert.deepEqual(shiftReminderTime({ on: true, hour: 0, minute: 0 }, -60), { on: true, hour: 23, minute: 0 }, '자정 거꾸로');
+assert.deepEqual(reminderPlan({ on: true, hour: 6, minute: 47 }, new Date(2026, 11, 20, 5), false, 0)[0].at, new Date(2026, 11, 20, 6, 47), '분까지 정확히');
 assert.deepEqual(parseReminder(null), DEFAULT_REMINDER);
 assert.deepEqual(parseReminder('{"on":true,"hour":7,"minute":30}'), { on: true, hour: 7, minute: 30 });
 assert.deepEqual(parseReminder('{"on":true,"hour":24,"minute":0}'), DEFAULT_REMINDER);

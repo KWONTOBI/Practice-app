@@ -6,7 +6,7 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/cra
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { useDialog } from '../dialog';
 import { colors, wobbly } from '../theme';
-import { createRing, decimate, synthPluck } from '../audio/dsp';
+import { createRing, decimate, RefTone, synthRef } from '../audio/dsp';
 import { writeTempWav } from '../audio/tempSound';
 import { analyzePoly, detectPitch, PolyString } from '../tuner/pitch';
 import { centsBetween, clampA4, freqToMidi, IN_TUNE_CENTS, midiToFreq, nearestNote, noteLabel, noteName, octaveOf, solfege } from '../tuner/notes';
@@ -16,7 +16,8 @@ import {
 import { useMic } from '../tuner/useMic';
 import { loadSetting, saveSetting, TOOL_KEYS } from '../storage';
 import { useI18n } from '../i18n/I18nProvider';
-import type { Translate } from '../i18n/fill';
+import { msg, type Translate } from '../i18n/fill';
+import type { Msg } from '../i18n/messages';
 
 type Reading = { freq: number; at: number };
 const HOLD_MS = 1500; // 소리가 끊겨도 잠깐 결과를 남겨둠
@@ -68,7 +69,7 @@ export function TunerScreen({ active }: { active: boolean }) {
       const raw = ring.current.latest(win * factor);
       if (raw.length < win * factor) return;
       const r = detectPitch(decimate(raw, factor), sr / factor, 25, 1500);
-      if (!r || r.clarity < 0.8) {
+      if (!r || r.clarity < 0.85) { // 소리 기준을 낮춘 대신 "깨끗한 음" 기준은 살짝 올려 엉뚱한 값을 막음
         // 조용해진 지 잠깐 지나면 화면을 비움
         setReading((prev) => (prev && now - prev.at > HOLD_MS ? null : prev));
         return;
@@ -109,7 +110,7 @@ export function TunerScreen({ active }: { active: boolean }) {
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
       const sr = 44100;
-      refPlayer.replace({ uri: writeTempWav('ref-tone', synthPluck(midiToFreq(midi, cfg.a4), sr), sr) });
+      refPlayer.replace({ uri: writeTempWav('ref-tone', synthRef(cfg.tone, midiToFreq(midi, cfg.a4), sr), sr) });
       refPlayer.play();
     } catch {
       showDialog(t('기준음을 재생하지 못했어요'));
@@ -206,6 +207,8 @@ export function TunerScreen({ active }: { active: boolean }) {
         {tuning && (
           <CrayonBox style={gap} shadow={colors.pink} shape={2}>
             <Label>{t('줄을 누르면 기준음이 나와요 (귀로 맞추기)')}</Label>
+            <OptionChips options={TONE_OPTIONS.map((o) => ({ id: o.id, label: t(o.label) }))} value={cfg.tone}
+              onChange={(v) => update({ tone: v })} label={t('기준음 소리')} />
             <View style={s.strings}>
               {midis.map((m, i) => (
                 <Pressable key={i} onPress={() => playRef(m)} accessibilityRole="button"
@@ -225,6 +228,14 @@ export function TunerScreen({ active }: { active: boolean }) {
     </View>
   );
 }
+
+// 기준음 음색 고르기 (설정에 저장됨)
+const TONE_OPTIONS: { id: RefTone; label: Msg }[] = [
+  { id: 'pluck', label: msg('🎸 줄 튕기기') },
+  { id: 'sine', label: msg('〰️ 사인파') },
+  { id: 'violin', label: msg('🎻 바이올린') },
+  { id: 'bass', label: msg('🎻 더블베이스') },
+];
 
 const tuneColor = (c: number) => (Math.abs(c) <= IN_TUNE_CENTS ? '#2E9E44' : Math.abs(c) <= 15 ? '#C98A00' : colors.red);
 

@@ -1,20 +1,28 @@
-// 별점 규칙: 별점 5점을 (모든 사람에게 합쳐서) 10번 줄 때마다
-// 낮은 별점(1~2점)을 1번 줄 수 있는 권한이 생김. 3~5점은 언제나 자유롭게 줄 수 있음.
-export type RatingStats = { fiveStarsGiven: number; lowStarsUsed: number };
+// 좋아요·싫어요 규칙 (2026-12-21 별점에서 바꿈):
+// 다른 사람의 "일일수련"에 좋아요를 (모든 사람에게 합쳐서) 10번 누를 때마다 싫어요를 1번 누를 수 있는 권한이 생김.
+// 좋아요는 언제나 자유. 자기 일일수련에는 둘 다 못 누름. 서버(1.1)에서도 같은 규칙으로 검사해야 함.
+export type Reaction = 'like' | 'dislike';
+export type ReactionStats = { likesGiven: number; dislikesUsed: number };
 
-export const REQUIRED_FIVE_STARS = 10;
-export const LOW_STAR_MAX = 2; // 이 점수 이하가 "낮은 별점"
+export const LIKES_PER_DISLIKE = 10;
 
-export function availableLowStars(s: RatingStats): number {
-  return Math.max(0, Math.floor(s.fiveStarsGiven / REQUIRED_FIVE_STARS) - s.lowStarsUsed);
+/** 지금 쓸 수 있는 싫어요 개수 */
+export function availableDislikes(s: ReactionStats): number {
+  const likes = Math.max(0, Math.floor(s.likesGiven));
+  const used = Math.max(0, Math.floor(s.dislikesUsed));
+  return Math.max(0, Math.floor(likes / LIKES_PER_DISLIKE) - used);
 }
 
-export function canGiveRating(s: RatingStats, stars: number): boolean {
-  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return false;
-  if (stars > LOW_STAR_MAX) return true;
-  return availableLowStars(s) > 0;
+/** 이 반응을 누를 수 있나? (isOwn: 내 일일수련이면 true) */
+export function canReact(s: ReactionStats, reaction: Reaction, isOwn = false): boolean {
+  if (isOwn) return false;
+  if (reaction === 'like') return true;
+  if (reaction === 'dislike') return availableDislikes(s) > 0;
+  return false;
 }
 
-export function remainingToNextLowStar(s: RatingStats): number {
-  return REQUIRED_FIVE_STARS - (s.fiveStarsGiven % REQUIRED_FIVE_STARS);
+/** 다음 싫어요 권한까지 남은 좋아요 수 */
+export function likesToNextDislike(s: ReactionStats): number {
+  const likes = Math.max(0, Math.floor(s.likesGiven));
+  return LIKES_PER_DISLIKE - (likes % LIKES_PER_DISLIKE);
 }

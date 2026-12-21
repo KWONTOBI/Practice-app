@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { centsBetween, clampA4, midiToFreq, nearestNote, noteLabel, parseNote, solfege } from './tuner/notes.ts';
 import { closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TUNINGS, tuningMidis } from './tuner/tunings.ts';
 import { analyzePoly, detectPitch } from './tuner/pitch.ts';
-import { createRing, decimate, seededRandom, synthPluck } from './audio/dsp.ts';
+import { createRing, decimate, REF_TONES, rms, seededRandom, synthPluck, synthRef } from './audio/dsp.ts';
 
 // 음 이름 계산
 assert.equal(parseNote('A4'), 69);
@@ -98,9 +98,29 @@ assert.ok(Math.abs(centsBetween(detectPitch(ref.subarray(2000, 4048), 24000)!.fr
 
 // 저장된 설정 읽기
 assert.deepEqual(parseTuner(null), DEFAULT_TUNER);
-assert.deepEqual(parseTuner('{"instrument":"bass5","tuningId":"std","a4":442,"mode":"poly"}'), { instrument: 'bass5', tuningId: 'std', a4: 442, mode: 'poly' });
-assert.deepEqual(parseTuner('{"instrument":"bass4","tuningId":"openG","a4":999}'), { instrument: 'bass4', tuningId: 'std', a4: 440, mode: 'single' });
+assert.deepEqual(parseTuner('{"instrument":"bass5","tuningId":"std","a4":442,"mode":"poly"}'), { instrument: 'bass5', tuningId: 'std', a4: 442, mode: 'poly', tone: 'pluck' }, '예전 설정(음색 없음)은 줄 튕기기');
+assert.deepEqual(parseTuner('{"instrument":"bass4","tuningId":"openG","a4":999}'), { instrument: 'bass4', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck' });
 assert.equal(parseTuner('{"instrument":"chromatic","mode":"poly"}').mode, 'single', '크로매틱은 폴리 불가');
 assert.deepEqual(parseTuner('깨짐'), DEFAULT_TUNER);
+
+// 작게 친 기타(소리 크기 0.004 정도)도 잡혀야 함
+{
+  const quiet = synthPluck(110, 24000, 0.2).map((v) => v * 0.012);
+  assert.ok(rms(quiet.subarray(0, 2048)) < 0.008, "예전 기준(0.008)이면 무시되던 크기");
+  const r = detectPitch(quiet.subarray(0, 2048), 24000);
+  assert.ok(r && Math.abs(r.freq - 110) < 0.5 && r.clarity > 0.85, `작은 소리 → ${r?.freq}`);
+}
+
+// 기준음 음색 4가지: 모두 같은 음 높이로 들려야 함 (튜너로 재 보면 ±3센트 안)
+for (const tone of REF_TONES) {
+  for (const f of [82.41, 220, 659.26]) {
+    const y = synthRef(tone, f, 24000, 1.2);
+    assert.ok(y.length === 28800 && Math.max(...Array.from(y.subarray(0, 24000), Math.abs)) <= 0.86, `${tone} 크기`);
+    const r = detectPitch(y.subarray(12000, 12000 + 4096), 24000);
+    assert.ok(r && Math.abs(centsBetween(r.freq, f)) < 3, `${tone} ${f}Hz → ${r?.freq}`);
+  }
+}
+assert.equal(parseTuner(JSON.stringify({ tone: 'violin' })).tone, 'violin');
+assert.equal(parseTuner(JSON.stringify({ tone: 'kazoo' })).tone, 'pluck', '모르는 음색은 기본값');
 
 console.log('튜너 테스트 통과 ✅');

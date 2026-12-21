@@ -27,7 +27,7 @@ assert.notEqual(validateNickname('tobi!'), null);
 assert.notEqual(validateNickname('ㅋㅋㅋ'), null); // 자음만은 서버 규칙(가-힣)에서도 막힘
 
 // 악기
-assert.equal(pickInstrument('베이스', '무시됨'), '베이스');
+assert.equal(pickInstrument('베이스 기타', '무시됨'), '베이스 기타');
 assert.equal(pickInstrument('기타', '  우쿨렐레  '), '우쿨렐레');
 assert.equal(pickInstrument('기타', '   '), null);
 assert.equal(pickInstrument('기타', 'a'.repeat(30))?.length, 20);
@@ -36,6 +36,7 @@ assert.deepEqual(splitInstrument('우쿨렐레'), { choice: '기타', custom: '�
 
 // 서버 응답
 assert.deepEqual(parseProfile({ id: 'x', nickname: '토비', instrument: '드럼' }), { nickname: '토비', instrument: '드럼' });
+assert.equal(parseProfile({ nickname: '토비', instrument: '베이스' })!.instrument, '베이스 기타', '서버의 예전 악기 이름도 바꿔 보여 줌');
 assert.equal(parseProfile(null), null);
 assert.equal(parseProfile({ nickname: 1, instrument: '드럼' }), null);
 

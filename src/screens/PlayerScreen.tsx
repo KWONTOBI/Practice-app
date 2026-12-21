@@ -10,14 +10,14 @@ import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
 import {
-  ABLoop, bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
+  ABLoop, bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, detectBpm, EMPTY_LOOP, onsetEnvelope, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, RATE_MAX, RATE_MIN, setLoopA, setLoopB,
 } from '../player/practice';
 import { useI18n } from '../i18n/I18nProvider';
 
 const RATE_PRESETS = [50, 60, 70, 80, 90, 100];
 const SKIP = 5; // 초
-const LISTEN_SECONDS = 12; // 폰에서 박자 찾을 때 들어보는 시간
+const LISTEN_SECONDS = 15; // 폰에서 박자 찾을 때 들어보는 시간
 const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 
 type Song = { uri: string; name: string };
@@ -107,7 +107,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
         const ch = audio.getChannelData(c);
         for (let i = 0; i < len; i++) mono[i] += ch[from + i] / audio.numberOfChannels;
       }
-      if (!webCancelled.current) finishDetect(detectBpm(energyEnvelope(mono, sr)));
+      if (!webCancelled.current) finishDetect(detectBpm(onsetEnvelope(mono, sr)));
     } catch {
       if (!webCancelled.current) finishDetect(null);
     }
@@ -152,7 +152,11 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       setDetecting(Math.min(1, got / LISTEN_SECONDS));
       if (got >= LISTEN_SECONDS) {
         stop();
-        finishDetect(detectBpm(ios ? stream.envelope() : stamped.envelope()));
+        setDetecting(1);
+        // 계산에 1~2초 걸릴 수 있어서, 100% 화면을 먼저 보여준 뒤 계산 (그 사이 '그만 찾기'를 누르면 버림)
+        let cancelled = false;
+        cancelDetect.current = () => { cancelled = true; };
+        setTimeout(() => { if (!cancelled) finishDetect(detectBpm(ios ? stream.envelope() : stamped.envelope())); }, 50);
       } else if (Date.now() - startedAt > (LISTEN_SECONDS + 10) * 1000) {
         stop();
         finishDetect(null); // 소리 조각이 안 들어옴 (이 기기에서 지원 안 될 수도)

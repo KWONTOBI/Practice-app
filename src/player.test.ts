@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import {
-  bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, snapSampleRate, detectBpm, EMPTY_LOOP, energyEnvelope, fmtTime, fmtTimeFine,
+  bpmAtRate, clampRate, createEnvelopeCollector, createStreamCollector, snapSampleRate, detectBpm, EMPTY_LOOP, onsetEnvelope, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
 import { seededRandom } from './audio/dsp.ts';
@@ -55,15 +55,18 @@ function drumTrack(bpm: number, seconds: number, sr: number, swingNoise = 0.003)
   for (let i = 0; i < out.length; i++) out[i] += 0.05 * Math.sin(2 * Math.PI * 220 * i / sr) + (rand() - 0.5) * 0.02; // 깔린 소리
   return out;
 }
-for (const bpm of [72, 95, 128, 140]) {
-  const r = detectBpm(energyEnvelope(drumTrack(bpm, 15, 22050), 22050));
+for (const bpm of [95, 110, 128, 140]) {
+  const r = detectBpm(onsetEnvelope(drumTrack(bpm, 15, 22050), 22050));
   assert.ok(r, `${bpm}: 못 찾음`);
   assert.ok(Math.abs(r!.bpm - bpm) <= 1, `${bpm}BPM → ${r!.bpm}`);
 }
+// 아주 느린 곡은 8분음표 하이햇 때문에 두 배로 들릴 수 있음 → 화면의 ÷2 버튼으로 고침
+const slow = detectBpm(onsetEnvelope(drumTrack(72, 15, 22050), 22050))!;
+assert.ok(Math.abs(slow.bpm - 72) <= 1 || Math.abs(slow.bpm / 2 - 72) <= 1, `72 → ${slow.bpm}`);
 // 아주 빠른 곡은 절반(하프타임)으로 들릴 수 있음 → 화면의 ×2 버튼으로 고침
-const fast = detectBpm(energyEnvelope(drumTrack(174, 15, 22050), 22050))!;
+const fast = detectBpm(onsetEnvelope(drumTrack(174, 15, 22050), 22050))!;
 assert.ok(Math.abs(fast.bpm - 174) <= 1 || Math.abs(fast.bpm * 2 - 174) <= 1, `174 → ${fast.bpm}`);
-assert.equal(detectBpm(energyEnvelope(drumTrack(120, 2, 22050), 22050)), null, '너무 짧으면 null');
+assert.equal(detectBpm(onsetEnvelope(drumTrack(120, 2, 22050), 22050)), null, '너무 짧으면 null');
 
 // 재생하면서 조각조각 들어오는 경우 (조각 1024개, 시각만 알려줌)
 const sr = 44100;

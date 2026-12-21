@@ -6,11 +6,11 @@ import { Sheet } from './Sheet';
 import { colors, crayonPalette, wobbly } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { LangChoice, LANGUAGES, languageName } from '../i18n/languages';
-import type { Reminder } from '../practice';
+import { shiftReminderTime, type Reminder } from '../practice';
 import { REMINDERS_SUPPORTED } from '../reminders';
 
-// 고를 수 있는 알림 시각 (시, 분)
-const REMINDER_TIMES: [number, number][] = [[7, 0], [8, 0], [12, 0], [18, 0], [19, 0], [20, 0], [21, 0], [22, 0]];
+// 빨리 고르는 알림 시각 (시, 분). 그 밖의 시각은 시·분 +/− 버튼으로
+const REMINDER_TIMES: [number, number][] = [[7, 0], [12, 0], [18, 0], [20, 0], [21, 0], [22, 0]];
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
 export const APP_NAME = 'Practice and peace';
@@ -52,6 +52,26 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           <CButton label={reminder.on ? `🔔 ${t('켜짐')}` : `🔕 ${t('꺼짐')}`} color={reminder.on ? colors.green : colors.card} style={s.btn}
             accessibilityLabel={`${t('연습 알림')}: ${reminder.on ? t('켜짐') : t('꺼짐')}`}
             onPress={() => onReminderChange({ ...reminder, on: !reminder.on })} />
+          {reminder.on && (
+            <View style={s.timeBox}>
+              <CText bold style={s.time} accessibilityLiveRegion="polite" accessibilityLabel={`${t('알림 시각')} ${hhmm(reminder.hour, reminder.minute)}`}>
+                {hhmm(reminder.hour, reminder.minute)}
+              </CText>
+              {/* 시: ±1시간 / 분: ±1분, ±10분 */}
+              <View style={s.stepRow}>
+                <CText style={s.stepName}>{t('몇 시')}</CText>
+                <CButton small label="−1" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, -60))} accessibilityLabel={t('1시간 앞당기기')} />
+                <CButton small label="+1" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, 60))} accessibilityLabel={t('1시간 미루기')} />
+              </View>
+              <View style={s.stepRow}>
+                <CText style={s.stepName}>{t('몇 분')}</CText>
+                <CButton small label="−10" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, -10))} accessibilityLabel={t('{n}분 앞당기기', { n: 10 })} />
+                <CButton small label="−1" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, -1))} accessibilityLabel={t('{n}분 앞당기기', { n: 1 })} />
+                <CButton small label="+1" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, 1))} accessibilityLabel={t('{n}분 미루기', { n: 1 })} />
+                <CButton small label="+10" color={colors.card} onPress={() => onReminderChange(shiftReminderTime(reminder, 10))} accessibilityLabel={t('{n}분 미루기', { n: 10 })} />
+              </View>
+            </View>
+          )}
           {reminder.on && (
             <View style={[s.links, { marginTop: 10 }]} accessibilityRole="radiogroup" accessibilityLabel={t('알림 시각')}>
               {REMINDER_TIMES.map(([h, m], i) => {
@@ -103,5 +123,9 @@ const s = StyleSheet.create({
   btn: { marginTop: 10 },
   purpose: { fontSize: 18, lineHeight: 26, marginTop: 6 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  timeBox: { alignItems: 'center', marginTop: 10, gap: 6 },
+  time: { fontSize: 44, lineHeight: 50 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepName: { fontSize: 18, width: 28, textAlign: 'center' },
   about: { textAlign: 'center', color: colors.inkSoft, fontSize: 16, marginTop: 16 },
 });

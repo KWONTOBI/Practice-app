@@ -135,7 +135,7 @@ function LoginSteps({ notify }: { notify: Notify }) {
 function ProfileForm({ notify, onDone, onCancel }: { notify: Notify; onDone: () => void; onCancel?: () => void }) {
   const auth = useAuth();
   const { t, tx } = useI18n();
-  const start = auth.profile ? splitInstrument(auth.profile.instrument) : { choice: '일렉 기타', custom: '' };
+  const start = auth.profile ? splitInstrument(auth.profile.instrument) : { choice: INSTRUMENTS[0] as string, custom: '' };
   const [nickname, setNickname] = useState(auth.profile?.nickname ?? '');
   const [choice, setChoice] = useState(start.choice);
   const [custom, setCustom] = useState(start.custom);

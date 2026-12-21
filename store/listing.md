@@ -29,10 +29,10 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 교재·앨범·곡·릭 중에서 오늘 연습할 것을 정하고 선언하세요. 선언은 스스로에게 강한 동기가 돼요.
 
 🎙️ 카운트인 후 녹음
-메트로놈이 4박 또는 8박을 세어 준 뒤 녹음이 시작돼요. 다 하면 "과업 완료!" 도장!
+메트로놈이 4박 또는 8박을 세어 준 뒤 녹음이 시작돼요. 다 하면 "일일수련 완료!" 도장!
 
 🎸 튜너
-기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을.
+기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을. 귀로 맞추는 기준음은 줄 튕기기·사인파·바이올린·더블베이스 소리 중에 골라요.
 
 🥁 메트로놈
 30~300 BPM, 다양한 박자와 잇단음, 소리 4종, 탭 템포.
@@ -50,7 +50,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 같은 곡을 다시 녹음하면 처음 녹음과 지금 녹음을 나란히 들어 볼 수 있어요. 그동안 얼마나 늘었는지 귀로 확인하세요.
 
 ⏰ 연습 알림
-매일 정한 시각에 알려 드려요. 그날 이미 연습했다면 알림이 오지 않아요.
+매일 원하는 시각(몇 시 몇 분까지)에 알려 드려요. 그날 이미 연습했다면 알림이 오지 않아요.
 
 🔒 계정 없이, 내 폰에만
 모든 기록은 내 기기에만 저장돼요. 회원가입이 필요 없어요.
@@ -59,7 +59,8 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 한국어, English, 日本語, 简体中文, Español, Русский, Português, हिन्दी, Deutsch, Français, Nederlands, Italiano, Bahasa Indonesia, ไทย
 
 이 앱을 만든 이유
-연주자들이 무엇을 연습할지 선언함으로써 스스로에게 강한 동기를 부여하고, 서로의 연습을 듣고 격려하고 격려받기 위해 만들었어요. 서로 듣고 별점으로 응원하는 공유 기능은 다음 업데이트에서 열릴 예정이에요.
+연습하겠다고 마음만 먹고 악기를 케이스에 고이 모셔 둔 적, 다들 있잖아요? 오늘 뭘 연습할지 콕 집어 선언하면, 그 약속이 슬쩍 등을 떠밀어 줘요. 선언하고, 녹음하고, 도장 쾅!
+전 세계 연주자들과 서로의 일일수련을 듣고 좋아요로 응원하는 공개·공유 기능은 곧 업데이트될 예정이에요.
 ```
 
 ## 🇺🇸 English
@@ -77,10 +78,10 @@ Practice and peace is a motivation app for musicians.
 Pick what you'll practice today — a method book, an album, a song or a lick — and declare it. A declared goal is a promise that keeps you going.
 
 🎙️ Count-in, then record
-The metronome counts 4 or 8 beats, then recording starts. Finish your goal and get a "Task done!" stamp.
+The metronome counts 4 or 8 beats, then recording starts. Finish your goal and get a "Daily practice done!" stamp.
 
 🎸 Tuner
-Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once.
+Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once. Tune by ear with a reference tone: plucked string, sine wave, violin or double bass.
 
 🥁 Metronome
 30–300 BPM, many time signatures and tuplets, 4 sounds, tap tempo.
@@ -98,7 +99,7 @@ Every practice day gets a stamp on the calendar. See your current streak, best s
 Record the same song again and play your first recording side by side with today's. Hear how far you've come.
 
 ⏰ Practice reminder
-A daily reminder at the time you choose — skipped on days you've already practiced.
+A daily reminder at the exact time you choose, down to the minute — skipped on days you've already practiced.
 
 🔒 No account, stays on your phone
 Everything is stored on your device. No sign-up needed.
@@ -106,7 +107,8 @@ Everything is stored on your device. No sign-up needed.
 🌐 14 languages
 
 Why we made this app
-So players can declare what they'll practice, give themselves strong motivation, and encourage — and be encouraged by — players all around the world. Sharing and star ratings are coming in the next update.
+We've all promised to practice and then left the instrument snoozing in its case, right? Declare exactly what you'll practice today, and that promise gives you a gentle push. Declare, record, stamp!
+Sharing — listening to players around the world and cheering their daily practice with likes — is coming soon.
 ```
 
 ## 📝 심사원에게 남길 메모 (App Review Information → Notes)

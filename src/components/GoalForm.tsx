@@ -10,7 +10,7 @@ import { colors } from '../theme';
 
 export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: (title: string) => void }) {
   const { t, tx } = useI18n();
-  const [instrument, setInstrument] = useState('일렉 기타');
+  const [instrument, setInstrument] = useState<string>(INSTRUMENTS[0]);
   const [customInst, setCustomInst] = useState('');
   const [type, setType] = useState<string>('곡');
   const [customType, setCustomType] = useState('');

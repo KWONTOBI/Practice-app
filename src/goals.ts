@@ -42,7 +42,10 @@ export const TITLE_MAX = 60;
 /** 악기 목록 (목표 만들기·프로필이 같이 씀). '기타'는 "그 밖의 것"이라 직접 입력 */
 export const OTHER_INSTRUMENT = '기타';
 export const VISIBILITY = ['나만', '친구만', '우리팀만', '모두'] as const;
-export const INSTRUMENTS = ['어쿠스틱 기타', '일렉 기타', '베이스', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER_INSTRUMENT] as const;
+export const INSTRUMENTS = ['베이스 기타', '어쿠스틱 기타', '일렉트릭 기타', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER_INSTRUMENT] as const;
+/** 예전에 쓰던 악기 이름 → 지금 이름 (2026-12-21에 '베이스'·'일렉 기타'를 바꿈) */
+const OLD_INSTRUMENT_NAMES: Record<string, string> = { '베이스': '베이스 기타', '일렉 기타': '일렉트릭 기타' };
+export const currentInstrumentName = (name: string) => OLD_INSTRUMENT_NAMES[name] ?? name;
 
 /** 목표 제목 다듬기: 앞뒤 공백·줄바꿈 정리, 너무 길면 자름. 비어 있으면 null (저장 안 함) */
 export function cleanTitle(raw: string): string | null {
@@ -122,7 +125,7 @@ function toGoal(v: unknown): Goal | null {
     id: g.id as string,
     title: g.title as string,
     type: g.type === '서적' ? '교재' : (g.type as string), // 예전 이름 '서적'은 '교재'로 바꿔 불러옴
-    instrument: g.instrument as string,
+    instrument: currentInstrumentName(g.instrument as string), // 예전 이름은 지금 이름으로
     visibility: g.visibility as string,
     date: g.date as string,
     done: g.done === true,

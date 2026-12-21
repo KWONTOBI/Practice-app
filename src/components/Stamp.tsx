@@ -1,4 +1,4 @@
-// "과업 완료!" 도장. 완료하면 쾅! 찍히는 애니메이션, 아직이면 점선 동그라미.
+// "일일수련 완료!" 도장. 완료하면 쾅! 찍히는 애니메이션, 아직이면 점선 동그라미.
 import { useEffect, useState } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
@@ -26,9 +26,9 @@ export function Stamp({ done, animate, reduceMotion }: { done: boolean; animate:
   }
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] });
   return (
-    <Animated.View accessibilityLabel={t('과업 완료 도장')} style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
+    <Animated.View accessibilityLabel={t('일일수련 완료 도장')} style={[s.circle, s.stamp, { opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }]}>
       <View style={s.inner}>
-        <CText bold style={s.text} adjustsFontSizeToFit numberOfLines={3}>{t('과업\n완료!')}</CText>
+        <CText bold style={s.text} adjustsFontSizeToFit numberOfLines={3}>{t('일일수련\n완료!')}</CText>
       </View>
     </Animated.View>
   );
