@@ -326,7 +326,8 @@ void preferInterface() {
 + (NSDictionary<NSString *, id> *)checkNamAtPath:(NSString *)path {
   std::string err;
   auto st = ptone::NamStage::load(path.UTF8String, false, 48000, err);
-  if (!st) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam"};
+  // detail: 실패한 진짜 이유 (영어, 화면에 "자세히"로 보여 줘서 원인을 찾을 수 있게)
+  if (!st) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam", @"detail" : @(err.c_str()) ?: @""};
   return @{@"ok" : @YES, @"slimmable" : @(st->info().slimmable), @"rate" : @(st->info().modelRate)};
 }
 
@@ -444,7 +445,7 @@ void preferInterface() {
     }
     std::string err;
     auto stage = ptone::NamStage::load(path.UTF8String, lite, _rate, err);
-    if (!stage) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam"};
+    if (!stage) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam", @"detail" : @(err.c_str()) ?: @""};
     const ptone::NamInfo info = stage->info();
     _state->core->setNam(s, std::move(stage));
     _namPath[s] = [path copy];
@@ -555,6 +556,7 @@ void preferInterface() {
                                         queue:NSOperationQueue.mainQueue
                                    usingBlock:^(NSNotification *note) {
     NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan) [weakSelf markInterrupted];
     if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) [weakSelf restart];
   }];
   _routeObserver = [nc addObserverForName:AVAudioSessionRouteChangeNotification
@@ -564,6 +566,12 @@ void preferInterface() {
     NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
     if (reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonNewDeviceAvailable) preferInterface();
   }];
+}
+
+- (void)markInterrupted {
+  @synchronized(self) {
+    if (!_stopped && _started) _interrupted = YES;
+  }
 }
 
 - (void)restart {
@@ -653,6 +661,7 @@ void preferInterface() {
     _interruptObserver = nil;
     _routeObserver = nil;
     State &st = *_state;
+    if (_started && !_engine.isRunning) _interrupted = YES;  // 멈춘 채로 다시 켜지지 못했음 (녹음이 중간에 끊김)
     st.recording.store(false);
     while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
     [_engine stop];

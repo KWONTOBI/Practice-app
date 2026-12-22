@@ -14,7 +14,7 @@ export const NAM_SUPPORTED = TONE_SUPPORTED;
 export type { Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
-export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels' };
+export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
 
 function mod() {
   if (!Native) throw new Error('tone module is not in this build');
@@ -30,7 +30,7 @@ export async function checkIrFile(uri: string): Promise<IrCheck> {
 /** 보관함에 넣기 전에 NAM 파일 검사 */
 export async function checkNamFile(uri: string): Promise<NamCheck> {
   const r = await mod().checkNam(uri);
-  return r.ok ? { ok: true, slimmable: r.slimmable } : { ok: false, reason: r.reason === 'channels' ? 'channels' : 'notNam' };
+  return r.ok ? { ok: true, slimmable: r.slimmable } : { ok: false, reason: r.reason === 'channels' ? 'channels' : 'notNam', detail: r.detail };
 }
 
 export function currentRoute(): Route | null {
@@ -91,7 +91,8 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
 
 // ---------- ⏺ Rig 소리로 녹음
 /** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
-export type ToneTake = { uri: string; clipped: boolean };
+/** interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
+export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean };
 export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
@@ -102,7 +103,7 @@ export async function openToneSession(rig: RigSettings, files: RigFiles): Promis
       unsub();
       const r = await m.stop();
       if (!r.uri) throw new Error('no recording');
-      return { uri: r.uri, clipped: r.clipped };
+      return { uri: r.uri, clipped: r.clipped, interrupted: !!r.interrupted };
     },
     release: () => {
       unsub();

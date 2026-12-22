@@ -5,7 +5,8 @@ import { deleteFile, fileUri, loadLibrary, saveLibrary, storeFile } from './stor
 import { checkIrFile, checkNamFile, TONE_SUPPORTED } from '../tone/live';
 
 /** 넣지 못한 이유: IR (empty / tooLong / silent / notAudio), NAM (notNam / channels), 복사 실패 (copy) */
-export type ImportResult = { ok: true; item: LibItem } | { ok: false; reason: string };
+/** detail: 실패한 진짜 이유 (영어, 원인 찾기용) */
+export type ImportResult = { ok: true; item: LibItem } | { ok: false; reason: string; detail?: string };
 
 type Ctx = {
   lib: Library;
@@ -43,7 +44,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       extra.ms = r.ms;
       extra.channels = r.channels;
     } else if (kind === 'nam' && TONE_SUPPORTED) {
-      const r = await checkNamFile(asset.uri).catch(() => ({ ok: false as const, reason: 'notNam' as const }));
+      const r = await checkNamFile(asset.uri).catch((e: unknown) => ({ ok: false as const, reason: 'notNam' as const, detail: e instanceof Error ? e.message : String(e) }));
       if (!r.ok) return r;
       extra.slimmable = r.slimmable;
     }
@@ -51,8 +52,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     let file: string;
     try {
       file = await storeFile(kind, id, extOf(asset.name) || (kind === 'nam' ? 'nam' : ''), asset.uri);
-    } catch {
-      return { ok: false, reason: 'copy' };
+    } catch (e) {
+      return { ok: false, reason: 'copy', detail: e instanceof Error ? e.message : String(e) };
     }
     // 이름: 확장자는 빼고 보여 줌
     const name = asset.name.replace(/\.[a-z0-9]{1,5}$/i, '') || asset.name;

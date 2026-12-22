@@ -124,7 +124,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     if (!l) return;
     const it = findItem(lib, id);
     const uri = it ? await uriOf(it).catch(() => undefined) : undefined;
-    const r = await l.loadNam(slot, uri, lite).catch((): NamLoad => ({ ok: false, reason: 'notNam' }));
+    const r = await l.loadNam(slot, uri, lite).catch((e: unknown): NamLoad => ({ ok: false, reason: 'notNam', detail: e instanceof Error ? e.message : String(e) }));
     setReport((p) => ({ ...p, [slot === 0 ? 'a' : 'b']: uri ? r : undefined }));
   };
   const reloadIr = async (id: string | null) => {
@@ -186,7 +186,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     const it = findItem(lib, sl.id);
     const r = slot === 0 ? report.a : report.b;
     const notes: string[] = [];
-    if (r && !r.ok) notes.push(`⚠️ ${t('불러오지 못했어요')}`);
+    if (r && !r.ok) notes.push(`⚠️ ${t('불러오지 못했어요')}${r.detail ? ` (${t('자세히')}: ${r.detail})` : ''}`);
     if (r?.ok && sl.lite && r.slimmable) notes.push(t('Lite: 작은 모델로 가볍게 계산해요'));
     if (r?.ok && sl.lite && r.halfRate) notes.push(t('Lite: 절반 속도로 가볍게 계산해요 (고음이 조금 덜 나요)'));
     if (r?.ok && r.rateMismatch) notes.push(t('모델과 기기의 샘플레이트가 달라 소리가 조금 다를 수 있어요'));
@@ -248,9 +248,12 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
         <View style={s.row}>
           <CButton small label={active ? `■ ${t('끄기')}` : `▶ ${t('입력 켜기')}`} onPress={active ? stopLive : () => start(false)}
             disabled={busy || starting} color={active ? colors.red : colors.yellow} />
-          <CButton small label={hearing ? `🎧 ${t('듣기 끄기')}` : `🎧 ${t('들어보기')}`} onPress={toggleHear}
+          <CButton small label={hearing ? `🎧 ${t('내 소리 끄기')}` : `🎧 ${t('내 소리 듣기')}`} onPress={toggleHear}
             disabled={busy || starting} color={hearing ? colors.sky : colors.card} />
         </View>
+        {/* 두 버튼이 무엇이 다른지 (사용자: "들어보기의 역할을 모르겠어") */}
+        <CText style={s.small}>{t('▶ 입력 켜기: 미터로 들어오는 크기만 봐요 (소리는 안 나요).')}</CText>
+        <CText style={s.small}>{t('🎧 내 소리 듣기: 지금 연주를 NAM·IR을 거친 소리로 이어폰에서 들어요. 녹음은 하지 않아요.')}</CText>
         {busy && <CText style={s.small}>{t('녹음 중에는 켤 수 없어요.')}</CText>}
         {meter?.clip && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
       </CrayonBox>

@@ -82,6 +82,7 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
       : reason === 'notNam' ? t('.nam 파일인지 확인해 주세요.')
       : reason === 'channels' ? t('이 NAM 파일은 쓸 수 없는 모양이에요 (입력이 1개인 모델만 돼요).')
       : reason === 'copy' ? t('저장 공간이 부족한지 확인해 주세요.')
+      : reason === 'zip' ? t('압축 파일(.zip)이에요. 파일 앱에서 눌러 압축을 푼 뒤 안에 있는 파일을 골라 주세요.')
       : kind === 'ir' ? t('WAV 파일인지 확인해 주세요.') : t('소리 파일인지 확인해 주세요.');
 
   const addFiles = async () => {
@@ -92,9 +93,11 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
     const failed: string[] = [];
     let last: LibItem | null = null;
     for (const a of res.assets) {
-      const r = await importFile(kind, { uri: a.uri, name: a.name }, folderNow === 'all' ? null : folderNow);
+      // 모델·IR 사이트에서 받으면 .zip으로 묶여 있을 때가 많음
+      const r = /\.zip$/i.test(a.name) ? { ok: false as const, reason: 'zip' }
+        : await importFile(kind, { uri: a.uri, name: a.name }, folderNow === 'all' ? null : folderNow);
       if (r.ok) last = r.item;
-      else failed.push(`${a.name}: ${why(r.reason)}`);
+      else failed.push(`${a.name}: ${why(r.reason)}${'detail' in r && r.detail ? `\n(${t('자세히')}: ${r.detail})` : ''}`);
     }
     setBusy(false);
     if (failed.length) notify(t('파일을 넣지 못했어요'), failed.join('\n'));

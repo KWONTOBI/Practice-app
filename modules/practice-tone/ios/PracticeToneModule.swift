@@ -15,6 +15,11 @@ public class PracticeToneModule: Module {
   private static func path(_ uri: String?) -> String? {
     guard let uri, !uri.isEmpty else { return nil }
     if let url = URL(string: uri), url.isFileURL { return url.path }
+    // 주소에 띄어쓰기·한글이 그대로 들어 있어서 URL로 못 읽는 경우: file:// 떼고 %글자 풀기
+    if uri.hasPrefix("file://") {
+      let raw = String(uri.dropFirst("file://".count))
+      return raw.removingPercentEncoding ?? raw
+    }
     return uri.hasPrefix("/") ? uri : nil
   }
 
@@ -102,7 +107,7 @@ public class PracticeToneModule: Module {
     AsyncFunction("stop") { () -> [String: Any] in
       let (e, url) = self.take()
       let clipped = e?.stop() ?? false
-      var result: [String: Any] = ["clipped": clipped]
+      var result: [String: Any] = ["clipped": clipped, "interrupted": e?.interrupted ?? false]
       if let url, FileManager.default.fileExists(atPath: url.path) { result["uri"] = url.absoluteString }
       return result
     }

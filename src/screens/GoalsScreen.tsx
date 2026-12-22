@@ -13,7 +13,7 @@ import { RecordSheet } from '../components/RecordSheet';
 import { CompareSheet, type ComparePair } from '../components/CompareSheet';
 import { useDialog } from '../dialog';
 import { deleteRecording, keepRecording, playableUri } from '../recordingFiles';
-import { CountInSettings, DEFAULT_COUNT_IN } from '../countIn';
+import { CountInSettings, countInBeats, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
 import { CButton, CText } from '../components/crayon';
 import { AccountSheet } from '../components/AccountSheet';
@@ -186,6 +186,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         setRecordingId(goal.id);
       });
     } catch {
+      metronome.stop();
       recorder.release();
       setCountingId(null);
       showDialog(t('녹음을 시작하지 못했어요'), t('잠시 후 다시 시도해 주세요.'));
@@ -202,11 +203,13 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const stopRecording = async () => {
     const id = recordingId;
     setRecordingId(null);
+    metronome.stop(); // 녹음 중 메트로놈 끄기
     try {
-      const { uri, clipped } = await recorder.stop();
+      const { uri, clipped, interrupted } = await recorder.stop();
       await setAudioModeAsync(PLAY_MODE);
       if (id && uri) setRecording(id, await keepRecording(uri, id));
-      if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
+      if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
+      else if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
     }
@@ -328,7 +331,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
           />
         </View>
         <PeekingAnimals enabled={active && !reduceMotion && !busy} />
-        {metronome.counting && <CountInOverlay beat={metronome.beat} total={countIn.beats} preview={!countingId} onCancel={cancelCountIn} />}
+        {metronome.counting && <CountInOverlay beat={metronome.beat} total={countInBeats(countIn)} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
         {SHARING_ENABLED && <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />}
         <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />

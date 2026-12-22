@@ -47,6 +47,8 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 - (void)startRecording;
 /// 지난번 물어본 뒤의 입력 크기. @{ @"peak": 0~1, @"rms": 0~1, @"clip": 출력이 너무 컸는지, @"channel": 쓰는 채널(0부터), @"channels": 입력 채널 수 }
 - (NSDictionary<NSString *, id> *)takeMeter;
+/// 켜져 있는 동안 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 멈춘 적이 있는지
+@property(nonatomic, readonly) BOOL interrupted;
 /// 녹음 파일 마무리 + 엔진 끄기 + 오디오 세션 되돌리기. 돌려주는 값: 녹음 중 소리가 너무 컸던 적이 있는지
 - (BOOL)stop;
 

@@ -185,7 +185,7 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
 
 // ---------- ⏺ Rig 소리로 녹음
 /** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
-export type ToneTake = { uri: string; clipped: boolean };
+export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean };
 export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {

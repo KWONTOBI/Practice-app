@@ -28,6 +28,8 @@ export function useToneRecorder(rig: RigSettings) {
   const session = useRef<ToneSession | null>(null);
   const [toneStart, setToneStart] = useState<number | null>(null);
   const [toneMs, setToneMs] = useState(0);
+  const recStart = useRef(0); // expo-audio 녹음이 시작된 시각 (끊김 짐작용)
+  const recMs = useRef(0);
 
   // Rig 녹음 시간 표시 (0.2초마다)
   useEffect(() => {
@@ -58,19 +60,27 @@ export function useToneRecorder(rig: RigSettings) {
       setToneStart(Date.now());
     } else {
       recorder.record();
+      recStart.current = Date.now();
     }
   };
+  // 녹음기가 알려 주는 녹음 길이를 기억 (stop 때 비교)
+  useEffect(() => { recMs.current = recState.durationMillis; }, [recState.durationMillis]);
 
-  /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (Rig 녹음만 검사) */
-  const stop = async (): Promise<{ uri: string | null; clipped: boolean }> => {
+  /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (Rig 녹음만 검사),
+   *  interrupted: 다른 앱이 소리를 가져가서 녹음이 중간에 끊겼을 수 있음 */
+  const stop = async (): Promise<{ uri: string | null; clipped: boolean; interrupted: boolean }> => {
     const s = session.current;
     if (s) {
       session.current = null;
       setToneStart(null);
-      return s.stop();
+      const r = await s.stop();
+      return { ...r, interrupted: !!r.interrupted };
     }
+    // 실제로 흐른 시간보다 녹음된 길이가 많이 짧으면 중간에 끊긴 것 (녹음기 숫자는 0.5초마다 바뀜)
+    const wall = Date.now() - recStart.current;
+    const got = recMs.current;
     await recorder.stop();
-    return { uri: recorder.uri, clipped: false };
+    return { uri: recorder.uri, clipped: false, interrupted: wall > 3000 && got < wall - 2000 };
   };
 
   return { prepare, record, stop, release, durationMillis: toneStart !== null ? toneMs : recState.durationMillis };

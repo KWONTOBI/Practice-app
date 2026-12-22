@@ -5,11 +5,12 @@ export type IrReason = 'empty' | 'tooLong' | 'silent' | 'notAudio' | 'stopped';
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrReason };
 
 export type NamReason = 'notNam' | 'channels' | 'stopped';
-export type NamCheck = { ok: true; slimmable: boolean; rate: number } | { ok: false; reason: NamReason };
+/** detail: 실패한 진짜 이유 (영어, 원인 찾기용) */
+export type NamCheck = { ok: true; slimmable: boolean; rate: number } | { ok: false; reason: NamReason; detail?: string };
 /** 불러온 결과. halfRate = Lite인데 작은 모델이 없어서 반 속도로 계산 중, rateMismatch = 모델과 기기 샘플레이트가 다름 */
 export type NamLoad =
   | { ok: true; slimmable?: boolean; halfRate?: boolean; rateMismatch?: boolean }
-  | { ok: false; reason: NamReason };
+  | { ok: false; reason: NamReason; detail?: string };
 
 /** builtIn = 폰 마이크·스피커, usb = 오디오 인터페이스, wired = 유선 이어폰, receiver = 통화 스피커 */
 export type PortType = 'builtIn' | 'usb' | 'wired' | 'bluetooth' | 'receiver' | 'other' | 'none';
@@ -58,7 +59,8 @@ declare class PracticeToneModule extends NativeModule<Events> {
   set(params: RigParams): void;
   startRecording(): void;
   /** 끄기. 녹음했으면 uri(file:// 주소)가 있음 */
-  stop(): Promise<{ uri?: string; clipped: boolean }>;
+  /** interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
+  stop(): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
   /** 녹음 취소 (만들던 파일 지움) */
   release(): Promise<void>;
 }
