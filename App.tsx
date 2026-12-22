@@ -7,12 +7,15 @@ import { GoalsScreen } from './src/screens/GoalsScreen';
 import { TunerScreen } from './src/screens/TunerScreen';
 import { MetronomeScreen } from './src/screens/MetronomeScreen';
 import { PlayerScreen } from './src/screens/PlayerScreen';
+import { FeedScreen } from './src/screens/FeedScreen';
 import { TabBar, TabId } from './src/components/TabBar';
 import { DEFAULT_METRONOME, MetronomeSettings, parseMetronome } from './src/metronome/metronome';
 import { useMetronome } from './src/metronome/useMetronome';
 import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors, MAX_CONTENT_WIDTH } from './src/theme';
 import { AuthProvider } from './src/auth/AuthProvider';
+import { ShareProvider, useShare } from './src/sharing/ShareProvider';
+import { SHARING_ENABLED } from './src/features';
 import { LibraryProvider } from './src/library/LibraryProvider';
 import { I18nProvider, useI18n } from './src/i18n/I18nProvider';
 import { Onboarding } from './src/components/Onboarding';
@@ -61,10 +64,12 @@ function Main() {
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
 
-  // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면을 모두 띄워 두고, 안 보이는 화면만 숨김
+  // 탭을 바꿔도 녹음·재생이 끊기지 않도록 네 화면(나눔이 켜지면 다섯)을 모두 띄워 두고, 안 보이는 화면만 숨김
   const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];
   return (
     <AuthProvider>
+    {/* 1.1 나눔 상태: 항상 붙어 있지만 나눔 스위치가 꺼져 있으면 아무 일도 안 함 */}
+    <ShareProvider>
     <LibraryProvider>
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg} imageStyle={s.paperTile}>
       {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
@@ -76,13 +81,24 @@ function Main() {
         <View style={screen('tuner')}><TunerScreen active={tab === 'tuner'} /></View>
         <View style={screen('metronome')}><MetronomeScreen settings={metro} onChange={setMetro} engine={engine} /></View>
         <View style={screen('player')}><PlayerScreen metro={metro} onMetro={setMetro} engine={engine} /></View>
+        {SHARING_ENABLED && <View style={screen('feed')}><FeedScreen active={tab === 'feed'} /></View>}
         </View>
-        <TabBar value={tab} onChange={setTab} badges={{ metronome: engine.running ? '🔊' : undefined }} />
+        <Tabs value={tab} onChange={setTab} metronomeOn={engine.running} />
         <Onboarding visible={onboarding} onDone={finishOnboarding} />
       </SafeAreaView>
     </ImageBackground>
     </LibraryProvider>
+    </ShareProvider>
     </AuthProvider>
+  );
+}
+
+/** 아래 탭 + 배지. 함께 탭 배지(받은 친구 요청 수)는 나눔 상태에서 꺼내므로 ShareProvider 안에서 그림 */
+function Tabs({ value, onChange, metronomeOn }: { value: TabId; onChange: (t: TabId) => void; metronomeOn: boolean }) {
+  const { incomingRequests } = useShare(); // 나눔이 꺼져 있으면 늘 0
+  return (
+    <TabBar value={value} onChange={onChange}
+      badges={{ metronome: metronomeOn ? '🔊' : undefined, feed: incomingRequests > 0 ? String(incomingRequests) : undefined }} />
   );
 }
 

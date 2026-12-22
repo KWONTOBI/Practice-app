@@ -53,7 +53,7 @@ const s = StyleSheet.create({
   box: { backgroundColor: '#fff', borderRadius: 14, padding: 20, width: '100%', maxWidth: 360 },
   title: { fontSize: 17, fontWeight: '700', marginBottom: 6 },
   message: { fontSize: 14, color: '#555', marginBottom: 4 },
-  row: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 16 }, // 버튼 3개가 좁은 화면을 넘치지 않게
   btn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, minHeight: 40, justifyContent: 'center' },
   btnMain: { backgroundColor: '#4f46e5' },
   btnDanger: { backgroundColor: '#dc2626' },

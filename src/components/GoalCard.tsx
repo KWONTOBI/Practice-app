@@ -9,6 +9,7 @@ import { colors, crayonPalette } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { formatDuration } from '../practice';
 import { SHARING_ENABLED } from '../features';
+import { audienceLabel } from './ShareSheet';
 
 export type PlayerState = { playing: boolean; current: number; duration: number; rate: number };
 
@@ -21,6 +22,8 @@ export function GoalCard(p: {
   onTimer: () => void; onCompare: () => void;
   onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void; onRename: (title: string) => void;
   onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
+  // 1.1 나눔 (스위치가 켜졌을 때만 보임): 나눔 상태, 좋아요 수(모르면 null), 나눔 시트 열기
+  shareState: 'none' | 'uploading' | 'shared' | 'stale'; likeCount: number | null; onShare: () => void;
 }) {
   const { goal, index } = p;
   const { t, tx } = useI18n();
@@ -31,6 +34,21 @@ export function GoalCard(p: {
     setDraft(null);
   };
   const desc = describeGoal(goal.type, goal.details, t);
+  // 나눔 버튼: 안 나눔 → 📤 나누기 / 올리다 멈춤 → ⚠️ 이어서 올리기 / 새 녹음 → 🔄 / 나눔 끝 → 좋아요 수(모르면 공개 범위)
+  const share = goal.share;
+  let shareButton: { label: string; a11y: string; color: string } | null = null;
+  if (SHARING_ENABLED && !p.isRec && !p.isCounting) {
+    if (p.shareState === 'none') {
+      if (goal.recordingUri) shareButton = { label: t('📤 나누기'), a11y: t('이 연습 나누기'), color: colors.sky };
+    } else if (p.shareState === 'uploading') {
+      shareButton = { label: t('⚠️ 이어서 올리기'), a11y: t('⚠️ 이어서 올리기'), color: colors.yellow };
+    } else if (p.shareState === 'stale') {
+      shareButton = { label: t('🔄 새 녹음으로 바꾸기'), a11y: t('녹음을 새로 했어요. 새 녹음으로 바꿀까요?'), color: colors.yellow };
+    } else if (share) {
+      const label = p.likeCount !== null ? `🌏 ${t('나눈 연습 관리 (좋아요 {n}개)', { n: p.likeCount })}` : audienceLabel(share.visibility, t);
+      shareButton = { label, a11y: `${t('나눈 목표예요')} · ${label}`, color: colors.card };
+    }
+  }
   const recLabel = p.isCounting ? `✋ ${t('취소')}` : p.isRec ? `⏹ ${t('정지')} ${fmt(p.recSeconds)}` : goal.recordingUri ? `🎙 ${t('다시 녹음')}` : `🎙 ${t('녹음')}`;
   return (
     <CrayonBox tilt={index % 2 ? 0.6 : -0.6} shape={index} shadow={crayonPalette[index % crayonPalette.length]} style={{ marginBottom: 16 }}>
@@ -62,6 +80,9 @@ export function GoalCard(p: {
           accessibilityLabel={p.isCounting ? t('카운트 취소') : p.isRec ? t('녹음 멈추기') : t('녹음하기')} />
         {goal.recordingUri && !p.isRec && !p.isCounting && !p.selected && (
           <CButton small label={`▶️ ${t('듣기')}`} color={colors.green} onPress={p.onSelect} accessibilityLabel={t('녹음 듣기')} />
+        )}
+        {shareButton && (
+          <CButton small label={shareButton.label} color={shareButton.color} onPress={p.onShare} accessibilityLabel={shareButton.a11y} />
         )}
       </View>
       <View style={s.audioRow}>

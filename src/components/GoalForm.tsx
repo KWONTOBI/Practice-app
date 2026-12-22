@@ -2,11 +2,16 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { CButton, CInput, Chips, CrayonBox, CText, Label } from './crayon';
-import { cleanDetails, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails, VISIBILITY } from '../goals';
+import {
+  cleanDetails, DETAIL_MAX, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails, VISIBILITY,
+} from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
 import { dayKey } from '../practice';
 import { SHARING_ENABLED } from '../features';
 import { colors } from '../theme';
+
+// 1.1 나눔: 상세 칸 최대 글자 (서버가 받는 길이와 같음). 나눔이 꺼져 있으면 예전처럼 제한 없음
+const detailMax = SHARING_ENABLED ? DETAIL_MAX : undefined;
 
 export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: (title: string) => void }) {
   const { t, tx } = useI18n();
@@ -40,8 +45,8 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
 
   const bookFields = (
     <>
-      <CInput placeholder={t('교재 이름 (예: 재즈 기타 교본)')} value={d.book ?? ''} onChangeText={set('book')} accessibilityLabel={t('교재 이름')} />
-      <CInput placeholder={t('페이지나 챕터 (예: 32쪽, 3장)')} value={d.bookPart ?? ''} onChangeText={set('bookPart')} accessibilityLabel={t('페이지나 챕터')} />
+      <CInput placeholder={t('교재 이름 (예: 재즈 기타 교본)')} value={d.book ?? ''} onChangeText={set('book')} maxLength={detailMax} accessibilityLabel={t('교재 이름')} />
+      <CInput placeholder={t('페이지나 챕터 (예: 32쪽, 3장)')} value={d.bookPart ?? ''} onChangeText={set('bookPart')} maxLength={detailMax} accessibilityLabel={t('페이지나 챕터')} />
     </>
   );
 
@@ -60,15 +65,15 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
       {type === '교재' && bookFields}
       {type === '앨범' && (
         <>
-          <CInput placeholder={t('누구의 앨범? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} accessibilityLabel={t('아티스트')} />
-          <CInput placeholder={t('앨범 이름')} value={d.album ?? ''} onChangeText={set('album')} accessibilityLabel={t('앨범 이름')} />
+          <CInput placeholder={t('누구의 앨범? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} maxLength={detailMax} accessibilityLabel={t('아티스트')} />
+          <CInput placeholder={t('앨범 이름')} value={d.album ?? ''} onChangeText={set('album')} maxLength={detailMax} accessibilityLabel={t('앨범 이름')} />
         </>
       )}
       {type === '곡' && (
         <>
-          <CInput placeholder={t('누구의 곡? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} accessibilityLabel={t('아티스트')} />
-          <CInput placeholder={t('수록 앨범 (몰라도 괜찮아요)')} value={d.album ?? ''} onChangeText={set('album')} accessibilityLabel={t('수록 앨범')} />
-          <CInput placeholder={t('곡 이름')} value={d.song ?? ''} onChangeText={set('song')} accessibilityLabel={t('곡 이름')} />
+          <CInput placeholder={t('누구의 곡? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} maxLength={detailMax} accessibilityLabel={t('아티스트')} />
+          <CInput placeholder={t('수록 앨범 (몰라도 괜찮아요)')} value={d.album ?? ''} onChangeText={set('album')} maxLength={detailMax} accessibilityLabel={t('수록 앨범')} />
+          <CInput placeholder={t('곡 이름')} value={d.song ?? ''} onChangeText={set('song')} maxLength={detailMax} accessibilityLabel={t('곡 이름')} />
         </>
       )}
       {type === '릭' && (
@@ -79,8 +84,8 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
           {d.lickFrom === '교재' && bookFields}
           {d.lickFrom === '곡' && (
             <>
-              <CInput placeholder={t('누구의 곡? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} accessibilityLabel={t('아티스트')} />
-              <CInput placeholder={t('곡 이름')} value={d.song ?? ''} onChangeText={set('song')} accessibilityLabel={t('곡 이름')} />
+              <CInput placeholder={t('누구의 곡? (아티스트)')} value={d.artist ?? ''} onChangeText={set('artist')} maxLength={detailMax} accessibilityLabel={t('아티스트')} />
+              <CInput placeholder={t('곡 이름')} value={d.song ?? ''} onChangeText={set('song')} maxLength={detailMax} accessibilityLabel={t('곡 이름')} />
             </>
           )}
         </>

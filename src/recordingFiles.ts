@@ -21,3 +21,8 @@ export function deleteRecording(uri?: string): void {
     // 파일 정리에 실패해도 앱 사용에는 지장 없으니 조용히 넘어감
   }
 }
+
+/** 1.1 나눔: 웹에서 올릴 녹음 내용을 꺼냄. 휴대폰은 파일을 직접 읽어서(src/sharing/upload.ts) 쓰지 않음 → 항상 null */
+export async function readRecordingBlob(_uri: string): Promise<Blob | null> {
+  return null;
+}

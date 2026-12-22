@@ -1,4 +1,4 @@
-import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, TITLE_MAX, INSTRUMENTS } from './goals.ts';
+import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
@@ -56,5 +56,40 @@ assert.equal(cleanTitle('가'.repeat(100))!.length, TITLE_MAX, '너무 길면 �
   assert.equal(renameGoal(base, '1', '  '), base, '빈 제목이면 안 바꿈');
   assert.deepEqual(renameGoal(base, '없는id', '새'), base);
 }
+
+// 1.1 나눔: 녹음 길이와 나눔 기록 (방어적으로 읽기)
+{
+  const one = (extra: Record<string, unknown>) => parseGoals(JSON.stringify([{ ...ok, ...extra }]))[0];
+  assert.equal(one({ recordingSec: 12.6 }).recordingSec, 13, '반올림');
+  assert.equal(one({ recordingSec: 0 }).recordingSec, undefined, '0은 버림');
+  assert.equal(one({ recordingSec: -5 }).recordingSec, undefined, '음수는 버림');
+  assert.equal(one({ recordingSec: '30' }).recordingSec, undefined, '글자는 버림');
+  assert.equal(one({ recordingSec: 0.2 }).recordingSec, undefined, '반올림해서 0이면 버림');
+  assert.equal(parseGoals('[{"id":"1","title":"t","type":"곡","instrument":"드럼","visibility":"나만","date":"2026-12-18","recordingSec":1e999}]')[0].recordingSec, undefined, '무한대는 버림');
+
+  const share = {
+    postId: 'p1', ownerId: 'u1', visibility: '친구만', teamId: null,
+    recordingUri: 'file:///a.m4a', status: 'ready', sharedAt: '2026-12-22T10:00:00.000Z',
+  };
+  assert.deepEqual(one({ share }).share, share, '정상 기록은 그대로');
+  assert.deepEqual(one({ share: { ...share, visibility: '우리팀만', teamId: 't1', status: 'uploading' } }).share,
+    { ...share, visibility: '우리팀만', teamId: 't1', status: 'uploading' });
+  assert.deepEqual(Object.keys(one({ share: { ...share, extra: 1 } }).share!).sort(), Object.keys(share).sort(), '모르는 칸은 버림');
+  assert.equal(one({ share: { ...share, visibility: '나만' } }).share, undefined, "'나만'은 나눔이 아님");
+  assert.equal(one({ share: { ...share, status: 'done' } }).share, undefined);
+  assert.equal(one({ share: { ...share, teamId: 3 } }).share, undefined);
+  assert.equal(one({ share: { ...share, teamId: undefined } }).share, undefined, 'teamId 없음(null도 아님)');
+  assert.equal(one({ share: { ...share, postId: '' } }).share, undefined);
+  assert.equal(one({ share: { ...share, ownerId: null } }).share, undefined);
+  assert.equal(one({ share: { ...share, recordingUri: 5 } }).share, undefined);
+  assert.equal(one({ share: 'p1' }).share, undefined);
+  assert.equal(one({ share: null }).share, undefined);
+  assert.equal(one({ share: { ...share, status: 'done' } }).title, ok.title, '나눔 기록이 깨져도 목표는 남음');
+}
+// toDetails 공개 (서버에서 받은 상세도 같은 방법으로 읽음), 상세 칸 최대 글자
+assert.deepEqual(toDetails({ artist: '아이유', song: '밤편지', x: 1, lickFrom: '앨범' }), { artist: '아이유', song: '밤편지' });
+assert.equal(toDetails('x'), undefined);
+assert.equal(toDetails({}), undefined);
+assert.equal(DETAIL_MAX, 100);
 
 console.log('목표 저장 테스트 통과 ✅');

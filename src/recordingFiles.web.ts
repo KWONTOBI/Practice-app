@@ -55,3 +55,14 @@ export function deleteRecording(uri?: string): void {
   live.delete(uri);
   run('readwrite', (s) => s.delete(uri.slice(PREFIX.length))).catch(() => {});
 }
+
+/** 1.1 나눔: 올릴 녹음 내용(Blob) 꺼내기. 'idb:' 주소면 IndexedDB 에서, 그 밖(blob:·http:)은 그 주소에서 읽음. 없으면 null */
+export async function readRecordingBlob(uri: string): Promise<Blob | null> {
+  if (uri.startsWith(PREFIX)) {
+    const blob = await run<Blob | undefined>('readonly', (s) => s.get(uri.slice(PREFIX.length)));
+    return blob ?? null;
+  }
+  const res = await fetch(uri);
+  if (!res.ok) return null;
+  return await res.blob();
+}

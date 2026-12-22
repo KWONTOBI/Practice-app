@@ -36,3 +36,18 @@ if (supabase && Platform.OS !== 'web') {
     else supabase.auth.stopAutoRefresh();
   });
 }
+
+/**
+ * 1.1 나눔: 보호자 동의용 "두 번째" 연결. 같은 폰에서 보호자가 자기 이메일로 잠깐 로그인할 때만 씀.
+ * 로그인 상태를 저장하지 않아서(메모리에만) 아이의 로그인과 섞이지 않음. 설정이 안 됐으면 null.
+ */
+export function createGuardianClient(): SupabaseClient | null {
+  if (!url || !key || !supabase) return null;
+  try {
+    return createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'practice-app/guardian' },
+    });
+  } catch {
+    return null;
+  }
+}

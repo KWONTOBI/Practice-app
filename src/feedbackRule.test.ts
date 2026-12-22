@@ -1,4 +1,4 @@
-import { availableDislikes, canReact, likesToNextDislike } from './feedbackRule.ts';
+import { availableDislikes, canReact, likesNeededForNextDislike, likesToNextDislike, statsWithout } from './feedbackRule.ts';
 import assert from 'node:assert';
 const zero = { likesGiven: 0, dislikesUsed: 0 };
 assert.equal(canReact(zero, 'like'), true, '좋아요는 언제나');
@@ -14,4 +14,13 @@ assert.equal(availableDislikes({ likesGiven: 5, dislikesUsed: 3 }), 0, '음수�
 assert.equal(availableDislikes({ likesGiven: -10, dislikesUsed: 0 }), 0, '이상한 값');
 assert.equal(likesToNextDislike({ likesGiven: 7, dislikesUsed: 0 }), 3);
 assert.equal(likesToNextDislike({ likesGiven: 20, dislikesUsed: 0 }), 10);
+// 1.1 나눔: 이 글에 누른 내 반응을 빼고 계산
+assert.equal(canReact(statsWithout({ likesGiven: 10, dislikesUsed: 0 }, 'like'), 'dislike'), false, '10번째 좋아요를 싫어요로 바꾸면 9번만 남음');
+assert.deepEqual(statsWithout({ likesGiven: 10, dislikesUsed: 2 }, 'dislike'), { likesGiven: 10, dislikesUsed: 1 });
+assert.deepEqual(statsWithout({ likesGiven: 3, dislikesUsed: 0 }, null), { likesGiven: 3, dislikesUsed: 0 });
+assert.deepEqual(statsWithout({ likesGiven: 0, dislikesUsed: 0 }, 'like'), { likesGiven: 0, dislikesUsed: 0 }, '음수가 되지 않음');
+assert.equal(likesNeededForNextDislike({ likesGiven: 37, dislikesUsed: 1 }), 3);
+assert.equal(likesNeededForNextDislike({ likesGiven: 5, dislikesUsed: 1 }), 15);
+assert.equal(likesNeededForNextDislike({ likesGiven: 10, dislikesUsed: 0 }), 10, '이미 1번 남아 있으면 그다음까지');
+assert.equal(likesNeededForNextDislike({ likesGiven: 0, dislikesUsed: 0 }), 10);
 console.log('좋아요·싫어요 규칙 테스트 통과 ✅');

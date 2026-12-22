@@ -26,3 +26,21 @@ export function likesToNextDislike(s: ReactionStats): number {
   const likes = Math.max(0, Math.floor(s.likesGiven));
   return LIKES_PER_DISLIKE - (likes % LIKES_PER_DISLIKE);
 }
+
+/** 이 글에 이미 누른 내 반응을 뺀 통계 (좋아요→싫어요로 바꾸면 그 좋아요는 사라짐) */
+export function statsWithout(s: ReactionStats, mine: Reaction | null): ReactionStats {
+  const likes = Math.max(0, Math.floor(s.likesGiven));
+  const used = Math.max(0, Math.floor(s.dislikesUsed));
+  return {
+    likesGiven: mine === 'like' ? Math.max(0, likes - 1) : likes,
+    dislikesUsed: mine === 'dislike' ? Math.max(0, used - 1) : used,
+  };
+}
+
+/** 싫어요 1번이 새로 생기려면 좋아요가 몇 번 더 필요한지 (이미 남은 게 있으면 "그다음" 기준)
+ *  = (max(dislikesUsed, floor(likes/10)) + 1) * 10 - likes */
+export function likesNeededForNextDislike(s: ReactionStats): number {
+  const likes = Math.max(0, Math.floor(s.likesGiven));
+  const used = Math.max(0, Math.floor(s.dislikesUsed));
+  return (Math.max(used, Math.floor(likes / LIKES_PER_DISLIKE)) + 1) * LIKES_PER_DISLIKE - likes;
+}

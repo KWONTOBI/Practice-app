@@ -36,6 +36,7 @@
 | 4 | ⬜ **폰에서 새 기능 확인** | 알림·타이머·비교는 웹에서 다 못 봄 | 아래 "폰 확인 목록" |
 
 ### 1.1(공유 기능)에서 할 일
+> 나눔 설계가 확정됐어요(`supabase/SHARING.md`). 자세한 순서·명령은 아래 **8. 1.1(공유)에서 할 일**을 따라 주세요.
 - ⬜ 4단계 녹음 업로드·피드, 5단계 좋아요·싫어요(서버 규칙 검사)
 - ⬜ **신고·차단 기능** (애플 1.2·구글 UGC 정책 필수, 24시간 안 처리)
 - ⬜ Supabase 키를 EAS에 등록 + `EXPO_PUBLIC_SHARING=on` 등록 (아래 5번 3단계)
@@ -146,9 +147,205 @@
 | 사용자 콘텐츠 → 오디오 데이터 | 예 | 앱 기능 | 예 | 아니요 |
 | 위치·연락처·사진·사용 데이터·진단·광고 | 아니요 | – | – | – |
 
+> 나눔 설계 확정 뒤의 최종 답은 **8-5**의 표를 따르기 (나이대·기타 사용자 콘텐츠 추가).
+
 ## 7. 그 밖에 확인할 것
 - ⬜ 나이 등급 설문: 1.0은 사용자 생성 콘텐츠 없음 → 4+. 1.1(공유)부터 "사용자 생성 콘텐츠: 예" → 보통 13+ 근처. 약관: 나이 제한 없이 누구나 사용, 만 14세 미만 회원가입은 부모님 동의 필요
 - ⬜ 저작권: 남의 곡을 연주한 녹음 공유 → 약관에 "원곡 음원 업로드 금지" 적어 둠. 신고가 오면 지우기
 - ⬜ 스토어 이름 "Practice and peace"가 이미 쓰이는지 App Store Connect에서 앱 만들 때 확인 (30자 이내)
 - ⬜ 원어민 번역 검토 (앱 화면 + store/listing.md)
 - ⬜ 개인정보처리방침은 공유 기능(녹음 업로드·좋아요·싫어요)이 나오면 다시 고치기
+
+## 8. 1.1(공유)에서 할 일
+> 설계: `supabase/SHARING.md` (§D·§E). 위에서부터 차례로. **법률 확인**과 **문서 7일 전 공개**가 가장 오래 걸려요.
+> 쉬운 말: **SQL Editor**(Supabase 대시보드의 SQL 입력 창) · **버킷**(파일 저장 폴더) · **웹훅**(알림을 받을 주소)
+
+### 8-1. 법률 확인 (가장 먼저) ⬜
+- ⬜ **만 14세 미만 동의 방식**: "같은 폰에서 보호자 이메일 인증번호 + 체크 2개"가 개인정보 보호법 시행령 제17조의2의 "준하는 방법"으로 인정되는지 확인
+- 확인 전이거나 문제가 있으면 SQL Editor에서 아래 한 줄 → 앱 업데이트 없이 **만 14세 미만 새 가입만** 멈춰요 (이미 가입한 아이는 그대로). 다시 열 때는 `'off'` 대신 `'on'`
+  ```sql
+  update private.settings set value='off' where key='minors_enabled';
+  ```
+- ⬜ 같이 물어볼 것
+  - 이메일 인증은 아이가 두 번째 메일함으로 흉내 낼 수 있는 약한 방법이에요
+  - 해외: 독일·네덜란드 등은 16세 기준. **미국 COPPA(만 13세 미만)** 는 아이 목소리 녹음을 다른 사람에게 보여 주는 경우 이메일 확인만으로는 부족할 수 있어요 → 안 되면 출시 나라를 줄이거나 `minors_enabled` 끄기
+  - 약관·방침 변경 공지를 7일 전으로 충분한지 (새 정보를 모으는 "중요한 변경"은 30일 전 공지를 권하는 안내서도 있어요)
+
+### 8-2. 서버 준비 (Supabase 대시보드) ⬜
+1. ⬜ SQL Editor에서 **차례로** 실행 (한 파일씩 통째로 붙여넣고 Run)
+   1. `supabase/migrations/20261220000000_profiles.sql` (1.1용으로 고친 것)
+   2. `supabase/migrations/20261222000100_sharing_base.sql`
+   3. `supabase/migrations/20261222000200_sharing_social.sql`
+   4. `supabase/migrations/20261222000300_sharing_ops.sql`
+2. ⬜ Database → Extensions에서 **pg_cron** 켜기 → 300 파일을 **한 번 더** 실행 (매일 자동 정리 등록)
+3. ⬜ (선택) **신고 알림**: Extensions에서 **pg_net** 켜기 → Vault 화면(Add new secret)에 이름 `report_webhook_url`, 값은 Discord 채널 웹훅 주소 → 앱에서 시험 신고 1번 → Discord에 "새 신고"가 오는지
+   - ⚠️ 웹훅 주소는 비밀번호와 같아요. 코드·깃·채팅에 적지 말고 Vault 화면에만
+4. ⬜ Storage → 버킷 `recordings` 확인: Public **꺼짐**, 파일 한도 20MB, 허용 형식 `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm`
+5. ⬜ Authentication 설정
+   - Rate Limits: **이메일 발송 한도 올리기** (보호자 흐름은 메일이 2통: 보호자 + 아이). Gmail 하루 약 500통 한도도 함께 생각 (4번 표)
+   - 이메일 인증번호(Email OTP) 만료: **600초(10분) 이하**
+   - **익명 로그인(Anonymous sign-ins) 꺼짐**
+6. ⬜ **메일 템플릿 2개**(Magic link, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
+   - 시험 ①: 한 번도 안 쓴 이메일로 보호자 흐름 → 메일에 노란 "보호자 동의" 상자(동의 내용 요약)가 보이는지
+   - 시험 ②: 보통 로그인 메일에는 노란 상자가 없고, 맨 아래 "자녀의 가입 동의를 위해…" 한 줄만 있는지
+7. ⬜ 금칙어 더 넣기 (처음엔 '운영자', '관리자'만): 낱말마다 한 줄, 소문자, 2~30자
+   ```sql
+   select private.mod_add_banned_term('낱말');
+   ```
+
+### 8-3. 호스팅에서만 확인할 수 있는 것 ⬜ (이 컨테이너 시험으로는 못 봄)
+- ⬜ 계정 둘로 저장소 정책: 남의 폴더에 못 올리는지, 고른 범위(친구·팀·모두)의 사람만 들을 수 있는지
+- ⬜ 앱에서 회원 탈퇴(`delete_my_account`)가 되는지, 녹음 파일이 남은 사용자를 대시보드에서 지워도 실패하지 않는지 (`storage.objects.owner`)
+- ⬜ `private` 스키마가 Data API(Exposed schemas)에 안 보이는지
+- ⬜ Advisors → **Security Advisor**에 경고가 없는지
+- ⬜ `finish_post`·`my_orphan_files`가 `storage.objects`를 읽는지 → 못 읽으면 `SHARING.md` §A.6의 대비 정책 넣기
+- ⬜ `storage.objects.metadata`의 키 이름(`size`, `mimetype`), 저장소 직접 삭제 금지 설정(GUC) 이름
+- ⬜ 템플릿에서 `guardian_only` 표시가 보이는지, 처음 인증번호를 받는 사용자가 어느 템플릿(Confirm sign up)을 받는지, `signInWithOtp`의 data가 사용자를 처음 만들 때만 저장되는지
+- ⬜ 요금제에서 pg_cron·pg_net·Vault를 쓸 수 있는지, 무료 요금제의 저장 용량·전송량 한도
+- ⬜ 익명 로그인 토큰(JWT)의 `is_anonymous` 이름
+- ⬜ 크롬(윈도우)에서 `audio/mp4`로 녹음해 나눈 것이 아이폰에서 재생되는지
+
+### 8-4. 출시 7일 전: 문서 공개 (D-7) ⬜
+> 개인정보처리방침 10번·약관 15번 약속: "시행 7일 전에 알려 드립니다". 출시가 늦어져도 괜찮지만(나눔이 꺼져 있으면 서버로 가는 정보가 없음), **출시가 시행일보다 빠르면 안 돼요.**
+
+1. ⬜ 시행일 정하기 = 1.1 출시일 (심사 통과 뒤 공개할 날)
+2. ⬜ 이전 버전 보관: `docs/privacy.html` → `docs/privacy-1.0.html`, `docs/terms.html` → `docs/terms-1.0.html` 로 이름 바꾸기 (새 문서 맨 아래 "이전 방침/약관" 링크가 이 이름을 가리킴)
+3. ⬜ 초안을 진짜 이름으로: `docs/privacy-1.1.html` → `docs/privacy.html`, `docs/terms-1.1.html` → `docs/terms.html` (앱의 링크 주소는 그대로라 앱을 고칠 필요 없음)
+4. ⬜ 두 파일에서 맨 위 📝 "초안" 카드 지우기, "[1.1 출시일 — 출시 7일 전에 날짜 적기]"·"[1.1 release date — fill in 7 days before release]" 자리에 날짜 적기
+5. ⬜ `docs/guardian.html`의 시행일 자리 2곳에도 같은 날짜 적기
+6. ⬜ `docs/index.html` 고치기 (아래 붙여넣을 HTML)
+7. ⬜ 커밋·푸시 → 1~2분 뒤 https://kwontobi.github.io/Practice-app/privacy.html · terms.html · guardian.html 이 열리는지 확인
+
+**① 한국어 부분 맨 위 (`<section id="ko">` 바로 아래)에 넣기 — 출시 뒤 30일쯤 지나면 지워도 돼요**
+```html
+<div class="card"><p>📢 <b>[날짜]부터 이용약관과 개인정보처리방침이 바뀌어요.</b> 나눔(연습 녹음 공유) 기능이 생기면서 바뀌는 내용이에요. <a href="terms.html">새 이용약관</a> · <a href="privacy.html">새 개인정보처리방침</a> · <a href="guardian.html">보호자 동의 안내</a></p></div>
+```
+
+**② 한국어 소개 카드의 "🌏 … 곧 업데이트될 예정이에요." 줄을 이것으로 바꾸기**
+```html
+<p>🌏 <b>나눔</b>: 고른 연습 녹음을 친구·팀·모두와 나누고, 서로 듣고 👍 좋아요·👎 싫어요로 응원해요. 만 14세 미만은 보호자 동의 뒤에 쓸 수 있어요.</p>
+```
+
+**③ 한국어 `<h2>🙋 자주 묻는 질문</h2>`부터 `<h2>📮 문의</h2>` 바로 앞까지를 통째로 바꾸기** ("곧 업데이트" 문구도 함께 사라짐)
+```html
+<h2>🙋 자주 묻는 질문</h2>
+<h3>로그인 인증번호 메일이 안 와요</h3>
+<p>스팸함을 확인해 주세요. 1분쯤 뒤에 "다시 받기"를 누를 수 있어요. 인증번호는 받을 때마다 새로 만들어지고, 잠시 뒤 만료돼요.</p>
+<h3>회원 탈퇴는 어떻게 하나요? 나눈 녹음도 지워지나요?</h3>
+<p>앱의 목표 탭 오른쪽 위 👤 → 회원 탈퇴. 나눔 준비 중 어느 단계에서도 할 수 있어요. 계정·프로필과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보가 지워지고 되돌릴 수 없어요. 녹음 파일은 앱이 먼저 지우고, 남은 파일이 있으면 운영자가 7일 안에 지워요. 폰에 있는 목표·녹음은 그대로 남아요.</p>
+<h3>언어는 어떻게 바꾸나요?</h3>
+<p>목표 탭 오른쪽 위 ⚙️ 설정 → 언어. 처음엔 폰 언어를 따라가요.</p>
+<h3>부적절한 글이나 사람을 신고·차단하고 싶어요</h3>
+<p>🌏 함께 탭에서 글의 ⋯ → 🚩 신고를 누르고 이유를 골라 주세요. 사람은 👥 친구나 🎺 팀 목록의 ⋯ → 🚩 이 사람 신고로 신고할 수 있어요. 신고한 글은 내 화면에서 바로 사라지고, 운영자가 24시간 안에 확인해요. 🚫 차단하면 서로의 글이 안 보이고 친구 관계가 끊기며, 상대에게는 알리지 않아요. 차단은 👥 친구 → 🚫 차단한 사람에서 풀 수 있어요. 아래 이메일로 알려 주셔도 돼요.</p>
+<h3>내 글이 숨겨졌다고 나와요</h3>
+<p>서로 다른 3명이 신고한 글은 자동으로 숨겨져요 (만 14세 미만의 글은 "어린이 안전 위협" 신고 1번에 숨겨져요). 운영자가 24시간 안에 확인해서 문제가 없으면 다시 보이게 하고, 그 뒤로는 신고만으로 다시 숨겨지지 않아요. 생각이 다르면 아래 이메일로 알려 주세요.</p>
+<h3>보호자 동의를 철회하고 싶어요</h3>
+<p>동의할 때 쓴 보호자 이메일로 아래 주소에 "보호자 동의 철회"라고 보내 주세요. 확인하면 자녀의 나눔을 바로 멈추고, 7일 안에 자녀의 계정과 녹음을 지워요. 폰의 목표·녹음은 그대로예요. 자세한 내용: <a href="guardian.html">보호자 동의 안내</a></p>
+<h3>나이를 잘못 골랐어요</h3>
+<p>아이가 다시 고르지 못하게 앱에서는 나이를 바꿀 수 없어요. 아래 이메일로 알려 주시면 확인한 뒤 방법을 안내해 드려요. 만 14세 미만인데 14세 이상으로 가입했다면 보호자께서 알려 주세요. 계정을 지우거나 보호자 동의를 받도록 도와드려요.</p>
+```
+
+**④ 한국어 맨 아래 링크 줄 바꾸기**
+```html
+<p><a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a> · <a href="guardian.html">보호자 동의 안내</a></p>
+```
+
+**⑤ 영어 부분 맨 위 (`<section id="en" lang="en">` 바로 아래)에 넣기**
+```html
+<div class="card"><p>📢 <b>Our Terms of Use and Privacy Policy change on [date].</b> The changes come with the new Sharing feature (sharing practice recordings). <a href="terms.html">New Terms</a> · <a href="privacy.html">New Privacy Policy</a> · <a href="guardian.html">Guardian Consent</a></p></div>
+```
+
+**⑥ 영어 소개 카드의 "🌏 Sharing, … is coming soon." 줄을 이것으로 바꾸기**
+```html
+<p>🌏 <b>Sharing</b>: share the practice recordings you choose with friends, teams or everyone, listen to each other and cheer with 👍 likes and 👎 dislikes. Children under 14 can join after a guardian consents.</p>
+```
+
+**⑦ 영어 `<h2>🙋 FAQ</h2>`부터 `<h2>📮 Contact</h2>` 바로 앞까지를 통째로 바꾸기**
+```html
+<h2>🙋 FAQ</h2>
+<h3>I didn't get the log-in code email</h3>
+<p>Check your spam folder. You can tap "Resend" after about a minute. Each code is new and expires shortly.</p>
+<h3>How do I delete my account? Are my shared recordings deleted too?</h3>
+<p>Goals tab → 👤 (top right) → Delete account. You can do this at any step of Sharing setup. Your account, profile, and the recordings, posts, likes and dislikes, friends and team information on the server are deleted and can't be restored. The app deletes your recording files first, and the operator deletes anything left within 7 days. Goals and recordings on your phone stay.</p>
+<h3>How do I change the language?</h3>
+<p>Goals tab → ⚙️ Settings → Language. By default the app follows your phone's language.</p>
+<h3>How do I report or block a post or a person?</h3>
+<p>In the 🌏 Together tab, tap ⋯ on a post → 🚩 Report and choose a reason. To report a person, tap ⋯ next to them in 👥 Friends or 🎺 Teams. A post you report disappears from your screen right away, and we review reports within 24 hours. 🚫 Block hides your posts from each other and ends your friendship; the other person is not told. You can unblock in 👥 Friends → 🚫 Blocked people. You can also email us.</p>
+<h3>My post says it is hidden</h3>
+<p>A post reported by 3 different people is hidden automatically (a post by a child under 14 is hidden after one "Threat to child safety" report). We review it within 24 hours and show it again if there is no problem; after that, reports alone won't hide it again. If you disagree, email us.</p>
+<h3>I want to withdraw guardian consent</h3>
+<p>From the guardian email you used to consent, send "Withdraw guardian consent" to the address below. Once we confirm, we stop your child's sharing right away and delete the child's account and recordings within 7 days. Goals and recordings on the phone stay. Details: <a href="guardian.html">Guardian Consent</a></p>
+<h3>I chose the wrong age</h3>
+<p>So that children can't change it, the age can't be changed in the app. Email us and we'll help. If a child under 14 signed up as 14 or older, a guardian should let us know; we'll delete the account or help get guardian consent.</p>
+```
+
+**⑧ 영어 맨 아래 링크 줄 바꾸기**
+```html
+<p><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a> · <a href="guardian.html">Guardian Consent</a></p>
+```
+
+### 8-5. 스토어·심사 ⬜
+- ⬜ **심사용 데모 계정**: 심사 전용 Gmail로 미리 가입 (나이는 **만 14세 이상**으로 골라야 보호자 단계 없이 바로 들어가요). 닉네임·글 몇 개·친구·팀을 만들어 두면 심사자가 함께 탭을 바로 볼 수 있어요. 주소·비밀번호는 **App Store Connect 심사 메모에만** (깃·문서·채팅 X)
+  - ⚠️ 로그인은 이메일 인증번호라서 심사자가 그 Gmail을 열어야 해요. Google이 낯선 곳 로그인을 추가 확인으로 막으면 심사가 멈출 수 있으니, 심사 기간에는 폰의 Google 알림을 살펴 주세요
+- ⬜ **심사 메모** (영어로 붙여넣기; 화면 이름은 영어 번역이 확정되면 맞추기)
+  ```text
+  Sharing (user-generated content) is in the 🌏 Together tab (5th tab).
+  - Log in: Goals tab → 👤 (top right) → enter the demo email → the 6-digit code arrives in that Gmail inbox (login details below).
+  - Report a post: 🌏 Together tab → ⋯ on a post → 🚩 Report → choose a reason. Report a person: 👥 Friends or 🎺 Teams → ⋯ → 🚩 Report.
+  - Block: ⋯ → 🚫 Block. Their posts disappear right away. Unblock in 👥 Friends.
+  - The Terms of Use (zero tolerance for objectionable content) are accepted with the 🤝 Sharing pledge before sharing; also linked in ⚙️ Settings.
+  - Reports are reviewed within 24 hours. Contact: everypracticeandpeace@gmail.com
+  - Account deletion: 👤 → Delete account (available at every step).
+  ```
+- ⬜ **App Privacy 라벨** (1.1, 위 6번 표를 대신함)
+
+| 데이터 종류 | 무엇 | 용도 | 사용자와 연결? | 추적? |
+|---|---|---|---|---|
+| 연락처 정보 → 이메일 주소 | 로그인 이메일, 보호자 이메일(가린 형태·해시) | 앱 기능 | 예 | 아니요 |
+| 식별자 → 사용자 ID | 회원 고유번호 | 앱 기능 | 예 | 아니요 |
+| 사용자 콘텐츠 → 오디오 데이터 | 나눈 녹음(목소리) | 앱 기능 | 예 | 아니요 |
+| 사용자 콘텐츠 → 기타 사용자 콘텐츠 | 닉네임·주 악기, 목표 제목·상세, 팀 이름, 좋아요·싫어요, 신고 | 앱 기능 | 예 | 아니요 |
+| 기타 데이터 → 기타 데이터 유형 | 나이대 (만 14세 미만 여부·제한이 풀리는 날) | 앱 기능 | 예 | 아니요 |
+| 사용 데이터 → 제품 상호작용 | 요청 횟수 기록 (2일 뒤 삭제, 남용 방지) — 애매하면 밝히는 쪽이 안전 | 앱 기능 | 예 | 아니요 |
+| 위치·연락처·사진·진단·광고 | 수집 안 함 | – | – | – |
+
+- ⬜ **나이 등급 다시 답하기**: 사용자 생성 콘텐츠 "예". **Kids 카테고리는 고르지 않기**
+- ⬜ 실기기: 웹(윈도우)에서 mp4/webm으로 녹음해 나눈 것이 아이폰에서 재생되는지
+- ⬜ EAS 환경 변수 `EXPO_PUBLIC_SHARING=on`은 **1.1 출시 빌드 때만** 넣기 (그 전 1.0.x 업데이트 빌드에는 넣지 않기)
+
+### 8-6. 출시 뒤 운영 (SQL Editor) ⬜
+**매일 — 신고 확인 (24시간 약속)**
+```sql
+select * from private.mod_open_reports;
+```
+| 할 일 | SQL |
+|---|---|
+| 숨기기 | `select private.mod_hide_post('<글 id>', true);` |
+| 문제없음 → 다시 보이기 (그 뒤로 신고만으로 자동 숨김 안 됨) | `select private.mod_hide_post('<글 id>', false);` |
+| 글 지우기 → 나온 경로의 파일을 Storage → recordings에서 지우기 | `select private.mod_delete_post('<글 id>');` |
+| 정지 7일 (30일은 `'30 days'`) | `select private.mod_suspend('<사용자 id>', now() + interval '7 days', '이유');` |
+| 영구 정지 | `select private.mod_suspend('<사용자 id>', 'infinity', '이유');` |
+
+- 제재 단계(약관 10번): 글 삭제 → 7일 → 30일 → 영구. 심각하면 단계를 건너뛸 수 있음
+- 권리 침해(임시조치, 최대 30일)·저작권 요청: 먼저 숨기기 → 요청한 사람과 글쓴이에게 메일. 글쓴이가 다시 보이게 해 달라고 하면 검토
+
+**매주 — 남은 녹음 파일 지우기**
+```sql
+select * from private.mod_orphan_files;
+```
+→ 나온 파일들을 Storage → recordings에서 지우기
+
+**보호자 동의 철회 (메일 받은 날부터 7일 안)**
+1. 메일이 동의에 쓴 보호자 주소에서 왔는지 확인 (아니면 답장으로 확인)
+2. 자녀 찾기 + 나눔 바로 멈추기
+   ```sql
+   select * from private.mod_withdraw_consent('보호자@메일');
+   ```
+3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기
+4. 계정 지우기 (팀은 자동으로 다음 팀원에게 넘어감)
+   ```sql
+   delete from auth.users where id = '<child_id>';
+   ```
+5. 보호자에게 끝났다고 답장
+
+- ❓ **나이 정정 문의를 어떻게 처리할지 정하기**: 가입 전에는 나이가 폰에만 있어서 운영자가 못 바꿔요. 가입 뒤에는 `private.member_status.minor_until`을 고칠 수 있지만, 본인·보호자 확인 방법이 필요해요

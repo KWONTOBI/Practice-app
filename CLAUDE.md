@@ -19,7 +19,8 @@
 8. **비밀정보 보호**: 토큰·비밀번호·API 키를 코드나 깃 기록에 저장하지 말 것. `.env` 파일은 깃에 올리지 않기.
 
 ## 3. 완료 전 체크리스트
-- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인·번역·연습 기록·톤·보관함 테스트)
+- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인·번역·연습 기록·톤·보관함·나눔 테스트)
+- [ ] `bash supabase/tests/run.sh` (서버 SQL 테스트 — 리눅스 컨테이너에서. Postgres 없는 맥은 건너뜀)
 - [ ] `npx tsc --noEmit` (타입 검사)
 - [ ] `npx expo lint` (코드 검사)
 - [ ] `HANDOFF.md`의 진행 상황 업데이트

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
@@ -18,6 +18,11 @@ import { useCountIn } from '../useCountIn';
 import { CButton, CText } from '../components/crayon';
 import { AccountSheet } from '../components/AccountSheet';
 import { useAuth } from '../auth/AuthProvider';
+import { useShare } from '../sharing/ShareProvider';
+import { deletePost, getMyPostStats, type MyPostStat } from '../sharing/api';
+import { applyServerStats, canManageShare, goalShareState } from '../sharing/rules';
+import { serverErrorCode, sharingErrorMessage } from '../sharing/errors';
+import { ShareSheet } from '../components/ShareSheet';
 import { GoalForm } from '../components/GoalForm';
 import { GoalCard } from '../components/GoalCard';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
@@ -58,6 +63,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [reminder, setReminder] = useState<Reminder>(DEFAULT_REMINDER);
   const [recordOpen, setRecordOpen] = useState(false);
   const [comparePair, setComparePair] = useState<ComparePair | null>(null);
+  // 1.1 나눔: 나눔 시트에 띄운 목표, 내가 나눈 글의 좋아요 수 (누구 것인지와 함께)
+  const sharing = useShare();
+  const [shareId, setShareId] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [postStats, setPostStats] = useState<{ userId: string; stats: Record<string, MyPostStat> } | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
 
   // 🎸 Rig(NAM·IR·입력): 켜져 있으면 Rig 소리로 녹음 (아이폰·아이패드·웹, 안드로이드는 아직)
   const [rigSaved, setRig] = useState<RigSettings>(DEFAULT_RIG);
@@ -162,9 +173,17 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     setComparePair({ first, previous: previousRecordingFor(goals, goal), now: goal });
   };
 
-  const setRecording = (id: string, uri: string) => {
+  const setRecording = (id: string, uri: string, sec: number) => {
     const oldUri = goals.find((g) => g.id === id)?.recordingUri;
-    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, recordingUri: uri } : g)));
+    // 녹음 길이(초)도 같이 저장 (1.1 나눔에서 보여 주고 서버에 보냄). 0이면 예전 길이를 지움
+    // 나눈 기록(share)은 그대로 둠 → 녹음이 바뀌었으니 카드에 '새 녹음으로 바꾸기'가 보임
+    setGoals((prev) => prev.map((g) => {
+      if (g.id !== id) return g;
+      const next = { ...g, recordingUri: uri };
+      if (sec >= 1) next.recordingSec = sec;
+      else delete next.recordingSec;
+      return next;
+    }));
     if (oldUri !== uri) deleteRecording(oldUri); // 다시 녹음했으면 이전 파일 정리
   };
 
@@ -205,9 +224,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     setRecordingId(null);
     metronome.stop(); // 녹음 중 메트로놈 끄기
     try {
-      const { uri, clipped, interrupted } = await recorder.stop();
+      const { uri, clipped, interrupted, durationMs } = await recorder.stop();
       await setAudioModeAsync(PLAY_MODE);
-      if (id && uri) setRecording(id, await keepRecording(uri, id));
+      if (id && uri) setRecording(id, await keepRecording(uri, id), Math.round(durationMs / 1000));
       if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
       else if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
     } catch {
@@ -267,17 +286,93 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       return { ...x, done: true, doneAt: dayKey(new Date()) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
     }));
   };
+  // 폰에서 목표 지우기 (녹음 파일도). 연습한 시간은 기록에 남김
+  const dropGoal = (id: string) => {
+    if (selectedId === id) stopListening();
+    if (timer?.goalId === id) stopTimer();
+    deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
+    setGoals((prev) => prev.filter((g) => g.id !== id));
+  };
+  // 서버 응답을 기다린 뒤에 지울 때는 그때의 최신 화면 상태로 지워야 해서 ref 로 들고 있음
+  const dropGoalRef = useRef(dropGoal);
+  useEffect(() => { dropGoalRef.current = dropGoal; });
+  // 1.1 나눔: 나눈 글을 먼저 지우고(이미 없으면 그냥 통과), 성공하면 폰에서도 지움. 실패하면 목표는 남겨 둠
+  const removeWithPost = async (id: string, postId: string) => {
+    try {
+      await deletePost(postId);
+    } catch (e) {
+      if (serverErrorCode(e) !== 'not_found') return showDialog(t(sharingErrorMessage(e)));
+    }
+    dropGoalRef.current(id);
+  };
   const remove = (id: string) => {
     if (recordingId === id || countingId === id) return showDialog(t('녹음 중에는 지울 수 없어요'), t('먼저 녹음을 멈춰 주세요.'));
+    const goal = goals.find((g) => g.id === id);
+    if (SHARING_ENABLED && goal?.share) {
+      const share = goal.share;
+      const cancel = { text: t('취소'), style: 'cancel' as const };
+      const phoneOnly = { text: t('폰에서만 지우기'), style: 'destructive' as const, onPress: () => dropGoal(id) };
+      if (canManageShare(goal, auth.userId)) {
+        return showDialog(t('나눈 목표예요'), t('폰에서만 지울까요, 나눈 글까지 지울까요?'), [
+          cancel, phoneOnly,
+          { text: t('나눈 글까지 지우기'), style: 'destructive', onPress: () => { void removeWithPost(id, share.postId); } },
+        ]);
+      }
+      // 다른 계정(또는 로그아웃 상태)으로 나눈 글은 여기서 지울 수 없음
+      return showDialog(t('나눈 목표예요'), t('다른 계정으로 나눈 글이라 폰에서만 지울 수 있어요'), [cancel, phoneOnly]);
+    }
     showDialog(t('이 목표를 지울까요?'), t('녹음도 함께 지워져요.'), [
       { text: t('취소'), style: 'cancel' },
-      { text: t('지우기'), style: 'destructive', onPress: () => {
-        if (selectedId === id) stopListening();
-        if (timer?.goalId === id) stopTimer(); // 연습한 시간은 기록에 남김
-        deleteRecording(goals.find((g) => g.id === id)?.recordingUri);
-        setGoals((prev) => prev.filter((g) => g.id !== id));
-      } },
+      { text: t('지우기'), style: 'destructive', onPress: () => dropGoal(id) },
     ]);
+  };
+
+  // 1.1 나눔 시트가 바꾼 목표 반영: 나눔 기록(share)·공개 범위만 최신 목표에 덮어씀 (그사이 바뀐 녹음·도장 등은 지키기)
+  const saveShared = useCallback((saved: Goal) => {
+    setGoals((prev) => prev.map((g) => {
+      if (g.id !== saved.id) return g;
+      const next = { ...g, visibility: saved.visibility };
+      if (saved.share) next.share = saved.share;
+      else delete next.share;
+      return next;
+    }));
+    setSyncTick((n) => n + 1); // 서버 상태(좋아요 수 등)를 다시 불러옴
+  }, []);
+  const shareGoal = shareId ? goals.find((g) => g.id === shareId) ?? null : null;
+
+  // 1.1 나눔: 목표 탭이 보이고 나눔 준비가 끝났으면, 내가 나눈 글들의 서버 상태를 불러와 반영
+  // (범위·팀이 다른 곳에서 바뀌었으면 따라가고, 서버에서 지워진 글이면 share 를 뺌)
+  const userId = auth.userId;
+  const gateReady = sharing.gate === 'ready';
+  const ownedKey = useMemo(() => (SHARING_ENABLED && userId
+    ? goals.filter((g) => g.share?.ownerId === userId).map((g) => g.share!.postId).sort().join(',')
+    : ''), [goals, userId]);
+  useEffect(() => {
+    if (!SHARING_ENABLED || !active || !loaded || !gateReady || !userId || !ownedKey) return;
+    let cancelled = false;
+    const asked = ownedKey.split(',');
+    getMyPostStats(asked).then((stats) => {
+      if (cancelled) return;
+      setPostStats({ userId, stats });
+      const askedSet = new Set(asked);
+      setGoals((prev) => {
+        let changed = false;
+        const next = prev.map((g) => {
+          // 물어본 글만 반영 (그사이 새로 만든 글을 '서버에 없음'으로 오해해서 지우지 않게)
+          if (!g.share || g.share.ownerId !== userId || !askedSet.has(g.share.postId)) return g;
+          const st = stats[g.share.postId];
+          const ng = applyServerStats(g, st && { visibility: st.visibility, teamId: st.teamId, status: st.status });
+          if (ng !== g) changed = true;
+          return ng;
+        });
+        return changed ? next : prev;
+      });
+    }).catch(() => {}); // 인터넷이 안 되면 다음에 다시
+    return () => { cancelled = true; };
+  }, [active, loaded, gateReady, userId, ownedKey, syncTick]);
+  const likeCountOf = (g: Goal): number | null => {
+    if (!gateReady || !g.share || !postStats || postStats.userId !== userId) return null;
+    return postStats.stats[g.share.postId]?.likeCount ?? null;
   };
 
   const busy = !!recordingId || !!countingId;
@@ -292,7 +387,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion]}
+            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
@@ -326,6 +421,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
                 onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
+                shareState={SHARING_ENABLED ? goalShareState(item, userId) : 'none'} likeCount={SHARING_ENABLED ? likeCountOf(item) : null}
+                onShare={() => { setShareId(item.id); setShareOpen(true); }}
               />
             )}
           />
@@ -334,6 +431,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countInBeats(countIn)} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
         {SHARING_ENABLED && <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />}
+        {SHARING_ENABLED && (
+          <ShareSheet visible={shareOpen && !!shareGoal} goal={shareGoal} onClose={() => setShareOpen(false)} onSaved={saveShared} />
+        )}
         <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}

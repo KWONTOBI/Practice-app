@@ -1,14 +1,41 @@
 <!-- Supabase 대시보드 > Authentication > Emails > Templates 에서
-     "Magic link" 와 "Confirm sign up" 두 곳의 본문(Source)에 이 내용을 붙여넣기.
+     "Magic link" 와 "Confirm sign up" 두 곳의 본문(Source)에 이 내용을 붙여넣기. (1.1부터 두 곳 모두 이 새 내용이어야 함)
      제목(Subject): Practice and peace 인증번호 · Verification code
-     {{ .Token }} 자리에 Supabase가 매번 새로 만든 6자리 번호가 들어감 (직접 정하는 번호 아님) -->
+     {{ .Token }} 자리에 Supabase가 매번 새로 만든 6자리 번호가 들어감 (직접 정하는 번호 아님)
+     1.1 보호자 동의: 앱이 보호자 이메일로 번호를 보낼 때 사용자 정보(Data)에 guardian_only 표시를 붙임.
+     그 표시가 있는 메일에만 아래 노란 상자(동의 내용 요약)가 보임. 일반 로그인 메일은 예전과 같음.
+     주의: 이 주석 안에는 중괄호 두 개로 된 조건문을 쓰지 말 것 (Supabase가 주석 안 조건문도 해석해서 메일이 깨짐).
+     동의 요약 문장은 앱 보호자 화면(src/i18n/messages.ts)·docs/guardian.html과 같은 내용. 바꾸면 셋 다 바꾸기. -->
 <div style="font-family:-apple-system,'Apple SD Gothic Neo','Segoe UI',sans-serif;max-width:460px;margin:0 auto;padding:24px;background:#FFF7E2;border-radius:16px;color:#3B2F2F">
   <h2 style="margin:0 0 12px">🎵 Practice and peace</h2>
+  {{ if .Data.guardian_only }}
+  <div style="background:#FFFDF6;border:2px solid #FF9F1C;border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:14px;line-height:1.6">
+    <p style="margin:0 0 8px"><b>👨‍👩‍👧 자녀의 Practice and peace 나눔 가입에 대한 보호자 동의 확인 번호예요.</b></p>
+    <p style="margin:0 0 4px"><b>동의 내용 요약</b></p>
+    <ul style="margin:0 0 8px;padding-left:18px">
+      <li>모으는 정보 — 자녀: 이메일, 닉네임·주 악기, 제한이 풀리는 날(태어난 달로 계산), 나누기로 고른 녹음과 목표 내용, 좋아요·싫어요, 친구·팀, 신고·차단 기록 / 보호자: 이메일 (동의 확인용. 가려진 형태와 해시값(되돌리기 어려운 값)으로만 보관)</li>
+      <li>목적: 연습 녹음 나눔과 피드백, 안전한 운영(신고·차단)</li>
+      <li>보관 기간: 자녀가 탈퇴할 때까지. 동의를 철회하면 7일 안에 자녀 계정과 녹음을 지워요.</li>
+      <li>저장 위치: Supabase (미국 회사, 아시아 지역 서버)</li>
+      <li>동의하지 않을 권리: 동의하지 않아도 연습 기능은 모두 쓸 수 있고, 나눔만 못 해요.</li>
+      <li>만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 나눌 수 있어요. 어른이 먼저 친구 요청을 보낼 수도 없어요.</li>
+      <li>동의 철회·문의: everypracticeandpeace@gmail.com</li>
+    </ul>
+    <p style="margin:0 0 8px">전문: <a href="https://kwontobi.github.io/Practice-app/guardian.html" style="color:#3B2F2F">https://kwontobi.github.io/Practice-app/guardian.html</a></p>
+    <p style="margin:0 0 12px"><b>동의하지 않으시면 번호를 입력하지 마세요.</b></p>
+    <p style="margin:0 0 8px;color:#7A6A5F"><b>This is the guardian consent code for your child's sign-up to Sharing in Practice and peace.</b> We collect the child's email, nickname and main instrument, the date restrictions end (from the birth month), shared recordings and goals, likes and dislikes, friends and teams, and report and block records; and the guardian's email (only masked and hashed). Purpose: sharing practice and feedback, safety. Kept until the child deletes the account; if you withdraw consent, we delete the child's account and recordings within 7 days. Stored by Supabase (US company, servers in the Asia region). You may refuse: practice features still work, only Sharing doesn't. Children under 14 can't share with "Everyone", and adults can't send them friend requests first.</p>
+    <p style="margin:0;color:#7A6A5F"><b>If you do not consent, do not enter the code.</b></p>
+  </div>
+  {{ end }}
   <p style="margin:0 0 6px">앱에 아래 6자리 인증번호를 입력해 주세요.</p>
   <p style="margin:0 0 16px;color:#7A6A5F">Enter this 6-digit code in the app.</p>
   <p style="font-size:34px;font-weight:700;letter-spacing:8px;background:#FFFDF6;border:2px solid #3B2F2F;border-radius:12px;padding:12px;text-align:center;margin:0 0 16px">{{ .Token }}</p>
-  <p style="font-size:13px;color:#7A6A5F;margin:0">
+  <p style="font-size:13px;color:#7A6A5F;margin:0 0 10px">
     번호는 잠시 뒤 만료돼요. 직접 요청하지 않았다면 이 메일은 무시해 주세요.<br>
     The code expires soon. If you didn't request it, you can ignore this email.
+  </p>
+  <p style="font-size:13px;color:#7A6A5F;margin:0">
+    자녀의 가입 동의를 위해 받은 번호라면 동의 내용(앱 화면과 <a href="https://kwontobi.github.io/Practice-app/guardian.html" style="color:#7A6A5F">보호자 안내 전문</a>)을 먼저 읽어 주세요.<br>
+    If this code is for consenting to your child's sign-up, please read the consent details (in the app and the <a href="https://kwontobi.github.io/Practice-app/guardian.html" style="color:#7A6A5F">full guardian notice</a>) first.
   </p>
 </div>

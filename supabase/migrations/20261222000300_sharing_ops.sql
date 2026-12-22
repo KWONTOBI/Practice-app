@@ -1,0 +1,282 @@
+-- 1.1 나눔 ③ 운영: 계정 삭제 트리거(팀 넘기기), 자동 정리, 운영자 함수·뷰, 신고 알림, 매일 정리 예약(cron),
+--               그리고 맨 끝의 "마지막 권한 정리"
+-- 실행 순서: 000 → 100 → 200 → 이 파일(300). 여러 번 실행해도 안전해요.
+-- pg_cron 을 나중에 켰다면 이 파일을 한 번 더 실행하세요 (매일 정리 예약이 그때 생겨요).
+-- 설계 문서: supabase/SHARING.md (§A.5, §A.9)
+
+-- ① 계정 삭제 트리거: 앱 탈퇴, 대시보드에서 삭제, 동의 철회 후 운영자 삭제, 보호자 임시 계정 삭제 모두 이 길을 지남
+create or replace function private.on_auth_user_delete()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  -- 팀장인 팀은 가장 오래된 팀원에게 넘김 (혼자면 팀 삭제)
+  perform private.hand_over_teams(old.id);
+  -- 남은 녹음 파일 줄의 주인 표시를 비움 (예전 프로젝트의 owner FK 때문에 삭제가 실패하지 않게. UPDATE 라서 삭제 금지 장치에 안 걸림)
+  update storage.objects o set owner = null, owner_id = null
+  where o.bucket_id = 'recordings' and (o.owner = old.id or o.owner_id = old.id::text);
+  return old;
+end;
+$$;
+revoke all on function private.on_auth_user_delete() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_delete on auth.users;
+create trigger on_auth_user_delete before delete on auth.users
+  for each row execute function private.on_auth_user_delete();
+
+-- ② 자동 정리 (매일): 지운 개수를 돌려줌
+create or replace function private.purge_all()
+returns jsonb
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  n_drafts int;
+  n_tokens int;
+  n_rates int;
+  n_users int;
+begin
+  -- 24시간 지난 '업로드 중' 초안 (올라간 파일은 운영 뷰 mod_orphan_files 에 나타남)
+  delete from public.posts x where x.status = 'uploading' and x.created_at <= now() - interval '24 hours';
+  get diagnostics n_drafts = row_count;
+  -- 만료된 보호자 토큰
+  delete from private.guardian_tokens t where t.expires_at <= now();
+  get diagnostics n_tokens = row_count;
+  -- 2일 지난 횟수 기록
+  delete from private.rate_events r where r.at <= now() - interval '2 days';
+  get diagnostics n_rates = row_count;
+  -- 나눔 가입도 프로필도 없는 계정: 보호자 임시 계정은 1일, 그 밖은 7일 지나면 삭제
+  delete from auth.users u
+  where not exists (select 1 from private.member_status m where m.user_id = u.id)
+    and not exists (select 1 from public.profiles p where p.id = u.id)
+    and u.created_at <= now() - case when u.raw_user_meta_data ->> 'guardian_only' = 'true'
+                                     then interval '1 day' else interval '7 days' end;
+  get diagnostics n_users = row_count;
+  return jsonb_build_object('drafts', n_drafts, 'guardian_tokens', n_tokens,
+                            'rate_events', n_rates, 'users', n_users);
+end;
+$$;
+revoke all on function private.purge_all() from public, anon, authenticated;
+
+-- ③ 운영자용 (SQL Editor 에서 postgres 로 실행. 앱은 못 부름)
+
+-- 열린 신고 목록 (오래된 순): select * from private.mod_open_reports;
+create or replace view private.mod_open_reports with (security_invoker = true) as
+select r.post_id,
+       r.kind,
+       r.target_user_id,
+       pr.nickname as author_nickname,
+       max(r.post_title) as title,
+       p.audio_path,
+       count(distinct r.reporter_id) as reporters,
+       array_agg(distinct r.reason order by r.reason) as reasons,
+       min(r.created_at) as oldest_report_at,
+       private.is_minor(r.target_user_id) as author_is_minor
+from public.reports r
+left join public.posts p on p.id = r.post_id
+left join public.profiles pr on pr.id = r.target_user_id
+where r.status = 'open'
+group by r.post_id, r.kind, r.target_user_id, pr.nickname, p.audio_path,
+         case when r.post_id is null then r.post_title end
+order by min(r.created_at);
+
+-- 숨기기(true) / 숨김 풀기(false, 다시 자동 숨김 안 되게 review_locked)
+create or replace function private.mod_hide_post(p_post uuid, p_hide boolean)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.posts x where x.id = p_post for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if p_hide then
+    update public.posts x set hidden_at = coalesce(x.hidden_at, now()), hidden_reason = 'moderator'
+    where x.id = p_post;
+    update public.reports r set status = 'actioned', resolved_at = now()
+    where r.post_id = p_post and r.status = 'open';
+  else
+    update public.posts x set review_locked = true, hidden_at = null, hidden_reason = null
+    where x.id = p_post;
+    update public.reports r set status = 'dismissed', resolved_at = now()
+    where r.post_id = p_post and r.status = 'open';
+  end if;
+end;
+$$;
+revoke all on function private.mod_hide_post(uuid, boolean) from public, anon, authenticated;
+
+-- 글 삭제 → 파일 경로를 돌려줌 (운영자가 Storage 화면에서 그 파일을 지움). 신고 기록은 남음
+create or replace function private.mod_delete_post(p_post uuid)
+returns text
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  v_path text;
+begin
+  update public.reports r set status = 'actioned', resolved_at = now()
+  where r.post_id = p_post and r.status = 'open';
+  delete from public.posts x where x.id = p_post returning x.audio_path into v_path;
+  if v_path is null then
+    raise exception 'not_found';
+  end if;
+  return v_path;
+end;
+$$;
+revoke all on function private.mod_delete_post(uuid) from public, anon, authenticated;
+
+-- 정지 (p_until = 'infinity' 면 영구, null 이면 풀기)
+create or replace function private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  update private.member_status m set suspended_until = p_until, suspend_reason = left(p_reason, 200)
+  where m.user_id = p_user;
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+revoke all on function private.mod_suspend(uuid, timestamptz, text) from public, anon, authenticated;
+
+-- 보호자 동의 철회: 그 보호자 이메일로 동의한 자녀 모두 철회 + 자녀별 녹음 파일 이름
+-- 절차(store/CHECKLIST.md): 파일 삭제 → delete from auth.users where id = '<child_id>'; (7일 안)
+create or replace function private.mod_withdraw_consent(p_guardian_email text)
+returns table (child_id uuid, files text[])
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return query
+  with w as (
+    update private.guardian_consents g set withdrawn_at = coalesce(g.withdrawn_at, now())
+    where g.guardian_email_hash = private.email_hash(p_guardian_email)
+    returning g.child_id as cid
+  )
+  select w.cid,
+         coalesce((select array_agg(o.name order by o.name) from storage.objects o
+                   where o.bucket_id = 'recordings' and (storage.foldername(o.name))[1] = w.cid::text),
+                  '{}'::text[])
+  from w;
+end;
+$$;
+revoke all on function private.mod_withdraw_consent(text) from public, anon, authenticated;
+
+-- 금칙어 추가 (검사와 같은 방식으로 글자·숫자만 남긴 소문자로 저장)
+create or replace function private.mod_add_banned_term(p_term text)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  v text := lower(regexp_replace(coalesce(p_term, ''), '[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]', '', 'g'));
+begin
+  if char_length(v) not between 2 and 30 then
+    raise exception 'invalid_input';
+  end if;
+  insert into private.banned_terms (term) values (v) on conflict do nothing;
+end;
+$$;
+revoke all on function private.mod_add_banned_term(text) from public, anon, authenticated;
+
+-- 1일 지난, 글이 없는 녹음 파일 (매주 확인해서 Storage 화면에서 지움)
+create or replace view private.mod_orphan_files with (security_invoker = true) as
+select o.name, o.created_at, (o.metadata ->> 'size')::bigint as size_bytes
+from storage.objects o
+where o.bucket_id = 'recordings'
+  and o.created_at <= now() - interval '1 day'
+  and not exists (select 1 from public.posts p where p.audio_path = o.name)
+order by o.created_at;
+
+-- ④ 신고 알림 (선택): pg_net + Vault 의 report_webhook_url 이 있을 때만. 없거나 실패해도 신고는 그대로 저장
+--    알림 본문에는 제목·닉네임 같은 개인정보를 넣지 않음
+create or replace function private.notify_new_report()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  begin
+    if exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+               where n.nspname = 'net' and p.proname = 'http_post')
+       and pg_catalog.to_regclass('vault.decrypted_secrets') is not null then
+      execute 'select net.http_post(url := (select decrypted_secret from vault.decrypted_secrets where name = ''report_webhook_url''), body := $1)'
+        using jsonb_build_object('content', '새 신고 · 사유 ' || new.reason || ' · 대시보드 확인');
+    end if;
+  exception when others then
+    null;
+  end;
+  return null;
+end;
+$$;
+revoke all on function private.notify_new_report() from public, anon, authenticated;
+
+drop trigger if exists notify_new_report on public.reports;
+create trigger notify_new_report after insert on public.reports
+  for each row execute function private.notify_new_report();
+
+-- ⑤ 매일 정리 예약 (pg_cron 이 켜져 있을 때만. 같은 이름이면 덮어씀)
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('pp-purge-daily', '23 18 * * *', 'select private.purge_all()');
+  end if;
+end $$;
+
+-- ⑥ 마지막 권한 정리 (이 파일 맨 끝에 있어야 함)
+revoke create on schema public from public, anon, authenticated;
+revoke all on all tables in schema public from anon;
+-- 1.1 새 public 표는 앱이 직접 못 읽고 못 씀 (서버 함수로만)
+revoke all on table public.friend_requests, public.friendships, public.blocks, public.teams,
+  public.team_members, public.posts, public.reactions, public.reports from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+-- profiles 는 authenticated 에 select·insert·update 유지 (000 파일)
+revoke all on all tables in schema private from public, anon, authenticated;
+revoke all on all sequences in schema private from public, anon, authenticated;
+revoke all on all functions in schema public from public, anon, authenticated;
+revoke all on all functions in schema private from public, anon, authenticated;
+
+-- 앱(로그인한 사람)이 부를 수 있는 서버 함수: 딱 이 32개
+grant execute on function
+  public.register_member(text, text),
+  public.accept_terms(text),
+  public.create_guardian_consent(text, text),
+  public.my_sharing_status(),
+  public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int),
+  public.finish_post(uuid),
+  public.update_post_audience(uuid, text, uuid),
+  public.delete_post(uuid),
+  public.my_orphan_files(),
+  public.get_feed(text, uuid, text, uuid, int),
+  public.my_post_stats(uuid[]),
+  public.set_reaction(uuid, text),
+  public.my_reaction_stats(),
+  public.send_friend_request(text),
+  public.respond_friend_request(uuid, boolean),
+  public.cancel_friend_request(uuid),
+  public.remove_friend(uuid),
+  public.list_friends(),
+  public.create_team(text),
+  public.join_team(text),
+  public.leave_team(uuid),
+  public.remove_team_member(uuid, uuid),
+  public.rotate_team_code(uuid),
+  public.delete_team(uuid),
+  public.list_my_teams(),
+  public.list_team_members(uuid),
+  public.block_user(uuid),
+  public.unblock_user(uuid),
+  public.list_blocked(),
+  public.report_post(uuid, text),
+  public.report_user(uuid, text),
+  public.delete_my_account()
+to authenticated;
+
+-- 저장소 정책이 부르는 private 함수 2개 (정책은 부르는 사람 권한으로 실행돼서 필요)
+grant execute on function private.can_view_audio(text), private.can_attach_audio(text) to authenticated;
+-- supabase_realtime 발행에는 아무 표도 넣지 않음

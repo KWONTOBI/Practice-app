@@ -2,6 +2,8 @@
 // 함수들은 실패하면 오류를 던지고, 화면이 authErrorMessage 로 한국어 안내를 보여 줌.
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { SHARING_ENABLED } from '../features';
+import { removeAllMyFiles } from '../sharing/api';
 import { isConfigured, supabase } from './supabase';
 import { parseProfile, Profile } from './profile';
 
@@ -9,6 +11,7 @@ type Auth = {
   configured: boolean; // .env 에 서버 주소가 있는지
   ready: boolean; // 저장된 로그인 상태를 다 불러왔는지
   email: string | null; // 로그인했으면 이메일
+  userId: string | null; // 로그인했으면 계정 id (1.1 나눔: 내가 나눈 목표인지 확인용)
   profile: Profile | null;
   profileLoading: boolean;
   profileError: boolean; // 프로필을 못 불러옴 (인터넷 등)
@@ -89,8 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // 회원 탈퇴: 서버 함수가 계정+프로필을 지우고, 이 기기의 로그인 기록도 지움
+  // 1.1 나눔: 그 전에 내 녹음 파일을 먼저 지움 (서버 SQL은 파일을 못 지움). 실패해도 탈퇴는 진행
   const deleteAccount = useCallback(async () => {
     const client = need();
+    if (SHARING_ENABLED) await removeAllMyFiles().catch(() => {});
     const { error } = await client.rpc('delete_my_account');
     if (error) throw error;
     await client.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -102,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     configured: isConfigured,
     ready: !isConfigured || sessionReady,
     email: session?.user.email ?? null,
+    userId,
     profile: mine?.profile ?? null,
     profileLoading: !!userId && !mine,
     profileError: !!mine?.error,

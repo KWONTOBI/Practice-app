@@ -5,6 +5,7 @@
 import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
 import type { RigSettings } from './rig';
+import { SHARING_ENABLED } from '../features';
 
 export const TONE_SUPPORTED = true;
 export const NAM_SUPPORTED = false;
@@ -206,8 +207,10 @@ export async function openToneSession(rig: RigSettings, files: RigFiles): Promis
   const dest = chain.ctx.createMediaStreamDestination();
   chain.output.connect(dest);
   const opts: MediaRecorderOptions = { audioBitsPerSecond: 128000 };
-  // 크롬·엣지는 webm, 사파리는 mp4
-  const type = ['audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
+  // 크롬·엣지는 webm, 사파리는 mp4.
+  // 1.1 나눔이 켜져 있으면 아이폰에서도 재생되는 AAC(mp4)를 먼저 시도 (useToneRecorder.ts 의 일반 녹음과 같은 목록)
+  const formats = SHARING_ENABLED ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm'] : ['audio/webm', 'audio/mp4'];
+  const type = formats.find((m) => MediaRecorder.isTypeSupported(m));
   if (type) opts.mimeType = type;
   let rec: MediaRecorder;
   try {

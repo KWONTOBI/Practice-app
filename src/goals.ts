@@ -23,6 +23,17 @@ export type GoalDetails = {
   lickFrom?: LickSource;
 };
 
+/** 1.1 나눔: 이 목표를 서버에 나눈 기록 (폰에만 저장) */
+export type GoalShare = {
+  postId: string;
+  ownerId: string; // 나눈 사람(로그인 계정) id
+  visibility: '친구만' | '우리팀만' | '모두';
+  teamId: string | null;
+  recordingUri: string; // 나눌 때의 녹음 (바뀌면 '새 녹음' 상태)
+  status: 'uploading' | 'ready';
+  sharedAt: string; // ISO
+};
+
 export type Goal = {
   id: string;
   title: string;
@@ -33,11 +44,15 @@ export type Goal = {
   date: string;
   details?: GoalDetails;
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
+  recordingSec?: number; // 녹음 길이(초). 나눌 때 서버에 보냄
   doneAt?: string; // 도장 받은 날 'YYYY-MM-DD' (연속 기록·달력용. 옛 데이터엔 없어서 date로 대신함)
   practiceSec?: number; // ⏱ 타이머로 연습한 시간 합계(초)
+  share?: GoalShare; // 1.1 나눔 기록
 };
 
 export const TITLE_MAX = 60;
+/** 상세 입력칸 최대 글자 (서버 valid_details 와 같음) */
+export const DETAIL_MAX = 100;
 
 /** 악기 목록 (목표 만들기·프로필이 같이 씀). '기타'는 "그 밖의 것"이라 직접 입력 */
 export const OTHER_INSTRUMENT = '기타';
@@ -107,7 +122,8 @@ export function describeGoal(type: string, d?: GoalDetails, t: Translate = koT):
   return '';
 }
 
-function toDetails(v: unknown): GoalDetails | undefined {
+/** 저장된(또는 서버에서 받은) 상세 정보를 안전하게 읽음. 이상한 칸은 버림 */
+export function toDetails(v: unknown): GoalDetails | undefined {
   if (typeof v !== 'object' || v === null) return undefined;
   const r = v as Record<string, unknown>;
   const out: GoalDetails = {};
@@ -116,11 +132,38 @@ function toDetails(v: unknown): GoalDetails | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+const SHARE_VISIBILITY = ['친구만', '우리팀만', '모두'] as const;
+
+// 나눔 기록은 모든 칸이 맞는 모양일 때만 읽음 (하나라도 이상하면 버림)
+function toShare(v: unknown): GoalShare | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const s = v as Record<string, unknown>;
+  if (![s.postId, s.ownerId, s.recordingUri, s.sharedAt].every(isText)) return undefined;
+  const visibility = SHARE_VISIBILITY.find((x) => x === s.visibility);
+  if (!visibility) return undefined;
+  if (s.teamId !== null && !isText(s.teamId)) return undefined;
+  if (s.status !== 'uploading' && s.status !== 'ready') return undefined;
+  return {
+    postId: s.postId as string,
+    ownerId: s.ownerId as string,
+    visibility,
+    teamId: s.teamId as string | null,
+    recordingUri: s.recordingUri as string,
+    status: s.status,
+    sharedAt: s.sharedAt as string,
+  };
+}
+
+const positiveSec = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && Math.round(v) >= 1 ? Math.round(v) : undefined;
+
 function toGoal(v: unknown): Goal | null {
   if (typeof v !== 'object' || v === null) return null;
   const g = v as Record<string, unknown>;
   if (![g.id, g.title, g.type, g.instrument, g.visibility, g.date].every(isText)) return null;
   const details = toDetails(g.details);
+  const recordingSec = positiveSec(g.recordingSec);
+  const share = toShare(g.share);
   return {
     id: g.id as string,
     title: g.title as string,
@@ -131,8 +174,10 @@ function toGoal(v: unknown): Goal | null {
     done: g.done === true,
     ...(details ? { details } : {}),
     ...(isText(g.recordingUri) ? { recordingUri: g.recordingUri } : {}),
+    ...(recordingSec !== undefined ? { recordingSec } : {}),
     ...(g.done === true && typeof g.doneAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
     ...(typeof g.practiceSec === 'number' && Number.isFinite(g.practiceSec) && g.practiceSec > 0 ? { practiceSec: Math.round(g.practiceSec) } : {}),
+    ...(share ? { share } : {}),
   };
 }
 
