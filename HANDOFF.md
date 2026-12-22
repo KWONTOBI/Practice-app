@@ -33,7 +33,16 @@
   - NAM: 2칸(A·B), 칸마다 Full/Lite. A만 / 75:25 / 50:50 / 25:75 / B만 섞기 (사용자 결정). Lite = 작은 모델이 들어 있는 .nam(SlimmableContainer)이면 가장 작은 것, 아니면 절반 샘플레이트로 계산(고음 조금 줄어듦). 모델 크기(loudness)를 -18dB로 맞춤 (음량만)
   - NAM·IR 둘 다 끄면 깨끗한 마이크 소리 (바이올린·보컬 등 인터페이스 마이크용)
   - 폰 마이크 + 폰 스피커로 '들어보기'는 막음 (하울링). 녹음할 때 Rig 소리로 녹음 켜기/끄기, 녹음 중 내 소리 듣기
-  - 웹: IR·미터만, NAM은 "준비 중" (④ WASM 단계). 안드로이드는 아직 Rig 버튼 없음
+  - 웹: IR·미터만, NAM은 "준비 중" (④ WASM 단계). 안드로이드는 2026-12-22부터 NAM·IR·녹음·내 소리 듣기 모두 있음 (AUv3만 없음, 실제 폰 확인 전)
+  - 안드로이드 엔진 (2026-12-22, 사용자 동의로 Oboe 추가. `com.google.oboe:oboe:1.11.2`, Apache-2.0): modules/practice-tone/android
+    - 계산(NAM·IR)은 ios/cpp·ios/third_party를 그대로 같이 컴파일. android/src/main/cpp에는 입출력만: RigEngine(Oboe), RigIo.hpp(채널 고르기·듣기용 통·WAV 읽기), AacWriter(.m4a 저장), jni(코틀린 연결)
+    - 입력과 출력을 따로 엶 → 이어폰 쪽에 문제가 나도 녹음은 안 끊김. 늘 48kHz (장치가 다르면 Oboe가 바꿔 줌)
+    - 장치를 꽂고 빼면 자동으로 다시 연결. 전화·마이크 차단·앱이 뒤로 가서 완전 무음이 1.5초 넘으면 '끊긴 녹음'으로 알림
+    - 오디오 포커스(다른 앱 소리 멈추기)는 요청 안 함: 요청하면 우리 메트로놈도 같이 멈춤
+    - 확인함(컨테이너): 실제 APK 빌드(릴리스, arm64) 성공, 4가지 기기 종류 컴파일 성공, APK 안에 libpractice_tone·liboboe·libc++_shared가 다 있음, 16KB 정렬. **실제 안드로이드 폰에서 소리는 아직 확인 못 함**
+    - 주의: liboboe.so는 우리 모듈만 넣음. build.gradle의 excludes에 넣으면 앱이 Rig를 켤 때 꺼짐 (2026-12-22 APK를 열어 보다 발견해 고침)
+    - 폰에서 확인할 것: ① 폰 마이크로 입력 켜기 → 미터 ② 유선 이어폰 꽂고 🎧 내 소리 듣기(지지직·늦음) ③ NAM·IR 켜고 녹음 → 재생 ④ 오디오 인터페이스 꽂기·빼기 ⑤ 메트로놈과 같이 녹음 ⑥ 녹음 중 전화
+    - 테스트: `bash modules/practice-tone/test/run.sh` 안의 rig_io_test (통이 시계 차이에도 안 끊기는지, WAV 종류, 채널 고르기)
   - 설정 practice-app/rig/v1 (보관함 id로 기억). 보관함에서 지운 파일은 Rig에서도 빠짐
 - 📚 보관함 (2026-12-22, 사용자 요청 "껐다 켜도 사라지지 않게, 폴더로 관리"): 🎵 음악·🧠 NAM·🔊 IR을 종류별 폴더로, 태그는 종류 상관없이 여러 개 (예: 곡 이름 태그로 그 곡 연습에 쓴 파일 묶기, 사용자 결정)
   - src/library/library.ts(순수 계산, `node src/library.test.ts`), LibraryProvider(앱 전체에서 같이 씀), LibrarySheet(LibraryPanel은 Rig 창 안에 넣어 씀 — 창 위에 창은 아이폰에서 안 열릴 때가 있어서)
@@ -41,8 +50,8 @@
   - 예전 톤 IR(아이폰 Application Support/PracticeTone/ir.wav, 웹 'practice-and-peace-tone')은 옮기지 않음 (시험용 파일뿐이었음). 다시 넣으면 됨
 - (예전 기록) 🎛 톤 ②-a: IR 파일(.wav) → 섞는 양(25~100%)·음량(-12~+6dB) → 🎧 들어보기 → 녹음에 입히기
   - 웹·윈도우: src/tone/live.web.ts (마이크 → 두 채널 합치기 → 원래 소리+ConvolverNode → 음량 → MediaRecorder). 리미터·EQ 없음, 너무 크면(0.99 이상) 경고만
-  - 아이폰·아이패드(2026-12-22, ②-a, **개발용 빌드를 새로 만들어야 보임**): src/tone/live.ts → 네이티브 모듈 modules/practice-tone (같은 함수 이름). 모듈이 없는 빌드·안드로이드에선 톤 버튼이 안 보임
-    - ios/cpp/ToneDsp: 순수 C++ 계산(안드로이드도 같이 쓸 예정). prepareIr(tone.ts와 같은 규칙), 컨볼버(앞 128 조각 + 뒤 2048 조각 FFT), 섞기·음량(20ms 부드럽게), 너무 큰 소리 표시만. 128개(2.7ms) 늦게 나옴
+  - 아이폰·아이패드(2026-12-22, ②-a, **개발용 빌드를 새로 만들어야 보임**): src/tone/live.ts → 네이티브 모듈 modules/practice-tone (같은 함수 이름). 모듈이 없는 빌드(Expo Go·예전 개발용 빌드)에선 버튼이 안 보임
+    - ios/cpp/ToneDsp: 순수 C++ 계산(안드로이드도 같이 씀). prepareIr(tone.ts와 같은 규칙), 컨볼버(앞 128 조각 + 뒤 2048 조각 FFT), 섞기·음량(20ms 부드럽게), 너무 큰 소리 표시만. 128개(2.7ms) 늦게 나옴
     - ios/PTToneEngine.mm: AVAudioEngine 마이크(SinkNode) → ToneCore → 녹음 .m4a(ExtAudioFileWriteAsync) + 통 → 이어폰(SourceNode). 오디오 세션 playAndRecord·measurement(말소리 처리 끔)·스피커 기본·블루투스는 듣기만, 버퍼 5ms. 끝나면 세션 원래대로. 이어폰 꽂고 빼면 다시 연결
     - ios/PracticeToneModule.swift: IR은 Application Support/PracticeTone/ir.wav 하나, 녹음은 Documents/ToneRecordings/tone-시각.m4a. 0.05초마다 너무 큰 소리 확인 → onClip
     - 테스트(컴퓨터): `bash modules/practice-tone/test/run.sh` → 컨볼루션 = 직접 계산, C++ prepareIr = TypeScript, 10초 스테레오 IR CPU 약 3%
@@ -50,7 +59,7 @@
   - 너무 큰 소리: 들어보기 중엔 빨간 경고, 녹음 뒤엔 '녹음 소리가 너무 컸어요' 알림 (AnalyserNode로 재기만 함, 소리는 안 바꿈)
   - (예전) IR 파일 IndexedDB 'practice-and-peace-tone', 설정 practice-app/tone/v1 → 지금은 📚 보관함·practice-app/rig/v1
   - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
-  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM + Rig + 보관함 (코드 완료, 아이폰 확인 전) → ②-d AUv3 불러오기 (코드 완료, 아이폰 확인 전) ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM + Rig + 보관함 (코드 완료, 아이폰 확인 전) → ②-d AUv3 불러오기 (코드 완료, 아이폰 확인 전) ③ 안드로이드: 같은 C++ 엔진 + Oboe (코드 완료, 실제 폰 확인 전) ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
   - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)

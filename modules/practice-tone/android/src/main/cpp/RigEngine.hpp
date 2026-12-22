@@ -1,0 +1,105 @@
+// 🎸 안드로이드 Rig 엔진 (Oboe = 구글의 빠른 소리 입출력 도구)
+//   입력(폰 마이크·오디오 인터페이스) → RigCore(NAM·IR, 아이폰과 같은 코드) → 녹음(AacWriter) / 이어폰(MonitorRing)
+// - 늘 48kHz로 계산 (NAM 모델 대부분이 48kHz). 장치가 44.1kHz면 Oboe가 바꿔 줌 → 장치를 바꿔도 다시 불러올 필요 없음
+// - 장치를 꽂고 빼면 restart(): 파일·모델은 그대로 두고 입출력만 다시 엶
+// - load·start·restart·stop은 한 줄(queue)에서 차례로만. set·meter·startRecording은 아무 때나
+#pragma once
+
+#include <oboe/Oboe.h>
+
+#include <chrono>
+#include <memory>
+#include <string>
+
+#include "AacWriter.hpp"
+#include "RigDsp.hpp"
+#include "RigIo.hpp"
+
+namespace ptone {
+
+struct Devices {
+  int inputId = 0;        // 0 = 기기가 알아서
+  int inputChannels = 1;  // 이 장치의 입력 채널 수
+  int outputId = 0;
+  bool unprocessed = false;  // 말소리용 처리를 끈 마이크를 쓸 수 있는 기기인지
+};
+
+/** IR 파일 읽기 + 준비 (rate > 0이면 그 샘플레이트로 바꿔서). 실패하면 이유 */
+std::string loadIrFile(const std::string& path, double rate, PreparedIr& ir);
+
+class RigEngine {
+ public:
+  static constexpr int kRate = 48000;
+  RigEngine();
+  ~RigEngine();
+
+  RigCore& core() { return core_; }
+  std::string loadIr(const std::string& path, PreparedIr& ir);
+  void clearIr();
+  void setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor, int channel);
+
+  /** 켜기. recordPath가 비어 있지 않으면 녹음 파일도 준비. 실패하면 이유 */
+  std::string start(const std::string& recordPath, const Devices& d);
+  /** 입출력 다시 열기 (장치가 바뀜·끊김) */
+  bool restart(const Devices& d);
+  void startRecording();
+  /** 끄고 녹음 마무리. 재생할 수 있는 녹음 파일이 만들어졌으면 true */
+  bool stop();
+
+  /** 장치가 빠져서 입력이나 출력이 멈춤 → restart 해야 함 */
+  bool dead() const { return deadGen_->load() == gen_.load(); }
+  bool interrupted() const { return interrupted_.load(); }
+  bool recordClipped() const { return recClip_.load(); }
+  bool takeClip() { return uiClip_.exchange(false); }
+  const ChannelPicker& picker() const { return picker_; }
+  int inputDevice() const { return inputId_.load(); }
+  int outputDevice() const { return outputId_.load(); }
+
+ private:
+  struct Input : oboe::AudioStreamDataCallback {
+    explicit Input(RigEngine& e) : e(e) {}
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) override;
+    RigEngine& e;
+  };
+  struct Output : oboe::AudioStreamDataCallback {
+    explicit Output(RigEngine& e) : e(e) {}
+    oboe::DataCallbackResult onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) override;
+    RigEngine& e;
+  };
+  /// 장치가 빠졌다는 알림. 엔진을 끈 뒤에 늦게 올 수도 있어서 엔진을 직접 가리키지 않음.
+  /// 몇 번째로 연 입출력의 알림인지도 적어서, 이미 다시 연 뒤에 온 옛 알림은 무시
+  struct Errors : oboe::AudioStreamErrorCallback {
+    Errors(std::shared_ptr<std::atomic<int>> d, int g) : deadGen(std::move(d)), gen(g) {}
+    void onErrorAfterClose(oboe::AudioStream*, oboe::Result) override { deadGen->store(gen); }
+    std::shared_ptr<std::atomic<int>> deadGen;
+    int gen;
+  };
+
+  void receive(const float* in, int stride, int frames);
+  bool openStreams(const Devices& d);
+  void closeStreams();
+
+  RigCore core_{double(kRate)};
+  ChannelPicker picker_;
+  MonitorRing ring_;
+  std::vector<float> mono_ = std::vector<float>(kChunk, 0.f);
+  std::vector<float> L_ = std::vector<float>(kChunk, 0.f);
+  std::vector<float> R_ = std::vector<float>(kChunk, 0.f);
+  int silentRun_ = 0;  // 입력이 완전히 0인 채로 지난 개수
+
+  std::shared_ptr<Input> inputCb_;
+  std::shared_ptr<Output> outputCb_;
+  std::shared_ptr<std::atomic<int>> deadGen_ = std::make_shared<std::atomic<int>>(-1);
+  std::atomic<int> gen_{0};
+  std::shared_ptr<oboe::AudioStream> in_, out_;
+  std::unique_ptr<oboe::LatencyTuner> tuner_;
+  std::unique_ptr<AacWriter> writer_;
+
+  std::atomic<bool> monitor_{false}, recording_{false}, irOn_{true}, irStereo_{false};
+  std::atomic<bool> interrupted_{false}, uiClip_{false}, recClip_{false};
+  std::atomic<int> inputId_{0}, outputId_{0};
+  std::atomic<int64_t> lastInputMs_{0};
+  bool started_ = false;
+};
+
+}  // namespace ptone

@@ -534,7 +534,7 @@ export const id: Dict = {
   'A만': 'Hanya A',
   'B만': 'Hanya B',
   'Full은 원래 소리 그대로, Lite는 배터리·열을 아끼는 가벼운 계산이에요.': 'Full menjaga suara asli, Lite hitungan ringan yang hemat baterai dan panas.',
-  'NAM은 아직 아이폰·아이패드 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'Saat ini NAM hanya ada di aplikasi iPhone/iPad. Di sini masih disiapkan.',
+  'NAM은 아직 휴대폰·태블릿 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'Saat ini NAM hanya ada di aplikasi ponsel dan tablet. Di sini masih disiapkan.',
   '캐비닛': 'kabinet',
   'IR 불러오기': 'Muat IR',
   '녹음할 때 Rig 소리로 녹음': 'Rekam dengan suara Rig',

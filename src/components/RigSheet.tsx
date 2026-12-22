@@ -1,5 +1,5 @@
 // 🎸 Rig 창: 입력(인터페이스·폰 마이크) 확인 + 데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 음량 → 들어보기·녹음
-// 아이폰·아이패드: live.ts (네이티브 엔진), 웹: live.web.ts (IR만, NAM은 준비 중)
+// 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (IR만, NAM은 준비 중)
 // 🔌 다른 앱 효과(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -367,7 +367,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
           )}
         </>
       ) : (
-        <CText style={s.small}>{t('NAM은 아직 아이폰·아이패드 앱에서만 돼요. 이곳에서는 준비 중이에요.')}</CText>
+        <CText style={s.small}>{t('NAM은 아직 휴대폰·태블릿 앱에서만 돼요. 이곳에서는 준비 중이에요.')}</CText>
       )}
 
       {/* ---------- IR */}

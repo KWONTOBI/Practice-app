@@ -1,4 +1,5 @@
-// 🎸 Rig 네이티브 모듈 (아이폰·아이패드). 이 모듈이 없는 빌드(예전 개발용 빌드·Expo Go·안드로이드)에서는 null
+// 🎸 Rig 네이티브 모듈 (아이폰·아이패드·안드로이드). 이 모듈이 없는 빌드(예전 개발용 빌드·Expo Go)에서는 null
+// AUv3(listAudioUnits·loadAu·showAuView)는 애플 기기만: 안드로이드에서는 빈 목록·실패를 돌려줌
 import { requireOptionalNativeModule, type NativeModule } from 'expo';
 
 export type IrReason = 'empty' | 'tooLong' | 'silent' | 'notAudio' | 'stopped';

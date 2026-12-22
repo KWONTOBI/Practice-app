@@ -27,6 +27,8 @@ objs=("$build/libnam.a")
 
 c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
 c++ "${flags[@]}" -Wall -Wextra -o "$out/rig_dsp_test" "$here/rig_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
+c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/rig_io_test" "$here/rig_io_test.cpp"  # 안드로이드 부품
+"$out/rig_io_test"
 "$out/tone_dsp_test" | tee "$out/cpp.txt"
 "$out/rig_dsp_test" "$here/models"
 node --no-warnings "$here/prepare_ref.ts" > "$out/ts.txt"

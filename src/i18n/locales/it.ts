@@ -534,7 +534,7 @@ export const it: Dict = {
   'A만': 'Solo A',
   'B만': 'Solo B',
   'Full은 원래 소리 그대로, Lite는 배터리·열을 아끼는 가벼운 계산이에요.': 'Full mantiene il suono originale; Lite è più leggero e risparmia batteria e calore.',
-  'NAM은 아직 아이폰·아이패드 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'Per ora NAM funziona solo nell\'app per iPhone/iPad. Qui arriverà più avanti.',
+  'NAM은 아직 휴대폰·태블릿 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'Per ora NAM funziona solo nell\'app per telefono e tablet. Qui arriverà più avanti.',
   '캐비닛': 'cassa',
   'IR 불러오기': 'Carica IR',
   '녹음할 때 Rig 소리로 녹음': 'Registra con il suono del Rig',

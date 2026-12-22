@@ -1,0 +1,127 @@
+// Kotlin(RigEngine.kt) ↔ C++(RigEngine.hpp) 다리
+// 파일 주소는 글자 대신 바이트(UTF-8)로 받음: 이모지가 든 이름도 깨지지 않게
+#include <jni.h>
+
+#include <string>
+
+#include "RigEngine.hpp"
+
+using namespace ptone;
+
+namespace {
+
+std::string bytes(JNIEnv* env, jbyteArray a) {
+  if (!a) return "";
+  std::string s(size_t(env->GetArrayLength(a)), '\0');
+  env->GetByteArrayRegion(a, 0, jsize(s.size()), reinterpret_cast<jbyte*>(s.data()));
+  return s;
+}
+
+/// 여러 값을 글자 목록으로 돌려줌. 이유(영어)에 이상한 글자가 있으면 ?로 (자바 글자로 바꿀 때 앱이 멈추지 않게)
+jobjectArray strings(JNIEnv* env, std::initializer_list<std::string> v) {
+  jclass cls = env->FindClass("java/lang/String");
+  jobjectArray arr = env->NewObjectArray(jsize(v.size()), cls, nullptr);
+  jsize i = 0;
+  for (std::string s : v) {
+    for (char& c : s)
+      if (uint8_t(c) < 0x20 || uint8_t(c) > 0x7e) c = '?';
+    jstring j = env->NewStringUTF(s.c_str());
+    env->SetObjectArrayElement(arr, i++, j);
+    env->DeleteLocalRef(j);
+  }
+  return arr;
+}
+
+std::string flag(bool b) { return b ? "1" : "0"; }
+RigEngine* eng(jlong h) { return reinterpret_cast<RigEngine*>(h); }
+Devices devices(jint inId, jint inCh, jint outId, jboolean unprocessed) { return {inId, inCh, outId, unprocessed == JNI_TRUE}; }
+
+}  // namespace
+
+extern "C" {
+
+#define FN(name) JNICALL Java_expo_modules_practicetone_RigEngine_##name
+
+/** 기기의 기본값 (옛 안드로이드에서 빠른 길을 쓰려면 필요) */
+JNIEXPORT void FN(nativeDefaults)(JNIEnv*, jclass, jint rate, jint burst) {
+  if (rate > 0) oboe::DefaultStreamValues::SampleRate = rate;
+  if (burst > 0) oboe::DefaultStreamValues::FramesPerBurst = burst;
+}
+
+/** [이유, ms, 채널 수] */
+JNIEXPORT jobjectArray FN(nativeCheckIr)(JNIEnv* env, jclass, jbyteArray path) {
+  PreparedIr ir;
+  const std::string why = loadIrFile(bytes(env, path), 0, ir);
+  return strings(env, {why, std::to_string(ir.ms), std::to_string(ir.channels.size())});
+}
+
+/** [이유, 자세히, slimmable, 샘플레이트] */
+JNIEXPORT jobjectArray FN(nativeCheckNam)(JNIEnv* env, jclass, jbyteArray path) {
+  std::string err;
+  const auto st = NamStage::load(bytes(env, path), false, RigEngine::kRate, err);
+  if (!st) return strings(env, {err == "channels" ? "channels" : "notNam", err, "0", "0"});
+  return strings(env, {"", "", flag(st->info().slimmable), std::to_string(st->info().modelRate)});
+}
+
+JNIEXPORT jlong FN(nativeCreate)(JNIEnv*, jclass) { return reinterpret_cast<jlong>(new RigEngine()); }
+JNIEXPORT void FN(nativeDestroy)(JNIEnv*, jclass, jlong h) { delete eng(h); }
+
+/** [이유, 자세히, slimmable, halfRate, rateMismatch] */
+JNIEXPORT jobjectArray FN(nativeLoadNam)(JNIEnv* env, jclass, jlong h, jint slot, jbyteArray path, jboolean lite) {
+  if (!path) {
+    eng(h)->core().setNam(slot & 1, nullptr);
+    return strings(env, {"", "", "0", "0", "0"});
+  }
+  std::string err;
+  auto st = NamStage::load(bytes(env, path), lite == JNI_TRUE, RigEngine::kRate, err);
+  if (!st) return strings(env, {err == "channels" ? "channels" : "notNam", err, "0", "0", "0"});
+  const NamInfo info = st->info();
+  eng(h)->core().setNam(slot & 1, std::move(st));
+  return strings(env, {"", "", flag(info.slimmable), flag(info.halfRate), flag(info.rateMismatch)});
+}
+
+/** [이유, ms, 채널 수] */
+JNIEXPORT jobjectArray FN(nativeLoadIr)(JNIEnv* env, jclass, jlong h, jbyteArray path) {
+  PreparedIr ir;
+  std::string why;
+  if (path) why = eng(h)->loadIr(bytes(env, path), ir);
+  else eng(h)->clearIr();
+  return strings(env, {why, std::to_string(ir.ms), std::to_string(ir.channels.size())});
+}
+
+JNIEXPORT void FN(nativeSet)(JNIEnv*, jclass, jlong h, jdouble gain, jboolean namOn, jdouble namMix, jboolean irOn, jdouble irMix,
+                             jdouble level, jboolean monitor, jint channel) {
+  eng(h)->setParams(gain, namOn == JNI_TRUE, namMix, irOn == JNI_TRUE, irMix, level, monitor == JNI_TRUE, channel);
+}
+
+/** 실패한 이유 (성공이면 빈 글자) */
+JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jbyteArray path, jint inId, jint inCh, jint outId, jboolean unprocessed) {
+  return env->NewStringUTF(eng(h)->start(bytes(env, path), devices(inId, inCh, outId, unprocessed)).c_str());
+}
+
+JNIEXPORT jboolean FN(nativeRestart)(JNIEnv*, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {
+  return eng(h)->restart(devices(inId, inCh, outId, unprocessed)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void FN(nativeStartRecording)(JNIEnv*, jclass, jlong h) { eng(h)->startRecording(); }
+JNIEXPORT jboolean FN(nativeStop)(JNIEnv*, jclass, jlong h) { return eng(h)->stop() ? JNI_TRUE : JNI_FALSE; }
+
+/** [가장 큰 값, 평균 크기, 너무 컸는지, 고른 채널, 채널 수] */
+JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {
+  float peak = 0, rms = 0;
+  eng(h)->core().takeInputLevel(peak, rms);
+  const jdouble v[] = {peak, rms, eng(h)->takeClip() ? 1.0 : 0.0, double(eng(h)->picker().chosen()), double(eng(h)->picker().channels())};
+  jdoubleArray arr = env->NewDoubleArray(5);
+  env->SetDoubleArrayRegion(arr, 0, 5, v);
+  return arr;
+}
+
+/** [멈췄는지, 녹음이 끊겼는지, 녹음 중 너무 컸는지, 입력 장치 번호, 출력 장치 번호] */
+JNIEXPORT jintArray FN(nativeStatus)(JNIEnv* env, jclass, jlong h) {
+  const jint v[] = {eng(h)->dead(), eng(h)->interrupted(), eng(h)->recordClipped(), eng(h)->inputDevice(), eng(h)->outputDevice()};
+  jintArray arr = env->NewIntArray(5);
+  env->SetIntArrayRegion(arr, 0, 5, v);
+  return arr;
+}
+
+}  // extern "C"

@@ -1,0 +1,45 @@
+// 🎸 안드로이드 Rig (NAM·IR 소리 엔진)
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.practicetone'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.practicetone"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+      }
+    }
+    ndk {
+      // 앱이 만드는 종류만 (없으면 모두)
+      def abis = rootProject.findProperty("reactNativeArchitectures")
+      if (abis) abiFilters(*abis.toString().split(","))
+    }
+  }
+  buildFeatures {
+    prefab true  // Oboe를 C++에서 쓰기 위해
+  }
+  externalNativeBuild {
+    cmake {
+      path "src/main/cpp/CMakeLists.txt"
+    }
+  }
+  packagingOptions {
+    jniLibs {
+      // React Native가 이미 넣어 주는 것. liboboe.so는 여기서만 넣으므로 빼면 안 됨 (빼면 앱이 켜질 때 꺼짐)
+      excludes += ["**/libc++_shared.so"]
+    }
+  }
+}
+
+dependencies {
+  // Oboe: 구글이 만든 빠른 소리 입출력 도구 (Apache 2.0)
+  implementation "com.google.oboe:oboe:1.11.2"
+}

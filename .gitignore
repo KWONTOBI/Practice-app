@@ -45,3 +45,7 @@ yarn-error.*
 # 윈도우 앱(Tauri)용 웹 빌드 결과물
 dist-web/
 modules/practice-tone/test/.build/
+
+# 안드로이드 Rig 모듈을 빌드할 때 생기는 것
+modules/practice-tone/android/build/
+modules/practice-tone/android/.cxx/

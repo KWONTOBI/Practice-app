@@ -534,7 +534,7 @@ export const nl: Dict = {
   'A만': 'Alleen A',
   'B만': 'Alleen B',
   'Full은 원래 소리 그대로, Lite는 배터리·열을 아끼는 가벼운 계산이에요.': 'Full klinkt als het origineel; Lite rekent lichter en spaart batterij en warmte.',
-  'NAM은 아직 아이폰·아이패드 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'NAM werkt voorlopig alleen in de iPhone/iPad-app. Hier komt het later.',
+  'NAM은 아직 휴대폰·태블릿 앱에서만 돼요. 이곳에서는 준비 중이에요.': 'NAM werkt voorlopig alleen in de app voor telefoon en tablet. Hier komt het later.',
   '캐비닛': 'kast',
   'IR 불러오기': 'IR laden',
   '녹음할 때 Rig 소리로 녹음': 'Opnemen met het Rig-geluid',

@@ -1,0 +1,263 @@
+#include "RigEngine.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ptone {
+
+namespace {
+
+int64_t nowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+/// 아주아주 작은 숫자(0에 가까운 값)를 0으로 봄 → 조용할 때 계산이 갑자기 느려지는 것을 막음 (소리는 그대로)
+void flushTinyNumbers() {
+#if defined(__aarch64__)
+  uint64_t v;
+  __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
+  if (!(v & (uint64_t(1) << 24))) __asm__ __volatile__("msr fpcr, %0" : : "r"(v | (uint64_t(1) << 24)));
+#endif
+}
+
+const char* reasonText(IrError e) {
+  switch (e) {
+    case IrError::none: return "";
+    case IrError::empty: return "empty";
+    case IrError::tooLong: return "tooLong";
+    case IrError::silent: return "silent";
+  }
+  return "notAudio";
+}
+
+}  // namespace
+
+std::string loadIrFile(const std::string& path, double rate, PreparedIr& ir) {
+  std::vector<std::vector<float>> chs;
+  double fileRate = 0;
+  const std::string why = readWav(path, kMaxIrSeconds, kMaxChannels, chs, fileRate);
+  if (!why.empty()) return why;
+  if (rate > 0) {
+    for (auto& c : chs) c = resample(c, fileRate, rate);
+    fileRate = rate;
+  }
+  ir = prepareIr(chs, fileRate);
+  return reasonText(ir.error);
+}
+
+RigEngine::RigEngine()
+    : inputCb_(std::make_shared<Input>(*this)), outputCb_(std::make_shared<Output>(*this)) {}
+
+RigEngine::~RigEngine() { stop(); }
+
+std::string RigEngine::loadIr(const std::string& path, PreparedIr& ir) {
+  const std::string why = loadIrFile(path, kRate, ir);
+  if (!why.empty()) return why;
+  core_.setIr(&ir);
+  irStereo_.store(ir.channels.size() > 1);
+  return "";
+}
+
+void RigEngine::clearIr() {
+  core_.setIr(nullptr);
+  irStereo_.store(false);
+}
+
+void RigEngine::setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor,
+                          int channel) {
+  core_.setInputGainDb(inputGainDb);
+  core_.setNamOn(namOn);
+  core_.setNamMix(namMix);
+  core_.setIrOn(irOn);
+  core_.setIrMix(irMix);
+  core_.setLevelDb(levelDb);
+  irOn_.store(irOn);
+  monitor_.store(monitor);
+  picker_.setMode(channel);
+}
+
+// ---------- 소리 스레드
+
+/// 입력에서 소리가 들어올 때마다. 녹음은 이쪽에서 하므로 출력 장치에 문제가 있어도 끊기지 않음
+oboe::DataCallbackResult RigEngine::Input::onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) {
+  flushTinyNumbers();
+  e.receive(static_cast<const float*>(data), std::max(s->getChannelCount(), 1), frames);
+  return oboe::DataCallbackResult::Continue;
+}
+
+void RigEngine::receive(const float* in, int stride, int frames) {
+  lastInputMs_.store(nowMs(), std::memory_order_relaxed);
+  const bool rec = recording_.load();
+  // 전화·마이크 차단·앱이 뒤로 감: 안드로이드는 입력을 멈추지 않고 완전한 0을 줌. 1.5초 넘게 이어지면 끊긴 녹음으로 봄
+  const bool allZero = std::all_of(in, in + size_t(frames) * size_t(stride), [](float v) { return v == 0.f; });
+  silentRun_ = allZero && rec ? std::min(silentRun_ + frames, kRate * 10) : 0;
+  if (silentRun_ > kRate * 3 / 2) interrupted_.store(true);
+
+  for (int done = 0; done < frames;) {
+    const int n = std::min(frames - done, kChunk);
+    picker_.pick(in + size_t(done) * size_t(stride), stride, n, mono_.data());
+    core_.process(mono_.data(), L_.data(), R_.data(), n);
+    if (core_.takeClip()) {
+      uiClip_.store(true);
+      if (rec) recClip_.store(true);
+    }
+    if (monitor_.load(std::memory_order_relaxed)) ring_.push(L_.data(), R_.data(), n);
+    if (rec && writer_) writer_->push(L_.data(), R_.data(), n);
+    done += n;
+  }
+}
+
+oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream*, void* data, int32_t frames) {
+  auto* out = static_cast<float*>(data);
+  if (!e.monitor_.load(std::memory_order_relaxed)) {
+    std::fill(out, out + size_t(frames) * 2, 0.f);
+    e.ring_.drain();
+  } else {
+    for (int done = 0; done < frames;) {
+      const int n = std::min(frames - done, kChunk);
+      e.ring_.pop(out + size_t(done) * 2, n);
+      done += n;
+    }
+  }
+  if (e.tuner_) e.tuner_->tune();  // 끊기면 버퍼를 조금 늘림 (늦어짐과 끊김 사이 균형)
+  return oboe::DataCallbackResult::Continue;
+}
+
+// ---------- 켜기·끄기
+
+bool RigEngine::openStreams(const Devices& d) {
+  const auto errors = std::make_shared<Errors>(deadGen_, gen_.fetch_add(1) + 1);
+  ring_.reset();
+  silentRun_ = 0;
+
+  // 출력 먼저. 출력을 못 열어도 입력 확인·녹음은 할 수 있게 계속함
+  oboe::AudioStreamBuilder ob;
+  ob.setDirection(oboe::Direction::Output)
+      ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+      ->setSharingMode(oboe::SharingMode::Exclusive)
+      ->setFormat(oboe::AudioFormat::Float)
+      ->setFormatConversionAllowed(true)
+      ->setChannelCount(2)
+      ->setChannelConversionAllowed(true)
+      ->setSampleRate(kRate)
+      ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
+      ->setUsage(oboe::Usage::Media)
+      ->setContentType(oboe::ContentType::Music)
+      ->setDataCallback(outputCb_)
+      ->setErrorCallback(errors);
+  ob.setDeviceId(d.outputId);
+  oboe::Result r = ob.openStream(out_);
+  if (r != oboe::Result::OK && d.outputId != 0) {
+    ob.setDeviceId(0);
+    r = ob.openStream(out_);
+  }
+  if (r == oboe::Result::OK) {
+    out_->setBufferSizeInFrames(out_->getFramesPerBurst() * 2);
+    tuner_ = std::make_unique<oboe::LatencyTuner>(*out_);
+  } else {
+    out_.reset();
+  }
+
+  // 입력: 장치의 채널 수대로 → 안 되면 2개 → 1개 → 기본 장치
+  const auto preset = d.unprocessed ? oboe::InputPreset::Unprocessed : oboe::InputPreset::VoiceRecognition;
+  auto tryInput = [&](int id, int channels) {
+    oboe::AudioStreamBuilder ib;
+    ib.setDirection(oboe::Direction::Input)
+        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setSharingMode(oboe::SharingMode::Exclusive)
+        ->setFormat(oboe::AudioFormat::Float)
+        ->setFormatConversionAllowed(true)
+        ->setChannelCount(channels)
+        ->setSampleRate(kRate)
+        ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
+        ->setInputPreset(preset)
+        ->setDataCallback(inputCb_)
+        ->setErrorCallback(errors);
+    ib.setDeviceId(id);
+    if (ib.openStream(in_) == oboe::Result::OK) return true;
+    in_.reset();
+    return false;
+  };
+  const int ch = std::clamp(d.inputChannels, 1, kMaxInputs);
+  bool ok = tryInput(d.inputId, ch);
+  if (!ok && ch > 2) ok = tryInput(d.inputId, 2);
+  if (!ok && ch > 1) ok = tryInput(d.inputId, 1);
+  if (!ok && d.inputId != 0) ok = tryInput(0, 1);
+  if (!ok) {
+    closeStreams();
+    return false;
+  }
+  in_->setPerformanceHintEnabled(true);  // NAM 계산이 무거워서, CPU를 미리 빠르게 해 달라고 부탁 (안드로이드 12+)
+  if (in_->requestStart() != oboe::Result::OK) {
+    closeStreams();
+    return false;
+  }
+  if (out_ && out_->requestStart() != oboe::Result::OK) {
+    out_->close();
+    tuner_.reset();
+    out_.reset();
+  }
+  inputId_.store(in_->getDeviceId());
+  outputId_.store(out_ ? out_->getDeviceId() : 0);
+  return true;
+}
+
+/// close()가 끝나면 소리 스레드는 더 부르지 않음
+void RigEngine::closeStreams() {
+  if (in_) {
+    in_->stop();
+    in_->close();
+  }
+  if (out_) {
+    out_->stop();
+    out_->close();
+  }
+  in_.reset();
+  tuner_.reset();
+  out_.reset();
+}
+
+std::string RigEngine::start(const std::string& recordPath, const Devices& d) {
+  if (!recordPath.empty()) {
+    writer_ = std::make_unique<AacWriter>();
+    // 스테레오 IR을 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
+    if (!writer_->open(recordPath, kRate, irStereo_.load() && irOn_.load() ? 2 : 1)) {
+      writer_.reset();
+      return "cannot create recording file";
+    }
+  }
+  if (!openStreams(d)) return "no microphone";
+  started_ = true;
+  return "";
+}
+
+bool RigEngine::restart(const Devices& d) {
+  if (!started_) return false;
+  closeStreams();
+  const bool ok = openStreams(d);
+  if (!ok) {
+    deadGen_->store(gen_.load());  // 잠시 뒤 다시 시도
+    return false;
+  }
+  // 1.5초 넘게 비었으면 끊긴 녹음으로 봄
+  if (recording_.load() && nowMs() - lastInputMs_.load() > 1500) interrupted_.store(true);
+  return true;
+}
+
+void RigEngine::startRecording() {
+  if (writer_) recording_.store(true);
+}
+
+bool RigEngine::stop() {
+  if (started_ && recording_.load() && dead()) interrupted_.store(true);  // 멈춘 채로 다시 켜지지 못했음
+  recording_.store(false);
+  closeStreams();
+  started_ = false;
+  if (!writer_) return false;
+  const bool ok = writer_->close();
+  if (writer_->lost()) interrupted_.store(true);
+  writer_.reset();
+  return ok;
+}
+
+}  // namespace ptone
