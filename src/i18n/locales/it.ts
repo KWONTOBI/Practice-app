@@ -462,4 +462,6 @@ export const it: Dict = {
   '소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.': 'Il suono è così forte che può distorcere. Abbassa il volume.',
   '녹음 소리가 너무 컸어요': 'La registrazione era troppo forte',
   '찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.': 'Alcune parti potrebbero essere distorte. Abbassa il volume in 🎛 Timbro.',
+  // 🎛 톤 아이폰 (2026-12-22)
+  '블루투스 이어폰은 내 소리가 늦게 들려요. 유선 이어폰이 좋아요.': 'Con gli auricolari Bluetooth ti senti in ritardo. Meglio quelli con il filo.',
 };

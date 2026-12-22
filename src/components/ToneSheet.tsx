@@ -1,6 +1,6 @@
-// 🎛 톤 창: IR 파일 고르기 → 섞는 양·음량 → 🎧 들어보기 → 녹음에 입히기 (지금은 웹·윈도우만)
+// 🎛 톤 창: IR 파일 고르기 → 섞는 양·음량 → 🎧 들어보기 → 녹음에 입히기 (웹·윈도우: live.web.ts, 아이폰·아이패드: live.ts 네이티브 모듈)
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
@@ -117,7 +117,7 @@ export function ToneSheet({ visible, onClose, tone, onChange, busy }: {
           <OptionChips options={[{ id: 'on', label: t('켜기') }, { id: 'off', label: t('끄기') }] as const}
             value={tone.monitor ? 'on' : 'off'} onChange={(v) => onChange({ ...tone, monitor: v === 'on' })} label={t('녹음할 때 내 소리 듣기')} />
           <CText style={s.warn}>⚠️ {t('스피커로 들으면 삐- 소리(하울링)가 날 수 있어요. 꼭 이어폰을 끼고 켜세요.')}</CText>
-          <CText style={s.note}>{t('브라우저에서는 내 소리가 조금 늦게 들릴 수 있어요.')}</CText>
+          <CText style={s.note}>{Platform.OS === 'web' ? t('브라우저에서는 내 소리가 조금 늦게 들릴 수 있어요.') : t('블루투스 이어폰은 내 소리가 늦게 들려요. 유선 이어폰이 좋아요.')}</CText>
         </View>
       )}
 

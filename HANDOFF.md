@@ -29,12 +29,17 @@
 - 플레이어: 노래 파일 불러오기(expo-document-picker), 속도 50~150% 1% 단위(음 높이 유지), A-B 구간 반복(±0.5초 미세조정), 👆 노래에 맞춰 톡톡(탭 템포)으로 박자 재기 → 원래 속도 BPM으로 바꿔 기억(bpmAtOriginal) → 지금 속도에 맞춰 메트로놈 BPM 적용
   - 자동 박자 찾기는 2026-12-21에 뺌 (아이폰에서 계속 안 맞음, 사용자 결정)
 - 🎛 톤 (2026-12-21 시작, 사용자 요청 "쌩소리만 녹음되면 재미없다"): 목표 탭 위 '🎛 톤' 버튼 → IR 파일(.wav) 고르기 → 섞는 양(25~100%)·음량(-12~+6dB) → 🎧 들어보기 → 녹음에 입히기, 녹음 중 이어폰 모니터(하울링 경고)
-  - 지금은 **웹·윈도우만** (src/tone/live.web.ts: 마이크 → 두 채널 합치기 → 원래 소리+ConvolverNode → 음량 → MediaRecorder). 리미터·EQ 없음, 너무 크면(0.99 이상) 경고만. 폰에선 버튼이 안 보임(live.ts TONE_SUPPORTED=false), 녹음은 예전 그대로
+  - 웹·윈도우: src/tone/live.web.ts (마이크 → 두 채널 합치기 → 원래 소리+ConvolverNode → 음량 → MediaRecorder). 리미터·EQ 없음, 너무 크면(0.99 이상) 경고만
+  - 아이폰·아이패드(2026-12-22, ②-a, **개발용 빌드를 새로 만들어야 보임**): src/tone/live.ts → 네이티브 모듈 modules/practice-tone (같은 함수 이름). 모듈이 없는 빌드·안드로이드에선 톤 버튼이 안 보임
+    - ios/cpp/ToneDsp: 순수 C++ 계산(안드로이드도 같이 쓸 예정). prepareIr(tone.ts와 같은 규칙), 컨볼버(앞 128 조각 + 뒤 2048 조각 FFT), 섞기·음량(20ms 부드럽게), 너무 큰 소리 표시만. 128개(2.7ms) 늦게 나옴
+    - ios/PTToneEngine.mm: AVAudioEngine 마이크(SinkNode) → ToneCore → 녹음 .m4a(ExtAudioFileWriteAsync) + 통 → 이어폰(SourceNode). 오디오 세션 playAndRecord·measurement(말소리 처리 끔)·스피커 기본·블루투스는 듣기만, 버퍼 5ms. 끝나면 세션 원래대로. 이어폰 꽂고 빼면 다시 연결
+    - ios/PracticeToneModule.swift: IR은 Application Support/PracticeTone/ir.wav 하나, 녹음은 Documents/ToneRecordings/tone-시각.m4a. 0.05초마다 너무 큰 소리 확인 → onClip
+    - 테스트(컴퓨터): `bash modules/practice-tone/test/run.sh` → 컨볼루션 = 직접 계산, C++ prepareIr = TypeScript, 10초 스테레오 IR CPU 약 3%
   - IR 준비 src/tone/tone.ts prepareIr: 10초 이하·소리 있는 파일만. **주파수 모양은 원본 그대로** (사용자 결정 2026-12-21: "주파수 대역은 건드리지 말고 출력만"). 앞뒤 완전 무음(-100dB)만 빼고, 모든 샘플에 같은 숫자 하나만 곱함. 그 숫자는 100Hz~4kHz 평균 크기(bandGain)가 1이 되게 골라 IR마다 녹음 크기가 비슷
   - 너무 큰 소리: 들어보기 중엔 빨간 경고, 녹음 뒤엔 '녹음 소리가 너무 컸어요' 알림 (AnalyserNode로 재기만 함, 소리는 안 바꿈)
-  - IR 파일은 브라우저 저장소 IndexedDB 'practice-and-peace-tone'(녹음 보관함과 따로), 설정은 practice-app/tone/v1
+  - IR 파일은 (웹) 브라우저 저장소 IndexedDB 'practice-and-peace-tone'(녹음 보관함과 따로), 설정은 practice-app/tone/v1
   - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
-  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① 개발용 빌드(expo-dev-client, 설치 동의 필요) ② iOS: NAM(NeuralAmpModelerCore, MIT)+IR+AUv3 불러오기 네이티브 모듈 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 남음) → ②-c NAM(NeuralAmpModelerCore, MIT) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
   - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)
@@ -166,6 +171,12 @@
   - 튜너 기준음: 사인파 삭제 → **🎹 오르간**으로 교체 (사용자: "사인파 말고 다른 걸로"). 실제 음 높이 그대로, 흔들림 없이 길게, 2·3·4·6·8배 배음이 있어 낮은 음도 폰 스피커로 들림. 예전에 사인파를 고른 설정은 오르간으로 이어짐
   - "일일수련" → **"일일연습"** (화면·13개 언어·스토어 문구·docs·CLAUDE.md). 일본어 修練→練習, 중국어 修炼→练习, 독·프·이·네덜란드어도 '훈련'→'연습' 뜻으로
   - 도장: 글자 대신 **비둘기 그림 + peace** ('일일연습 완료!' 글자는 넣지 않기로, 사용자 결정) (assets/stamp-dove.png 검은 그림 → tintColor로 빨간색, 새 설치 없음). peace는 앱 이름이라 번역 안 함. 화면 읽기 이름은 '일일연습 완료 도장'
+- [x] **🎛 톤 ②-a: 아이폰 네이티브 모듈 + IR (2026-12-22, 사용자 동의 "Start step 2a")**
+  - `npx create-expo-module@latest --local`로 modules/practice-tone 만듦 (파일만 생김, 패키지 설치 없음). 자동 연결 확인(expo-modules-autolinking)
+  - IR도 같이 넣음: IR 없이는 아이폰 톤 창을 시험할 수 없어서, 개발용 빌드를 한 번만 새로 만들게
+  - 이 작업 공간(리눅스)에선 Swift·Objective-C++ 컴파일을 못 함 → C++ 계산만 테스트, 나머지는 EAS 개발용 빌드가 첫 검사
+  - 아이폰에서 확인할 것: ① 🎛 톤 버튼 보임 ② IR .wav 고르기(잘못된 파일 알림) ③ 🎧 들어보기(유선 이어폰) ④ 음량 +6dB에서 빨간 경고 ⑤ 톤 켜고 녹음 → 재생 ⑥ 카운트인 소리 들림 ⑦ 녹음 중 이어폰 빼고 꽂기
+  - 새 문장 1개(블루투스 이어폰 지연 안내) × 13개 언어
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)

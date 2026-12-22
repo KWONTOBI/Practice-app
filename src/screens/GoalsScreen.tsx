@@ -57,7 +57,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [recordOpen, setRecordOpen] = useState(false);
   const [comparePair, setComparePair] = useState<ComparePair | null>(null);
 
-  // 🎛 톤(IR): 켜져 있으면 녹음에 입힘 (지금은 웹·윈도우만)
+  // 🎛 톤(IR): 켜져 있으면 녹음에 입힘 (웹·윈도우·아이폰·아이패드, 안드로이드는 아직)
   const [tone, setTone] = useState<ToneSettings>(DEFAULT_TONE);
   const [toneOpen, setToneOpen] = useState(false);
   const recorder = useToneRecorder(tone);

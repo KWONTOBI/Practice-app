@@ -462,4 +462,6 @@ export const nl: Dict = {
   '소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.': 'Het geluid is zo hard dat het kan vervormen. Zet het volume lager.',
   '녹음 소리가 너무 컸어요': 'De opname was te hard',
   '찢어진 소리가 섞였을 수 있어요. 🎛 톤에서 음량을 낮춰 주세요.': 'Sommige stukken kunnen vervormd zijn. Zet het volume lager bij 🎛 Klank.',
+  // 🎛 톤 아이폰 (2026-12-22)
+  '블루투스 이어폰은 내 소리가 늦게 들려요. 유선 이어폰이 좋아요.': 'Met bluetooth-oortjes hoor je jezelf met vertraging. Oortjes met een snoer werken het best.',
 };
