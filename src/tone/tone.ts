@@ -1,10 +1,8 @@
-// 🎛 톤: 녹음에 앰프 캐비닛·공간 울림(IR 파일)을 입히는 계산 (화면·소리 장치와 상관없는 순수 계산)
+// 🔊 IR: 녹음에 앰프 캐비닛·공간 울림(IR 파일)을 입히는 계산 (화면·소리 장치와 상관없는 순수 계산)
 // - IR 파일 준비: 모양(주파수·울림)은 원본 그대로 두고, 앞뒤의 완전한 무음만 빼고, 전체 크기만 숫자 하나로 맞춤
 // - 섞는 양(원래 소리 ↔ 톤 입힌 소리), 음량(dB)
-// - 설정 저장값 읽기
+// - Rig 설정은 rig.ts
 // 테스트: node src/tone.test.ts
-
-export const TONE_KEY = 'practice-app/tone/v1';
 
 /** IR 파일 최대 길이(초). 캐비닛 IR은 보통 0.02~0.5초, 공간 울림도 10초면 충분 */
 export const MAX_IR_SECONDS = 10;
@@ -14,37 +12,6 @@ export const MIX_STEPS = [0.25, 0.5, 0.75, 1] as const;
 export const LEVEL_STEPS = [-12, -6, -3, 0, 3, 6] as const;
 /** 이 크기(1 = 디지털 최대)를 넘으면 소리가 찢어짐 → 화면에 경고 */
 export const CLIP_LEVEL = 0.99;
-
-export type ToneSettings = {
-  /** 녹음에 톤 입히기 */
-  on: boolean;
-  /** 고른 IR 파일 이름 (파일 자체는 기기 안 저장소에 따로) */
-  irName: string | null;
-  mix: number;
-  levelDb: number;
-  /** 녹음하는 동안 이어폰으로 내 소리 듣기 */
-  monitor: boolean;
-};
-
-export const DEFAULT_TONE: ToneSettings = { on: false, irName: null, mix: 1, levelDb: 0, monitor: false };
-
-export function parseTone(raw: string | null): ToneSettings {
-  if (!raw) return DEFAULT_TONE;
-  try {
-    const d = JSON.parse(raw) as Record<string, unknown>;
-    if (typeof d !== 'object' || d === null) return DEFAULT_TONE;
-    const irName = typeof d.irName === 'string' && d.irName.length > 0 ? d.irName.slice(0, 200) : null;
-    return {
-      on: d.on === true && irName !== null, // 파일 없이 켜져 있을 수는 없음
-      irName,
-      mix: (MIX_STEPS as readonly number[]).includes(d.mix as number) ? (d.mix as number) : DEFAULT_TONE.mix,
-      levelDb: (LEVEL_STEPS as readonly number[]).includes(d.levelDb as number) ? (d.levelDb as number) : DEFAULT_TONE.levelDb,
-      monitor: d.monitor === true,
-    };
-  } catch {
-    return DEFAULT_TONE;
-  }
-}
 
 export const dbToGain = (db: number) => Math.pow(10, db / 20);
 

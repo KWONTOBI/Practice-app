@@ -1,8 +1,8 @@
-// 🎛 아이폰 톤 엔진 (설명은 PTToneEngine.h)
-// 소리 길: 마이크(AVAudioSinkNode) → 모노로 합치기 → ToneCore(원래 소리 + IR, 음량)
+// 🎸 아이폰 Rig 엔진 (설명은 PTToneEngine.h)
+// 소리 길: 입력(AVAudioSinkNode) → 채널 고르기 → RigCore(입력 게인 → NAM A·B → IR → 음량)
 //   → ① 녹음 파일 (ExtAudioFileWriteAsync: 소리 스레드에서 써도 되는 애플 기능)
-//   → ② 통(StereoRing) → 이어폰(AVAudioSourceNode)
-// 소리 스레드에서는 메모리를 새로 잡거나 잠그지 않음.
+//   → ② 통(StereoRing) → 이어폰·인터페이스 출력(AVAudioSourceNode)
+// 소리 스레드에서는 메모리를 새로 잡지 않음 (RigCore 안 잠금은 try_lock만).
 #import "PTToneEngine.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -15,15 +15,19 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <unistd.h>
 #include <vector>
 
+#include "cpp/RigDsp.hpp"
 #include "cpp/ToneDsp.hpp"
 
 namespace {
 
 constexpr int kChunk = 4096;           // 한 번에 계산하는 최대 개수
 constexpr size_t kRingFrames = 16384;  // 이어폰 쪽으로 넘기는 통 크기 (2의 거듭제곱)
+constexpr int kMaxInputs = 16;         // 채널 자동 고르기에서 보는 최대 입력 수
 NSString *const kDomain = @"PracticeTone";
 
 NSError *makeError(NSInteger code, NSString *message) {
@@ -39,7 +43,7 @@ NSString *reasonText(ptone::IrError e) {
   }
 }
 
-// 마이크 쪽(넣기)에서 이어폰 쪽(빼기)으로 소리를 넘기는 통. 한 쪽은 넣기만, 한 쪽은 빼기만 해서 잠금이 필요 없음
+// 입력 쪽(넣기)에서 출력 쪽(빼기)으로 소리를 넘기는 통. 한 쪽은 넣기만, 한 쪽은 빼기만 해서 잠금이 필요 없음
 struct StereoRing {
   std::vector<float> data = std::vector<float>(kRingFrames * 2, 0.f);
   std::atomic<size_t> w{0}, r{0};
@@ -75,20 +79,24 @@ struct StereoRing {
   }
 };
 
-// 소리 스레드 두 개(마이크·이어폰)가 같이 쓰는 것들
+// 소리 스레드 두 개(입력·출력)가 같이 쓰는 것들
 struct State {
-  std::unique_ptr<ptone::ToneCore> core;
-  int fileChannels = 1;  // 녹음 파일 채널 수 = IR 채널 수 (모노 IR이면 모노 파일)
+  std::unique_ptr<ptone::RigCore> core;
+  int fileChannels = 1;  // 녹음 파일 채널 수 (스테레오 IR을 켜고 시작했으면 2)
   std::vector<float> mono = std::vector<float>(kChunk, 0.f);
   std::vector<float> L = std::vector<float>(kChunk, 0.f);
   std::vector<float> R = std::vector<float>(kChunk, 0.f);
-  std::vector<float> spare = std::vector<float>(kChunk, 0.f);  // 이어폰 채널이 하나뿐일 때 버릴 곳
+  std::vector<float> spare = std::vector<float>(kChunk, 0.f);  // 출력 채널이 하나뿐일 때 버릴 곳
   StereoRing ring;
   std::atomic<bool> monitor{false};
   std::atomic<bool> recording{false};
   std::atomic<bool> inWrite{false};
   std::atomic<bool> uiClip{false};
   std::atomic<bool> recClip{false};
+  std::atomic<int> channelMode{int(PTChannelAuto)};
+  std::atomic<int> chosen{0};
+  std::atomic<int> channels{1};
+  float levels[kMaxInputs] = {};
   ExtAudioFileRef file = nullptr;
   AudioBufferList *abl = nullptr;
 
@@ -97,12 +105,12 @@ struct State {
     if (abl) std::free(abl);
   }
 
-  /// 마이크에서 소리가 들어올 때마다 (소리 스레드)
+  /// 입력에서 소리가 들어올 때마다 (소리 스레드)
   void receive(const AudioBufferList *in, UInt32 frames) {
     UInt32 done = 0;
     while (done < frames) {
       const int n = int(std::min<UInt32>(frames - done, kChunk));
-      downmix(in, done, n);
+      pick(in, done, n);
       core->process(mono.data(), L.data(), R.data(), n);
       if (core->takeClip()) {
         uiClip.store(true);
@@ -114,25 +122,74 @@ struct State {
     }
   }
 
-  /// 채널 여러 개(오디오 인터페이스 1·2번 입력 등)를 평균내서 하나로 (웹 버전과 같은 방식)
-  void downmix(const AudioBufferList *in, UInt32 offset, int n) {
-    std::fill(mono.begin(), mono.begin() + n, 0.f);
-    int count = 0;
+  /// 채널 c의 n개 (버퍼가 채널별이든 번갈아 들어 있든)
+  static bool channelPtr(const AudioBufferList *in, int c, const float *&src, UInt32 &stride, UInt32 &have) {
+    int base = 0;
     for (UInt32 b = 0; b < in->mNumberBuffers; b++) {
       const AudioBuffer &buf = in->mBuffers[b];
-      const float *src = static_cast<const float *>(buf.mData);
-      const UInt32 ch = std::max<UInt32>(buf.mNumberChannels, 1);
-      if (!src) continue;
-      const UInt32 have = buf.mDataByteSize / UInt32(sizeof(float) * ch);
-      for (UInt32 c = 0; c < ch; c++) {
-        for (int i = 0; i < n && offset + UInt32(i) < have; i++) mono[i] += src[(offset + i) * ch + c];
-        count++;
+      const int ch = int(std::max<UInt32>(buf.mNumberChannels, 1));
+      if (c < base + ch) {
+        if (!buf.mData) return false;
+        stride = UInt32(ch);
+        src = static_cast<const float *>(buf.mData) + (c - base);
+        have = buf.mDataByteSize / UInt32(sizeof(float) * ch);
+        return true;
       }
+      base += ch;
     }
-    if (count > 1) {
-      const float s = 1.f / float(count);
-      for (int i = 0; i < n; i++) mono[i] *= s;
+    return false;
+  }
+
+  static int countChannels(const AudioBufferList *in) {
+    int n = 0;
+    for (UInt32 b = 0; b < in->mNumberBuffers; b++) n += int(std::max<UInt32>(in->mBuffers[b].mNumberChannels, 1));
+    return n;
+  }
+
+  /// 채널 고르기: 자동(소리가 들어오는 쪽, 튜너와 같은 규칙) / 평균 / 한 채널
+  void pick(const AudioBufferList *in, UInt32 offset, int n) {
+    const int count = std::min(countChannels(in), kMaxInputs);
+    channels.store(count, std::memory_order_relaxed);
+    const int mode = channelMode.load(std::memory_order_relaxed);
+    std::fill(mono.begin(), mono.begin() + n, 0.f);
+    auto add = [&](int c, float gain) {
+      const float *src = nullptr;
+      UInt32 stride = 1, have = 0;
+      if (!channelPtr(in, c, src, stride, have)) return;
+      for (int i = 0; i < n && offset + UInt32(i) < have; i++) mono[i] += gain * src[(offset + UInt32(i)) * stride];
+    };
+    if (count <= 1) {
+      add(0, 1);
+      chosen.store(0, std::memory_order_relaxed);
+      return;
     }
+    if (mode == PTChannelMix) {
+      for (int c = 0; c < count; c++) add(c, 1.f / float(count));
+      chosen.store(-1, std::memory_order_relaxed);
+      return;
+    }
+    int c0 = mode >= 0 ? std::min(mode, count - 1) : chosen.load(std::memory_order_relaxed);
+    if (mode == PTChannelAuto) {
+      // 채널별 크기를 부드럽게 따라가다가, 다른 채널이 2배(6dB) 넘게 크면 그쪽으로 (왔다 갔다 방지)
+      for (int c = 0; c < count; c++) {
+        const float *src = nullptr;
+        UInt32 stride = 1, have = 0;
+        if (!channelPtr(in, c, src, stride, have)) continue;
+        double s = 0;
+        int m = 0;
+        for (int i = 0; i < n && offset + UInt32(i) < have; i++, m++) {
+          const float v = src[(offset + UInt32(i)) * stride];
+          s += double(v) * v;
+        }
+        const float level = m > 0 ? float(std::sqrt(s / m)) : 0.f;
+        levels[c] += (level - levels[c]) * 0.25f;
+      }
+      if (c0 < 0 || c0 >= count) c0 = 0;
+      for (int c = 0; c < count; c++)
+        if (c != c0 && levels[c] > 0.001f && levels[c] > levels[c0] * 2) c0 = c;
+    }
+    chosen.store(c0, std::memory_order_relaxed);
+    add(c0, 1);
   }
 
   void write(int n) {
@@ -204,6 +261,32 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   return nil;
 }
 
+NSString *portType(AVAudioSessionPort t) {
+  if ([t isEqualToString:AVAudioSessionPortBuiltInMic] || [t isEqualToString:AVAudioSessionPortBuiltInSpeaker]) return @"builtIn";
+  if ([t isEqualToString:AVAudioSessionPortBuiltInReceiver]) return @"receiver";
+  if ([t isEqualToString:AVAudioSessionPortUSBAudio]) return @"usb";
+  if ([t isEqualToString:AVAudioSessionPortHeadsetMic] || [t isEqualToString:AVAudioSessionPortHeadphones] ||
+      [t isEqualToString:AVAudioSessionPortLineIn] || [t isEqualToString:AVAudioSessionPortLineOut])
+    return @"wired";
+  if ([t isEqualToString:AVAudioSessionPortBluetoothA2DP] || [t isEqualToString:AVAudioSessionPortBluetoothHFP] ||
+      [t isEqualToString:AVAudioSessionPortBluetoothLE])
+    return @"bluetooth";
+  return @"other";
+}
+
+/// 오디오 인터페이스(USB)가 있으면 그것을 입력으로 (출력도 iOS가 같은 장치로 보냄). 채널은 있는 만큼 다
+void preferInterface() {
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  for (AVAudioSessionPortDescription *p in session.availableInputs) {
+    if ([p.portType isEqualToString:AVAudioSessionPortUSBAudio]) {
+      if (![session.currentRoute.inputs.firstObject.UID isEqualToString:p.UID]) [session setPreferredInput:p error:nil];
+      break;
+    }
+  }
+  const NSInteger maxCh = session.maximumInputNumberOfChannels;
+  if (maxCh > 1) [session setPreferredInputNumberOfChannels:std::min<NSInteger>(maxCh, kMaxInputs) error:nil];
+}
+
 }  // namespace
 
 @implementation PTToneEngine {
@@ -216,8 +299,18 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   AVAudioSessionMode _oldMode;
   AVAudioSessionCategoryOptions _oldOptions;
   BOOL _stopped;
+  BOOL _started;
   id _configObserver;
   id _interruptObserver;
+  id _routeObserver;
+  // 샘플레이트가 바뀌면(인터페이스를 꽂고 빼면) 다시 불러오려고 기억
+  NSString *_namPath[2];
+  BOOL _namLite[2];
+  NSString *_irPath;
+  BOOL _irStereo;
+  double _inGain, _namMix, _irMix, _level;
+  BOOL _namOn, _irOn;
+  std::mutex _paramMutex;  // 설정값만 지킴 (NAM 불러오는 긴 잠금과 따로 → 슬라이더가 멈추지 않게)
 }
 
 + (NSDictionary<NSString *, id> *)checkIrAtPath:(NSString *)path {
@@ -227,13 +320,32 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   if (why) return @{@"ok" : @NO, @"reason" : why};
   const ptone::PreparedIr ir = ptone::prepareIr(chs, rate);
   if (ir.error != ptone::IrError::none) return @{@"ok" : @NO, @"reason" : reasonText(ir.error)};
-  return @{@"ok" : @YES, @"ms" : @(ir.ms)};
+  return @{@"ok" : @YES, @"ms" : @(ir.ms), @"channels" : @(ir.channels.size())};
 }
 
-- (instancetype)initWithIrPath:(NSString *)irPath recordPath:(NSString *)recordPath error:(NSError **)error {
++ (NSDictionary<NSString *, id> *)checkNamAtPath:(NSString *)path {
+  std::string err;
+  auto st = ptone::NamStage::load(path.UTF8String, false, 48000, err);
+  if (!st) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam"};
+  return @{@"ok" : @YES, @"slimmable" : @(st->info().slimmable), @"rate" : @(st->info().modelRate)};
+}
+
++ (NSDictionary<NSString *, id> *)currentRoute {
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  AVAudioSessionRouteDescription *route = session.currentRoute;
+  AVAudioSessionPortDescription *in = route.inputs.firstObject, *out = route.outputs.firstObject;
+  return @{
+    @"input" : in ? @{@"type" : portType(in.portType), @"name" : in.portName ?: @"", @"channels" : @(session.inputNumberOfChannels)}
+                  : @{@"type" : @"none", @"name" : @"", @"channels" : @0},
+    @"output" : out ? @{@"type" : portType(out.portType), @"name" : out.portName ?: @""} : @{@"type" : @"none", @"name" : @""},
+  };
+}
+
+- (instancetype)initAndReturnError:(NSError **)error {
   self = [super init];
   if (!self) return nil;
   _stopped = YES;  // 준비가 끝나기 전에 실패하면 stop()이 할 일 없음
+  _inGain = 0; _namMix = 0; _irMix = 1; _level = 0; _namOn = YES; _irOn = YES;
 
   AVAudioSession *session = AVAudioSession.sharedInstance;
   _oldCategory = session.category;
@@ -241,7 +353,7 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   _oldOptions = session.categoryOptions;
   NSError *err = nil;
   // .measurement: 말소리용 처리(자동 음량 등)를 꺼서 악기 소리 그대로.
-  // 이어폰이 없으면 스피커로, 블루투스 이어폰은 듣기만 (마이크는 폰·오디오 인터페이스 것)
+  // 이어폰이 없으면 스피커로, 블루투스 이어폰은 듣기만 (입력은 폰 마이크·오디오 인터페이스)
   if (![session setCategory:AVAudioSessionCategoryPlayAndRecord
                        mode:AVAudioSessionModeMeasurement
                     options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP
@@ -249,46 +361,26 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
     if (error) *error = err ?: makeError(1, @"audio session");
     return nil;
   }
-  [session setPreferredSampleRate:48000 error:nil];
+  [session setPreferredSampleRate:48000 error:nil];  // NAM 모델 대부분이 48kHz로 배움
   [session setPreferredIOBufferDuration:0.005 error:nil];  // 약 256개 = 5ms (내 소리가 늦게 들리지 않게)
   if (![session setActive:YES error:&err]) {
     [self restoreSession];
     if (error) *error = err ?: makeError(1, @"audio session");
     return nil;
   }
+  preferInterface();
 
   _engine = [AVAudioEngine new];
-  AVAudioInputNode *input = _engine.inputNode;
-  AVAudioFormat *inFmt = [input outputFormatForBus:0];
+  AVAudioFormat *inFmt = [_engine.inputNode outputFormatForBus:0];
   if (inFmt.sampleRate <= 0 || inFmt.channelCount == 0) {
     [self restoreSession];
     if (error) *error = makeError(2, @"no microphone");
     return nil;
   }
   _rate = inFmt.sampleRate;
-
-  // IR: 이 기기의 샘플레이트로 바꿔서 준비 (웹과 같은 규칙: 무음만 빼고 숫자 하나만 곱함)
-  std::vector<std::vector<float>> chs;
-  double rate = 0;
-  NSString *why = readIr(irPath, _rate, chs, rate);
-  ptone::PreparedIr ir;
-  if (!why) {
-    ir = ptone::prepareIr(chs, rate);
-    if (ir.error != ptone::IrError::none) why = reasonText(ir.error);
-  }
-  if (why) {
-    [self restoreSession];
-    if (error) *error = makeError(3, why);
-    return nil;
-  }
-
   _state = std::make_shared<State>();
-  _state->core = std::make_unique<ptone::ToneCore>(ir, _rate);
-  _state->fileChannels = int(std::max<size_t>(1, ir.channels.size()));
-  if (recordPath && ![self openFile:recordPath error:error]) {
-    [self restoreSession];
-    return nil;
-  }
+  _state->core = std::make_unique<ptone::RigCore>(_rate);
+  [self applyParams];
 
   std::shared_ptr<State> st = _state;  // 소리 스레드 블록은 self 대신 이것만 잡음
   _sink = [[AVAudioSinkNode alloc] initWithReceiverBlock:^OSStatus(const AudioTimeStamp *, AVAudioFrameCount frames,
@@ -296,10 +388,8 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
     st->receive(data, frames);
     return noErr;
   }];
-  AVAudioFormat *outFmt = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:_rate channels:2];
-  _source = [[AVAudioSourceNode alloc] initWithFormat:outFmt
-                                          renderBlock:^OSStatus(BOOL *isSilence, const AudioTimeStamp *,
-                                                                AVAudioFrameCount frames, AudioBufferList *out) {
+  _source = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL *isSilence, const AudioTimeStamp *,
+                                                                    AVAudioFrameCount frames, AudioBufferList *out) {
     float *L = out->mNumberBuffers > 0 ? static_cast<float *>(out->mBuffers[0].mData) : nullptr;
     float *R = out->mNumberBuffers > 1 ? static_cast<float *>(out->mBuffers[1].mData) : nullptr;
     if (!L || frames > AVAudioFrameCount(kChunk) || !st->monitor.load(std::memory_order_relaxed)) {
@@ -313,16 +403,98 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   }];
   [_engine attachNode:_sink];
   [_engine attachNode:_source];
-  [_engine connect:input to:_sink format:inFmt];
-  [_engine connect:_source to:_engine.mainMixerNode format:outFmt];
-  [_engine prepare];
+  [self connectWithInputFormat:inFmt];
   _stopped = NO;
   [self observe];
   return self;
 }
 
+- (void)connectWithInputFormat:(AVAudioFormat *)inFmt {
+  AVAudioFormat *outFmt = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:_rate channels:2];
+  [_engine disconnectNodeInput:_sink];
+  [_engine disconnectNodeOutput:_source];
+  [_engine connect:_engine.inputNode to:_sink format:inFmt];
+  [_engine connect:_source to:_engine.mainMixerNode format:outFmt];
+  [_engine prepare];
+}
+
 - (void)dealloc {
   [self stop];
+}
+
+- (void)applyParams {
+  std::lock_guard<std::mutex> g(_paramMutex);
+  ptone::RigCore &c = *_state->core;
+  c.setInputGainDb(_inGain);
+  c.setNamOn(_namOn);
+  c.setNamMix(_namMix);
+  c.setIrOn(_irOn);
+  c.setIrMix(_irMix);
+  c.setLevelDb(_level);
+}
+
+- (NSDictionary<NSString *, id> *)loadNamSlot:(NSInteger)slot path:(NSString *)path lite:(BOOL)lite {
+  @synchronized(self) {
+    if (_stopped || !_state) return @{@"ok" : @NO, @"reason" : @"stopped"};
+    const int s = int(slot & 1);
+    if (!path) {
+      _state->core->setNam(s, nullptr);
+      _namPath[s] = nil;
+      return @{@"ok" : @YES};
+    }
+    std::string err;
+    auto stage = ptone::NamStage::load(path.UTF8String, lite, _rate, err);
+    if (!stage) return @{@"ok" : @NO, @"reason" : err == "channels" ? @"channels" : @"notNam"};
+    const ptone::NamInfo info = stage->info();
+    _state->core->setNam(s, std::move(stage));
+    _namPath[s] = [path copy];
+    _namLite[s] = lite;
+    return @{@"ok" : @YES, @"slimmable" : @(info.slimmable), @"halfRate" : @(info.halfRate), @"rateMismatch" : @(info.rateMismatch)};
+  }
+}
+
+- (NSDictionary<NSString *, id> *)loadIrPath:(NSString *)path {
+  @synchronized(self) {
+    if (_stopped || !_state) return @{@"ok" : @NO, @"reason" : @"stopped"};
+    if (!path) {
+      _state->core->setIr(nullptr);
+      _irPath = nil;
+      _irStereo = NO;
+      return @{@"ok" : @YES};
+    }
+    // 이 기기의 샘플레이트로 바꿔서 준비 (웹과 같은 규칙: 무음만 빼고 숫자 하나만 곱함)
+    std::vector<std::vector<float>> chs;
+    double rate = 0;
+    NSString *why = readIr(path, _rate, chs, rate);
+    ptone::PreparedIr ir;
+    if (!why) {
+      ir = ptone::prepareIr(chs, rate);
+      if (ir.error != ptone::IrError::none) why = reasonText(ir.error);
+    }
+    if (why) return @{@"ok" : @NO, @"reason" : why};
+    _state->core->setIr(&ir);
+    _irPath = [path copy];
+    _irStereo = ir.channels.size() > 1;
+    return @{@"ok" : @YES, @"ms" : @(ir.ms), @"channels" : @(ir.channels.size())};
+  }
+}
+
+- (void)setInputGainDb:(double)inputGainDb
+                 namOn:(BOOL)namOn
+                namMix:(double)namMix
+                  irOn:(BOOL)irOn
+                 irMix:(double)irMix
+               levelDb:(double)levelDb
+               monitor:(BOOL)monitor
+               channel:(NSInteger)channel {
+  {
+    std::lock_guard<std::mutex> g(_paramMutex);
+    _inGain = inputGainDb; _namOn = namOn; _namMix = namMix; _irOn = irOn; _irMix = irMix; _level = levelDb;
+  }
+  if (!_state) return;
+  [self applyParams];
+  _state->monitor.store(monitor);
+  _state->channelMode.store(int(channel));
 }
 
 /// 녹음 파일(.m4a AAC) 열기. 소리 스레드에서 쓸 수 있게 여기서 미리 한 번 준비해 둠
@@ -341,16 +513,7 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   }
   UInt32 codec = kAppleSoftwareAudioCodecManufacturer;
   ExtAudioFileSetProperty(f, kExtAudioFileProperty_CodecManufacturer, sizeof(codec), &codec);
-  AudioStreamBasicDescription client = {};
-  client.mSampleRate = _rate;
-  client.mFormatID = kAudioFormatLinearPCM;
-  client.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
-  client.mBitsPerChannel = 32;
-  client.mChannelsPerFrame = ch;
-  client.mFramesPerPacket = 1;
-  client.mBytesPerFrame = 4;
-  client.mBytesPerPacket = 4;
-  s = ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof(client), &client);
+  s = [self setClientFormat:f];
   if (s == noErr) s = ExtAudioFileWriteAsync(f, 0, nullptr);
   if (s != noErr) {
     ExtAudioFileDispose(f);
@@ -365,7 +528,21 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
   return YES;
 }
 
-/// 이어폰을 꽂거나 빼면(장치 바뀜) 엔진이 멈춤 → 같은 샘플레이트면 다시 연결해서 이어 감. 전화가 끝나도 다시 켬
+/// 엔진이 주는 소리 모양(샘플레이트 _rate, float, 채널별). 샘플레이트가 바뀌어도 파일은 처음 것으로 바꿔서 씀
+- (OSStatus)setClientFormat:(ExtAudioFileRef)f {
+  AudioStreamBasicDescription client = {};
+  client.mSampleRate = _rate;
+  client.mFormatID = kAudioFormatLinearPCM;
+  client.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
+  client.mBitsPerChannel = 32;
+  client.mChannelsPerFrame = UInt32(_state->fileChannels);
+  client.mFramesPerPacket = 1;
+  client.mBytesPerFrame = 4;
+  client.mBytesPerPacket = 4;
+  return ExtAudioFileSetProperty(f, kExtAudioFileProperty_ClientDataFormat, sizeof(client), &client);
+}
+
+/// 이어폰·인터페이스를 꽂거나 빼면(장치 바뀜) 엔진이 멈춤 → 다시 연결해서 이어 감. 전화가 끝나도 다시 켬
 - (void)observe {
   __weak PTToneEngine *weakSelf = self;
   NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
@@ -380,62 +557,112 @@ NSString *readIr(NSString *path, double targetRate, std::vector<std::vector<floa
     NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
     if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) [weakSelf restart];
   }];
+  _routeObserver = [nc addObserverForName:AVAudioSessionRouteChangeNotification
+                                   object:nil
+                                    queue:NSOperationQueue.mainQueue
+                               usingBlock:^(NSNotification *note) {
+    NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+    if (reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonNewDeviceAvailable) preferInterface();
+  }];
 }
 
 - (void)restart {
-  if (_stopped || _engine.isRunning) return;
-  AVAudioFormat *f = [_engine.inputNode outputFormatForBus:0];
-  if (std::fabs(f.sampleRate - _rate) > 0.5 || f.channelCount == 0) return;  // 샘플레이트가 바뀌면 이어 갈 수 없음
-  [_engine disconnectNodeInput:_sink];
-  [_engine connect:_engine.inputNode to:_sink format:f];
-  [[AVAudioSession sharedInstance] setActive:YES error:nil];
-  [_engine startAndReturnError:nil];
-}
-
-- (void)setMix:(double)mix levelDb:(double)levelDb monitor:(BOOL)monitor {
-  if (!_state) return;
-  _state->core->setMix(mix);
-  _state->core->setLevelDb(levelDb);
-  _state->monitor.store(monitor);
-}
-
-- (BOOL)startAndReturnError:(NSError **)error {
-  if (_stopped) {
-    if (error) *error = makeError(5, @"stopped");
-    return NO;
+  @synchronized(self) {
+    if (_stopped || !_started || _engine.isRunning) return;
+    AVAudioFormat *f = [_engine.inputNode outputFormatForBus:0];
+    if (f.sampleRate <= 0 || f.channelCount == 0) return;  // 입력이 없음 (다음 변화 때 다시)
+    if (std::fabs(f.sampleRate - _rate) > 0.5) [self rebuildAtRate:f.sampleRate];
+    [self connectWithInputFormat:f];
+    [[AVAudioSession sharedInstance] setActive:YES error:nil];
+    [_engine startAndReturnError:nil];
   }
-  return [_engine startAndReturnError:error];
+}
+
+/// 샘플레이트가 바뀜 (예: 44.1kHz 인터페이스). 엔진이 멈춰 있는 동안 계산기를 새로 만들고 NAM·IR을 다시 불러옴
+- (void)rebuildAtRate:(double)rate {
+  _rate = rate;
+  State &st = *_state;
+  const bool wasRecording = st.recording.exchange(false);
+  while (st.inWrite.load()) usleep(200);
+  st.core = std::make_unique<ptone::RigCore>(_rate);
+  [self applyParams];
+  for (int s = 0; s < 2; s++) {
+    if (!_namPath[s]) continue;
+    std::string err;
+    st.core->setNam(s, ptone::NamStage::load(_namPath[s].UTF8String, _namLite[s], _rate, err));
+  }
+  if (_irPath) {
+    std::vector<std::vector<float>> chs;
+    double r = 0;
+    if (!readIr(_irPath, _rate, chs, r)) {
+      const ptone::PreparedIr ir = ptone::prepareIr(chs, r);
+      if (ir.error == ptone::IrError::none) st.core->setIr(&ir);
+    }
+  }
+  // 녹음 파일은 그대로 두고, 새 샘플레이트로 넣는다고 알려 줌 (애플이 바꿔서 씀). 안 되면 녹음은 여기까지
+  if (st.file && wasRecording && [self setClientFormat:st.file] == noErr) st.recording.store(true);
+}
+
+- (BOOL)startWithRecordPath:(NSString *)recordPath error:(NSError **)error {
+  @synchronized(self) {
+    if (_stopped) {
+      if (error) *error = makeError(5, @"stopped");
+      return NO;
+    }
+    _state->fileChannels = (_irStereo && _irOn) ? 2 : 1;
+    if (recordPath && ![self openFile:recordPath error:error]) return NO;
+    if (![_engine startAndReturnError:error]) return NO;
+    _started = YES;
+    return YES;
+  }
 }
 
 - (void)startRecording {
   if (_state && _state->file) _state->recording.store(true);
 }
 
-- (BOOL)takeClip {
-  return _state ? _state->uiClip.exchange(false) : NO;
+/// 화면 스레드에서만 부름 (계산기를 새로 만드는 rebuild도 화면 스레드라 겹치지 않음)
+- (NSDictionary<NSString *, id> *)takeMeter {
+  if (!_state || !_state->core) return @{@"peak" : @0, @"rms" : @0, @"clip" : @NO, @"channel" : @0, @"channels" : @0};
+  float peak = 0, rms = 0;
+  _state->core->takeInputLevel(peak, rms);
+  return @{
+    @"peak" : @(peak),
+    @"rms" : @(rms),
+    @"clip" : @(_state->uiClip.exchange(false)),
+    @"channel" : @(_state->chosen.load()),
+    @"channels" : @(_state->channels.load()),
+  };
 }
 
 - (void)restoreSession {
-  [[AVAudioSession sharedInstance] setCategory:_oldCategory mode:_oldMode options:_oldOptions error:nil];
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  [session setPreferredInput:nil error:nil];
+  [session setCategory:_oldCategory mode:_oldMode options:_oldOptions error:nil];
 }
 
 - (BOOL)stop {
-  if (_stopped) return _state ? _state->recClip.load() : NO;
-  _stopped = YES;
-  if (_configObserver) [NSNotificationCenter.defaultCenter removeObserver:_configObserver];
-  if (_interruptObserver) [NSNotificationCenter.defaultCenter removeObserver:_interruptObserver];
-  _configObserver = nil;
-  _interruptObserver = nil;
-  State &st = *_state;
-  st.recording.store(false);
-  while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
-  [_engine stop];
-  if (st.file) {
-    ExtAudioFileDispose(st.file);  // 남은 소리를 파일에 다 쓰고 닫음
-    st.file = nullptr;
+  @synchronized(self) {
+    if (_stopped) return _state ? _state->recClip.load() : NO;
+    _stopped = YES;
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    if (_configObserver) [nc removeObserver:_configObserver];
+    if (_interruptObserver) [nc removeObserver:_interruptObserver];
+    if (_routeObserver) [nc removeObserver:_routeObserver];
+    _configObserver = nil;
+    _interruptObserver = nil;
+    _routeObserver = nil;
+    State &st = *_state;
+    st.recording.store(false);
+    while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
+    [_engine stop];
+    if (st.file) {
+      ExtAudioFileDispose(st.file);  // 남은 소리를 파일에 다 쓰고 닫음
+      st.file = nullptr;
+    }
+    [self restoreSession];
+    return st.recClip.load();
   }
-  [self restoreSession];
-  return st.recClip.load();
 }
 
 @end

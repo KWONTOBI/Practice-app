@@ -1,8 +1,7 @@
 // 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 노래에 맞춰 톡톡(탭 템포)으로 BPM 재서 메트로놈에 맞추기
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import * as DocumentPicker from 'expo-document-picker';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
@@ -15,12 +14,26 @@ import {
   loopJumpTarget, nudgeLoop, RATE_MAX, RATE_MIN, setLoopA, setLoopB,
 } from '../player/practice';
 import { useI18n } from '../i18n/I18nProvider';
+import { LibrarySheet } from '../components/LibrarySheet';
+import { useLibrary } from '../library/LibraryProvider';
+import { findItem, type LibItem } from '../library/library';
+import { loadSetting, saveSetting } from '../storage';
 
 const RATE_PRESETS = [50, 60, 70, 80, 90, 100];
 const SKIP = 5; // 초
 const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 
-type Song = { uri: string; name: string };
+type Song = { id: string; uri: string; name: string };
+/** 마지막에 듣던 노래 (보관함 id) → 앱을 다시 켜면 그대로 불러옴 */
+const LAST_SONG_KEY = 'practice-app/player/last-song/v1';
+const parseId = (raw: string | null) => {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    return typeof v === 'string' && v.length <= 100 ? v : null;
+  } catch {
+    return null;
+  }
+};
 
 export function PlayerScreen({ metro, onMetro, engine }: {
   metro: MetronomeSettings; onMetro: (s: MetronomeSettings) => void; engine: MetronomeEngine;
@@ -29,10 +42,16 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const { t } = useI18n();
   const player = useAudioPlayer(null, { updateInterval: 50 });
   const status = useAudioPlayerStatus(player);
-  const [song, setSong] = useState<Song | null>(null);
+  const [picked, setSong] = useState<Song | null>(null);
   const [rate, setRate] = useState(100);
   const [loop, setLoop] = useState<ABLoop>(EMPTY_LOOP);
   const [found, setFound] = useState<number | null>(null); // 두드려 잰 원래 곡 BPM
+  const [libOpen, setLibOpen] = useState(false);
+  const library = useLibrary();
+  const restored = useRef(false);
+  const { ready, lib } = library;
+  // 보관함에서 지운 노래는 플레이어에서도 내림
+  const song = picked && (!ready || findItem(lib, picked.id)) ? picked : null;
 
   const duration = status.duration || 0;
   const current = status.currentTime || 0;
@@ -54,16 +73,30 @@ export function PlayerScreen({ metro, onMetro, engine }: {
     if (to !== null) player.seekTo(to);
   }, [current, status.playing, status.didJustFinish, loop, player]);
 
-  const pick = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true, base64: false });
-    if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
+  const load = async (it: LibItem, remember = true) => {
+    const uri = await library.uriOf(it).catch(() => null);
+    if (!uri) return;
     player.pause();
-    player.replace({ uri: a.uri });
-    setSong({ uri: a.uri, name: a.name });
+    player.replace({ uri });
+    setSong({ id: it.id, uri, name: it.name });
     setLoop(EMPTY_LOOP);
     setFound(null);
+    if (remember) saveSetting(LAST_SONG_KEY, it.id).catch(() => {});
   };
+
+  // 앱을 켜면 마지막 노래를 다시 불러옴 (재생은 하지 않음)
+  useEffect(() => {
+    if (!ready || restored.current) return;
+    restored.current = true;
+    loadSetting(LAST_SONG_KEY, parseId).then((id) => {
+      const it = findItem(lib, id);
+      if (it && it.kind === 'mp3') load(it, false);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, lib]);
+  useEffect(() => {
+    if (picked && !song) player.pause();
+  }, [picked, song, player]);
 
   const togglePlay = async () => {
     if (!song) return;
@@ -80,7 +113,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   return (
     <ScreenScroll title={`🎧 ${t('노래 연습 플레이어')}`} sub={t('노래를 불러와서 느리게, 구간 반복으로 따라 쳐봐요')}>
       <CrayonBox style={gap} shadow={colors.pink}>
-        <CButton label={song ? `📂 ${t('다른 노래 불러오기')}` : `📂 ${t('노래 불러오기')}`} color={colors.yellow} onPress={pick} />
+        <CButton label={song ? `📚 ${t('다른 노래 불러오기')}` : `📚 ${t('노래 불러오기')}`} color={colors.yellow} onPress={() => setLibOpen(true)} />
         <CText bold style={s.title} numberOfLines={2}>{song ? `🎵 ${song.name}` : t('mp3, m4a, wav 같은 음악 파일을 골라주세요')}</CText>
 
         <Timeline current={current} duration={duration} loop={loop} onSeek={seek} label={t('재생 위치 {now} / {total}', { now: fmtTime(current), total: fmtTime(duration) })} />
@@ -154,6 +187,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
         </View>
       </CrayonBox>
       {dialogView}
+      <LibrarySheet visible={libOpen} onClose={() => setLibOpen(false)} kinds={['mp3']} pick={(it) => load(it)} selectedId={song?.id} />
     </ScreenScroll>
   );
 }

@@ -3,7 +3,7 @@
 // 2) 섞는 양·음량, 너무 큰 소리 표시
 // 3) prepareIr 결과를 한 줄로 출력 → run.sh가 TypeScript(tone.ts) 결과와 비교
 // 4) 10초 스테레오 IR 계산 속도
-#include "../ios/cpp/ToneDsp.hpp"
+#include "../ios/cpp/RigDsp.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -12,6 +12,12 @@
 #include <random>
 
 using namespace ptone;
+
+// 예전 IR만 있던 계산(ToneCore)과 같은 모양으로 RigCore를 씀 (NAM 없음, IR 켬) → 예전 테스트가 그대로 통과해야 함
+struct ToneCore : RigCore {
+  ToneCore(const PreparedIr& ir, double rate) : RigCore(rate) { setIr(&ir); }
+  void setMix(double m) { setIrMix(m); }
+};
 
 static int failures = 0;
 #define CHECK(cond, ...)                         \

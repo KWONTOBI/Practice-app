@@ -26,9 +26,20 @@
 - 메트로놈: 30~300 BPM, 2/4~7/4, 4분·8분·16분·셋잇단·육연음, 소리 4종(전자음·드럼스틱·우드블록·카우벨), 첫 박 강조, 탭 템포
   - 탭 템포(src/metronome/metronome.ts tapInterval·tapTempo, 버튼 src/components/TapTempoButton.tsx): 손가락이 닿는 순간(onPressIn + 터치 시각)으로 재고, 최근 16번을 직선 맞추기(회귀)로 계산. 한 박 건너뛰면 두 박으로 셈, 손 떨림 두 번 눌림은 무시, 빠르기가 확 바뀌면 새로 잼, 2초 쉬면 처음부터
   - 방식: 한 마디 이상(8초)을 소리 파일로 미리 그려서 끊김 없이 반복 (타이밍이 정확함)
-- 플레이어: 노래 파일 불러오기(expo-document-picker), 속도 50~150% 1% 단위(음 높이 유지), A-B 구간 반복(±0.5초 미세조정), 👆 노래에 맞춰 톡톡(탭 템포)으로 박자 재기 → 원래 속도 BPM으로 바꿔 기억(bpmAtOriginal) → 지금 속도에 맞춰 메트로놈 BPM 적용
+- 플레이어: 📚 보관함에서 노래 고르기(마지막 노래는 앱을 다시 켜도 불러옴), 속도 50~150% 1% 단위(음 높이 유지), A-B 구간 반복(±0.5초 미세조정), 👆 노래에 맞춰 톡톡(탭 템포)으로 박자 재기 → 원래 속도 BPM으로 바꿔 기억(bpmAtOriginal) → 지금 속도에 맞춰 메트로놈 BPM 적용
   - 자동 박자 찾기는 2026-12-21에 뺌 (아이폰에서 계속 안 맞음, 사용자 결정)
-- 🎛 톤 (2026-12-21 시작, 사용자 요청 "쌩소리만 녹음되면 재미없다"): 목표 탭 위 '🎛 톤' 버튼 → IR 파일(.wav) 고르기 → 섞는 양(25~100%)·음량(-12~+6dB) → 🎧 들어보기 → 녹음에 입히기, 녹음 중 이어폰 모니터(하울링 경고)
+- 🎸 Rig (2026-12-22, 예전 '🎛 톤'을 바꿈, 사용자 요청): 목표 탭 위 '🎸 Rig' 버튼 (Rig는 번역 안 함). 입력 → 입력 크기(-12~+18dB) → 🧠 NAM A·B → 🔊 IR → 음량 → 들어보기·녹음
+  - 입력: 오디오 인터페이스(USB)를 꽂으면 입력·출력 모두 자동으로 인터페이스. 입력 채널 자동(더 큰 채널)/모두 섞기/1~8번. 폰 내장 마이크면 데시벨 미터 + "멀리/가까이" 안내, 인터페이스면 "게인 낮추기/올리기" 안내 (src/tone/rig.ts meterAdvice: 피크 -1dB 이상 = 너무 큼, 평균 -40dB 미만 = 작음)
+  - NAM: 2칸(A·B), 칸마다 Full/Lite. A만 / 75:25 / 50:50 / 25:75 / B만 섞기 (사용자 결정). Lite = 작은 모델이 들어 있는 .nam(SlimmableContainer)이면 가장 작은 것, 아니면 절반 샘플레이트로 계산(고음 조금 줄어듦). 모델 크기(loudness)를 -18dB로 맞춤 (음량만)
+  - NAM·IR 둘 다 끄면 깨끗한 마이크 소리 (바이올린·보컬 등 인터페이스 마이크용)
+  - 폰 마이크 + 폰 스피커로 '들어보기'는 막음 (하울링). 녹음할 때 Rig 소리로 녹음 켜기/끄기, 녹음 중 내 소리 듣기
+  - 웹: IR·미터만, NAM은 "준비 중" (④ WASM 단계). 안드로이드는 아직 Rig 버튼 없음
+  - 설정 practice-app/rig/v1 (보관함 id로 기억). 보관함에서 지운 파일은 Rig에서도 빠짐
+- 📚 보관함 (2026-12-22, 사용자 요청 "껐다 켜도 사라지지 않게, 폴더로 관리"): 🎵 음악·🧠 NAM·🔊 IR을 종류별 폴더로, 태그는 종류 상관없이 여러 개 (예: 곡 이름 태그로 그 곡 연습에 쓴 파일 묶기, 사용자 결정)
+  - src/library/library.ts(순수 계산, `node src/library.test.ts`), LibraryProvider(앱 전체에서 같이 씀), LibrarySheet(LibraryPanel은 Rig 창 안에 넣어 씀 — 창 위에 창은 아이폰에서 안 열릴 때가 있어서)
+  - 저장: 목록 practice-app/library/v1, 파일은 (아이폰) Documents/Library/종류/id.확장자 (상대 경로만 저장 — 앱 업데이트 때 폴더 주소가 바뀌어서), (웹) IndexedDB 'practice-and-peace-library'
+  - 예전 톤 IR(아이폰 Application Support/PracticeTone/ir.wav, 웹 'practice-and-peace-tone')은 옮기지 않음 (시험용 파일뿐이었음). 다시 넣으면 됨
+- (예전 기록) 🎛 톤 ②-a: IR 파일(.wav) → 섞는 양(25~100%)·음량(-12~+6dB) → 🎧 들어보기 → 녹음에 입히기
   - 웹·윈도우: src/tone/live.web.ts (마이크 → 두 채널 합치기 → 원래 소리+ConvolverNode → 음량 → MediaRecorder). 리미터·EQ 없음, 너무 크면(0.99 이상) 경고만
   - 아이폰·아이패드(2026-12-22, ②-a, **개발용 빌드를 새로 만들어야 보임**): src/tone/live.ts → 네이티브 모듈 modules/practice-tone (같은 함수 이름). 모듈이 없는 빌드·안드로이드에선 톤 버튼이 안 보임
     - ios/cpp/ToneDsp: 순수 C++ 계산(안드로이드도 같이 쓸 예정). prepareIr(tone.ts와 같은 규칙), 컨볼버(앞 128 조각 + 뒤 2048 조각 FFT), 섞기·음량(20ms 부드럽게), 너무 큰 소리 표시만. 128개(2.7ms) 늦게 나옴
@@ -37,9 +48,9 @@
     - 테스트(컴퓨터): `bash modules/practice-tone/test/run.sh` → 컨볼루션 = 직접 계산, C++ prepareIr = TypeScript, 10초 스테레오 IR CPU 약 3%
   - IR 준비 src/tone/tone.ts prepareIr: 10초 이하·소리 있는 파일만. **주파수 모양은 원본 그대로** (사용자 결정 2026-12-21: "주파수 대역은 건드리지 말고 출력만"). 앞뒤 완전 무음(-100dB)만 빼고, 모든 샘플에 같은 숫자 하나만 곱함. 그 숫자는 100Hz~4kHz 평균 크기(bandGain)가 1이 되게 골라 IR마다 녹음 크기가 비슷
   - 너무 큰 소리: 들어보기 중엔 빨간 경고, 녹음 뒤엔 '녹음 소리가 너무 컸어요' 알림 (AnalyserNode로 재기만 함, 소리는 안 바꿈)
-  - IR 파일은 (웹) 브라우저 저장소 IndexedDB 'practice-and-peace-tone'(녹음 보관함과 따로), 설정은 practice-app/tone/v1
+  - (예전) IR 파일 IndexedDB 'practice-and-peace-tone', 설정 practice-app/tone/v1 → 지금은 📚 보관함·practice-app/rig/v1
   - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
-  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM(NeuralAmpModelerCore, MIT) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM + Rig + 보관함 (코드 완료, 아이폰 확인 전) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
   - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)
@@ -178,6 +189,16 @@
   - ✅ 아이폰 확인 완료 (2026-12-22, 사용자: 새 개발용 빌드에서 아래 7가지 모두 통과, 시험용 IR = 캐비닛 50ms·방 울림 1.5초 스테레오)
   - 아이폰에서 확인한 것: ① 🎛 톤 버튼 보임 ② IR .wav 고르기(잘못된 파일 알림) ③ 🎧 들어보기(유선 이어폰) ④ 음량 +6dB에서 빨간 경고 ⑤ 톤 켜고 녹음 → 재생 ⑥ 카운트인 소리 들림 ⑦ 녹음 중 이어폰 빼고 꽂기
   - 새 문장 1개(블루투스 이어폰 지연 안내) × 13개 언어
+- [x] **🎸 ②-c: NAM + Rig + 보관함 (2026-12-22, 사용자 요청 + "2-c 진행해줘")** — ⚠️ 아이폰 확인 전 (개발용 빌드를 새로 만들어야 함)
+  - NAM 소스를 그대로 가져옴 (사용자 동의): modules/practice-tone/ios/third_party/ — NeuralAmpModelerCore 98e6836 (MIT), Eigen 3.5.0 (MPL-2.0, 고치지 않고 그대로 씀), nlohmann/json 3.12.0 (MIT). 라이선스 전문은 third_party/licenses/, 출처는 third_party/README.md. **직접 고치지 않기** (새 버전은 통째로 바꾸기)
+  - ios/cpp/RigDsp: NamStage(불러오기·Full/Lite·절반 속도용 하프밴드 필터 31탭, 29샘플 늦음) + RigCore(입력 크기 → NAM A·B 섞기 → IR → 음량, 128샘플씩, 너무 큰 소리 표시). 바꿔 끼우는 중엔 그 순간만 조용히(try_lock)
+  - ios/PTToneEngine.mm: 인터페이스 자동 선택(setPreferredInput USB, 채널 최대 16), 입력 채널 고르기, 데시벨 미터(피크·평균), 장치가 바뀌면(꽂기·빼기·샘플레이트 바뀜) 다시 연결하고 NAM·IR 다시 불러옴
+  - ios/PracticeToneModule.swift: open(설정·파일·녹음 여부) / loadNam / loadIr / set / startRecording / stop, 0.05초마다 onMeter, 장치 바뀌면 onRoute
+  - 테스트(컴퓨터, 리눅스): `bash modules/practice-tone/test/run.sh` → RigDsp(로드·Full/Lite·섞기·바꿔 끼우기) + 예시 .nam 9개(MIT, NAM 저장소 예시) 속도 측정. x86에서 일반 WaveNet Full 약 39% / Lite 16%, A2 모델 8% / 4.5% (아이폰 M 칩은 더 빠를 것)
+  - Swift·Objective-C++는 여기서 컴파일 못 함 → 개발용 빌드가 첫 검사
+  - 웹 화면 확인(Playwright): Rig 창·미터·IR 넣기, 플레이어 보관함·폴더·태그, 새로고침 뒤 그대로 남음
+  - 새 문장 88개 × 13개 언어, 안 쓰는 톤 문장 9개 지움
+  - 아이폰에서 확인할 것: ① 🎸 Rig 버튼 ② NAM 넣기(.nam, 예: TONE3000) A·B·Full/Lite·섞기 ③ IR 넣기 ④ 인터페이스 꽂으면 자동 연결·채널 ⑤ 내장 마이크 미터·멀리/가까이 안내 ⑥ NAM·IR 끄고 깨끗한 소리 ⑦ Rig 소리로 녹음 → 재생 ⑧ 앱 껐다 켜도 파일·폴더·태그·Rig 설정 그대로 ⑨ 플레이어 노래 보관함 ⑩ 휴대폰 발열·끊김(Full이 끊기면 Lite)
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
@@ -188,4 +209,4 @@
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts (톤 C++: bash modules/practice-tone/test/run.sh)

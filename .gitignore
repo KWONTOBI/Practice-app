@@ -44,3 +44,4 @@ yarn-error.*
 
 # 윈도우 앱(Tauri)용 웹 빌드 결과물
 dist-web/
+modules/practice-tone/test/.build/

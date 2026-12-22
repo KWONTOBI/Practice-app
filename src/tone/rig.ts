@@ -1,0 +1,156 @@
+// 🎸 Rig 설정: 입력 게인 → NAM A·B(섞기) → IR → 음량, 입력 채널, 내 소리 듣기 (화면·소리 장치와 상관없는 순수 계산)
+// NAM·IR 파일은 보관함(src/library)의 id로 기억 → 앱을 껐다 켜도 그대로
+// 테스트: node src/tone.test.ts
+import { LEVEL_STEPS, MIX_STEPS } from './tone.ts';
+
+export const RIG_KEY = 'practice-app/rig/v1';
+
+/** A↔B 섞는 비율 (0 = A만, 1 = B만) */
+export const NAM_MIX_STEPS = [0, 0.25, 0.5, 0.75, 1] as const;
+/** 입력 게인 (dB). 기타를 인터페이스에 바로 꽂으면 보통 0, 소리가 작으면 올림 */
+export const INPUT_STEPS = [-12, -6, 0, 6, 12, 18] as const;
+/** 입력 채널: -2 = 자동, -1 = 모든 채널 평균, 0 이상 = 그 채널 (0 = 1번) */
+export const CHANNEL_AUTO = -2;
+export const CHANNEL_MIX = -1;
+export const MAX_CHANNEL = 7;
+
+export type NamSlot = { id: string | null; lite: boolean };
+
+export type RigSettings = {
+  /** 녹음할 때 Rig 소리로 녹음 */
+  on: boolean;
+  namA: NamSlot;
+  namB: NamSlot;
+  namOn: boolean;
+  namMix: number;
+  irId: string | null;
+  irOn: boolean;
+  irMix: number;
+  inputGainDb: number;
+  levelDb: number;
+  /** 녹음하는 동안 이어폰·인터페이스로 내 소리 듣기 */
+  monitor: boolean;
+  channel: number;
+};
+
+export const DEFAULT_RIG: RigSettings = {
+  on: false,
+  namA: { id: null, lite: false },
+  namB: { id: null, lite: false },
+  namOn: true,
+  namMix: 0,
+  irId: null,
+  irOn: true,
+  irMix: 1,
+  inputGainDb: 0,
+  levelDb: 0,
+  monitor: false,
+  channel: CHANNEL_AUTO,
+};
+
+const pick = <T extends number>(steps: readonly T[], v: unknown, d: T): T => ((steps as readonly unknown[]).includes(v) ? (v as T) : d);
+const id = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 100 ? v : null);
+function slot(v: unknown): NamSlot {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  return { id: id(o.id), lite: o.lite === true };
+}
+
+export function parseRig(raw: string | null): RigSettings {
+  if (!raw) return DEFAULT_RIG;
+  try {
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof d !== 'object' || d === null) return DEFAULT_RIG;
+    const ch = d.channel;
+    return {
+      on: d.on === true,
+      namA: slot(d.namA),
+      namB: slot(d.namB),
+      namOn: d.namOn !== false,
+      namMix: pick(NAM_MIX_STEPS, d.namMix, 0),
+      irId: id(d.irId),
+      irOn: d.irOn !== false,
+      irMix: pick(MIX_STEPS, d.irMix, 1),
+      inputGainDb: pick(INPUT_STEPS, d.inputGainDb, 0),
+      levelDb: pick(LEVEL_STEPS, d.levelDb, 0),
+      monitor: d.monitor === true,
+      channel: typeof ch === 'number' && Number.isInteger(ch) && ch >= CHANNEL_AUTO && ch <= MAX_CHANNEL ? ch : CHANNEL_AUTO,
+    };
+  } catch {
+    return DEFAULT_RIG;
+  }
+}
+
+/** 보관함에서 지운 파일은 Rig에서도 빼기 */
+export function dropMissing(rig: RigSettings, has: (id: string) => boolean): RigSettings {
+  const fix = (s: NamSlot): NamSlot => (s.id && !has(s.id) ? { ...s, id: null } : s);
+  const namA = fix(rig.namA), namB = fix(rig.namB);
+  const irId = rig.irId && !has(rig.irId) ? null : rig.irId;
+  if (namA === rig.namA && namB === rig.namB && irId === rig.irId) return rig;
+  return { ...rig, namA, namB, irId };
+}
+
+/** A·B 중 하나만 있으면 그쪽만 씀 (엔진도 같은 규칙) */
+export function effectiveMix(rig: RigSettings): number {
+  const a = !!rig.namA.id, b = !!rig.namB.id;
+  if (a && b) return rig.namMix;
+  return b ? 1 : 0;
+}
+
+/** 엔진에 넘길 값. monitor는 상황(들어보기 / 녹음)에 따라 따로 */
+export function rigParams(rig: RigSettings, monitor: boolean) {
+  return {
+    inputGainDb: rig.inputGainDb,
+    namOn: rig.namOn,
+    namMix: rig.namMix,
+    irOn: rig.irOn,
+    irMix: rig.irMix,
+    levelDb: rig.levelDb,
+    monitor,
+    channel: rig.channel,
+  };
+}
+
+// ---------- 데시벨 미터
+export const METER_FLOOR_DB = -60;
+/** 0~1 크기 → dB (-60 아래는 -60) */
+export function toDb(x: number): number {
+  return x > 0 ? Math.max(METER_FLOOR_DB, 20 * Math.log10(x)) : METER_FLOOR_DB;
+}
+/** -60~0 dB → 0~1 막대 길이 */
+export const meterBar = (db: number) => Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / -METER_FLOOR_DB));
+
+/** 피크가 이만큼(dBFS) 넘으면 '너무 큼' (0 = 디지털 최대) */
+export const HOT_DB = -1;
+/** 평균이 이만큼 안 되면 '작음' */
+export const LOW_DB = -40;
+/** 이보다 작으면 소리가 안 들어오는 것 (연주를 쉬는 중) */
+export const SILENT_DB = -55;
+
+export type MeterAdvice = 'hot' | 'low' | 'ok' | 'silent';
+
+/**
+ * 최근 1초쯤의 피크·평균(dB)으로 조언. hot = 멀리 / 게인 낮추기, low = 가까이 / 게인 올리기.
+ * 피크가 너무 큰 것을 먼저 봄 (작은 평균 + 큰 피크 = 활 긋는 소리·숨소리 등이 가까움)
+ */
+export function meterAdvice(peakDb: number, rmsDb: number): MeterAdvice {
+  if (peakDb >= HOT_DB) return 'hot';
+  if (rmsDb < SILENT_DB) return 'silent';
+  if (rmsDb < LOW_DB) return 'low';
+  return 'ok';
+}
+
+/** 0.05초마다 들어오는 값을 모아 최근 n개(기본 1초)의 피크·평균으로 */
+export function createMeterWindow(size = 20) {
+  const peaks: number[] = [];
+  const rmss: number[] = [];
+  return {
+    push(peak: number, rms: number) {
+      peaks.push(peak);
+      rmss.push(rms);
+      if (peaks.length > size) { peaks.shift(); rmss.shift(); }
+    },
+    peakDb: () => toDb(peaks.reduce((m, x) => Math.max(m, x), 0)),
+    rmsDb: () => toDb(rmss.length ? Math.sqrt(rmss.reduce((s, x) => s + x * x, 0) / rmss.length) : 0),
+    reset() { peaks.length = 0; rmss.length = 0; },
+  };
+}

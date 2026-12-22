@@ -1,10 +1,27 @@
-// 녹음기: 톤이 켜져 있으면(웹·윈도우) IR을 입혀서 녹음, 아니면 지금까지처럼 expo-audio 녹음기로.
+// 녹음기: Rig가 켜져 있으면 Rig 소리(NAM·IR 거친 소리, 또는 인터페이스 마이크 그대로)로 녹음,
+// 아니면 지금까지처럼 expo-audio 녹음기로.
 import { useEffect, useRef, useState } from 'react';
 import { RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
-import { openToneSession, TONE_SUPPORTED, type ToneSession } from './live';
-import type { ToneSettings } from './tone';
+import { NAM_SUPPORTED, openToneSession, TONE_SUPPORTED, type RigFiles, type ToneSession } from './live';
+import type { RigSettings } from './rig';
+import { findItem, type LibItem, type Library } from '../library/library';
+import { useLibrary } from '../library/LibraryProvider';
 
-export function useToneRecorder(tone: ToneSettings) {
+/** Rig 설정의 보관함 id → 엔진에 넘길 파일 주소 (없거나 못 찾으면 비움) */
+export async function rigFiles(rig: RigSettings, lib: Library, uriOf: (i: LibItem) => Promise<string>): Promise<RigFiles> {
+  const get = async (id: string | null) => {
+    const it = findItem(lib, id);
+    return it ? uriOf(it).catch(() => undefined) : undefined;
+  };
+  return {
+    namA: NAM_SUPPORTED ? await get(rig.namA.id) : undefined,
+    namB: NAM_SUPPORTED ? await get(rig.namB.id) : undefined,
+    ir: await get(rig.irId),
+  };
+}
+
+export function useToneRecorder(rig: RigSettings) {
+  const { lib, uriOf } = useLibrary();
   // 'document' 폴더에 저장해야 기기가 정리할 때 지워지지 않음.
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
   const recState = useAudioRecorderState(recorder);
@@ -12,7 +29,7 @@ export function useToneRecorder(tone: ToneSettings) {
   const [toneStart, setToneStart] = useState<number | null>(null);
   const [toneMs, setToneMs] = useState(0);
 
-  // 톤 녹음 시간 표시 (0.2초마다)
+  // Rig 녹음 시간 표시 (0.2초마다)
   useEffect(() => {
     if (toneStart === null) return;
     const id = setInterval(() => setToneMs(Date.now() - toneStart), 200);
@@ -30,7 +47,7 @@ export function useToneRecorder(tone: ToneSettings) {
   /** 녹음 준비 (카운트인 전에 미리 해 둬야 마지막 박 직후 바로 녹음됨) */
   const prepare = async () => {
     release();
-    if (TONE_SUPPORTED && tone.on && tone.irName) session.current = await openToneSession(tone);
+    if (TONE_SUPPORTED && rig.on) session.current = await openToneSession(rig, await rigFiles(rig, lib, uriOf));
     else await recorder.prepareToRecordAsync();
   };
 
@@ -44,7 +61,7 @@ export function useToneRecorder(tone: ToneSettings) {
     }
   };
 
-  /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (톤 녹음만 검사) */
+  /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (Rig 녹음만 검사) */
   const stop = async (): Promise<{ uri: string | null; clipped: boolean }> => {
     const s = session.current;
     if (s) {

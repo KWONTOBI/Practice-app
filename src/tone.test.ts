@@ -1,20 +1,86 @@
 import assert from 'node:assert';
-import { bandGain, DEFAULT_TONE, dbToGain, MAX_IR_SECONDS, mixGains, parseTone, prepareIr } from './tone/tone.ts';
+import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
+import {
+  CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, parseRig, rigParams, toDb,
+} from './tone/rig.ts';
 
 const SR = 48000;
 const energy = (c: Float32Array) => c.reduce((s, x) => s + x * x, 0);
 
-// 설정 읽기: 깨진 값·이상한 값은 기본값, 파일 없이 '켜짐'은 꺼짐으로
-assert.deepEqual(parseTone(null), DEFAULT_TONE);
-assert.deepEqual(parseTone('{깨짐'), DEFAULT_TONE);
-assert.deepEqual(parseTone('null'), DEFAULT_TONE);
-assert.deepEqual(parseTone(JSON.stringify({ on: true, irName: 'cab.wav', mix: 0.5, levelDb: -3, monitor: true })),
-  { on: true, irName: 'cab.wav', mix: 0.5, levelDb: -3, monitor: true });
-assert.equal(parseTone(JSON.stringify({ on: true, irName: null })).on, false);
-assert.equal(parseTone(JSON.stringify({ on: true, irName: '' })).irName, null);
-assert.equal(parseTone(JSON.stringify({ irName: 'a.wav', mix: 0.33, levelDb: 99 })).mix, DEFAULT_TONE.mix);
-assert.equal(parseTone(JSON.stringify({ irName: 'a.wav', mix: 0.33, levelDb: 99 })).levelDb, DEFAULT_TONE.levelDb);
-assert.equal(parseTone(JSON.stringify({ irName: 'a.wav', monitor: 'yes' })).monitor, false);
+// Rig 설정 읽기: 깨진 값·이상한 값은 기본값
+assert.deepEqual(parseRig(null), DEFAULT_RIG);
+assert.deepEqual(parseRig('{깨짐'), DEFAULT_RIG);
+assert.deepEqual(parseRig('null'), DEFAULT_RIG);
+{
+  const full = { ...DEFAULT_RIG, on: true, namA: { id: 'a1', lite: true }, namB: { id: 'b1', lite: false }, namMix: 0.25, irId: 'i1',
+    irOn: false, irMix: 0.5, inputGainDb: 6, levelDb: -3, monitor: true, channel: 1 };
+  assert.deepEqual(parseRig(JSON.stringify(full)), full);
+  const bad = parseRig(JSON.stringify({ namMix: 0.3, irMix: 0, inputGainDb: 7, levelDb: 99, channel: 99, namA: 'x', irId: 5, monitor: 'yes' }));
+  assert.equal(bad.namMix, 0);
+  assert.equal(bad.irMix, 1);
+  assert.equal(bad.inputGainDb, 0);
+  assert.equal(bad.levelDb, 0);
+  assert.equal(bad.channel, CHANNEL_AUTO);
+  assert.deepEqual(bad.namA, { id: null, lite: false });
+  assert.equal(bad.irId, null);
+  assert.equal(bad.monitor, false);
+  assert.equal(parseRig(JSON.stringify({ channel: CHANNEL_MIX })).channel, CHANNEL_MIX);
+  assert.equal(parseRig(JSON.stringify({ channel: 1.5 })).channel, CHANNEL_AUTO);
+  // 꺼짐을 따로 저장하지 않은 옛 값은 NAM·IR 켜짐
+  assert.equal(parseRig('{}').namOn, true);
+  assert.equal(parseRig('{}').irOn, true);
+}
+
+// 보관함에서 지운 파일은 Rig에서도 빠짐 (Full/Lite 선택은 남김), 바뀐 게 없으면 같은 객체
+{
+  const r = { ...DEFAULT_RIG, namA: { id: 'a', lite: true }, namB: { id: 'b', lite: false }, irId: 'i' };
+  assert.equal(dropMissing(r, () => true), r);
+  const d = dropMissing(r, (id) => id === 'b');
+  assert.deepEqual(d.namA, { id: null, lite: true });
+  assert.deepEqual(d.namB, { id: 'b', lite: false });
+  assert.equal(d.irId, null);
+}
+
+// A·B 섞기: 한쪽만 있으면 그쪽만
+{
+  const both = { ...DEFAULT_RIG, namA: { id: 'a', lite: false }, namB: { id: 'b', lite: false }, namMix: 0.75 };
+  assert.equal(effectiveMix(both), 0.75);
+  assert.equal(effectiveMix({ ...both, namB: { id: null, lite: false } }), 0);
+  assert.equal(effectiveMix({ ...both, namA: { id: null, lite: false } }), 1);
+  assert.equal(effectiveMix(DEFAULT_RIG), 0);
+  assert.deepEqual(rigParams(both, true), { inputGainDb: 0, namOn: true, namMix: 0.75, irOn: true, irMix: 1, levelDb: 0, monitor: true, channel: CHANNEL_AUTO });
+}
+
+// 데시벨 미터
+assert.equal(toDb(1), 0);
+assert.ok(Math.abs(toDb(0.5) + 6.0206) < 1e-3);
+assert.equal(toDb(0), METER_FLOOR_DB);
+assert.equal(toDb(1e-9), METER_FLOOR_DB);
+assert.equal(meterBar(0), 1);
+assert.equal(meterBar(-60), 0);
+assert.equal(meterBar(-30), 0.5);
+assert.equal(meterBar(-100), 0);
+assert.equal(meterBar(5), 1);
+// 조언: 피크가 크면 먼저 '멀리', 소리 없음 / 작음 / 좋음
+assert.equal(meterAdvice(-0.5, -50), 'hot');
+assert.equal(meterAdvice(-20, -58), 'silent');
+assert.equal(meterAdvice(-20, -45), 'low');
+assert.equal(meterAdvice(-6, -20), 'ok');
+// 최근 1초(20개)만 봄
+{
+  const w = createMeterWindow(3);
+  assert.equal(w.peakDb(), METER_FLOOR_DB);
+  assert.equal(w.rmsDb(), METER_FLOOR_DB);
+  w.push(1, 0.5);
+  w.push(0.1, 0.5);
+  assert.equal(w.peakDb(), 0);
+  assert.ok(Math.abs(w.rmsDb() - toDb(0.5)) < 1e-9);
+  w.push(0.1, 0.5);
+  w.push(0.1, 0.5); // 처음 값(1)은 밀려남
+  assert.ok(Math.abs(w.peakDb() + 20) < 1e-9);
+  w.reset();
+  assert.equal(w.peakDb(), METER_FLOOR_DB);
+}
 
 // 섞는 양: 끝은 한쪽만, 가운데는 크기(파워) 그대로
 assert.deepEqual(mixGains(0), { dry: 1, wet: 0 });

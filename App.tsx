@@ -13,6 +13,7 @@ import { useMetronome } from './src/metronome/useMetronome';
 import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors, MAX_CONTENT_WIDTH } from './src/theme';
 import { AuthProvider } from './src/auth/AuthProvider';
+import { LibraryProvider } from './src/library/LibraryProvider';
 import { I18nProvider, useI18n } from './src/i18n/I18nProvider';
 import { Onboarding } from './src/components/Onboarding';
 import { ONBOARDING_KEY, parseOnboardingSeen } from './src/onboarding';
@@ -64,6 +65,7 @@ function Main() {
   const screen = (id: TabId) => [s.screen, tab !== id && s.hidden];
   return (
     <AuthProvider>
+    <LibraryProvider>
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg} imageStyle={s.paperTile}>
       {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
@@ -79,6 +81,7 @@ function Main() {
         <Onboarding visible={onboarding} onDone={finishOnboarding} />
       </SafeAreaView>
     </ImageBackground>
+    </LibraryProvider>
     </AuthProvider>
   );
 }
