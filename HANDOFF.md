@@ -39,7 +39,7 @@
   - 너무 큰 소리: 들어보기 중엔 빨간 경고, 녹음 뒤엔 '녹음 소리가 너무 컸어요' 알림 (AnalyserNode로 재기만 함, 소리는 안 바꿈)
   - IR 파일은 (웹) 브라우저 저장소 IndexedDB 'practice-and-peace-tone'(녹음 보관함과 따로), 설정은 practice-app/tone/v1
   - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
-  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 남음) → ②-c NAM(NeuralAmpModelerCore, MIT) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM(NeuralAmpModelerCore, MIT) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
   - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)
@@ -175,7 +175,8 @@
   - `npx create-expo-module@latest --local`로 modules/practice-tone 만듦 (파일만 생김, 패키지 설치 없음). 자동 연결 확인(expo-modules-autolinking)
   - IR도 같이 넣음: IR 없이는 아이폰 톤 창을 시험할 수 없어서, 개발용 빌드를 한 번만 새로 만들게
   - 이 작업 공간(리눅스)에선 Swift·Objective-C++ 컴파일을 못 함 → C++ 계산만 테스트, 나머지는 EAS 개발용 빌드가 첫 검사
-  - 아이폰에서 확인할 것: ① 🎛 톤 버튼 보임 ② IR .wav 고르기(잘못된 파일 알림) ③ 🎧 들어보기(유선 이어폰) ④ 음량 +6dB에서 빨간 경고 ⑤ 톤 켜고 녹음 → 재생 ⑥ 카운트인 소리 들림 ⑦ 녹음 중 이어폰 빼고 꽂기
+  - ✅ 아이폰 확인 완료 (2026-12-22, 사용자: 새 개발용 빌드에서 아래 7가지 모두 통과, 시험용 IR = 캐비닛 50ms·방 울림 1.5초 스테레오)
+  - 아이폰에서 확인한 것: ① 🎛 톤 버튼 보임 ② IR .wav 고르기(잘못된 파일 알림) ③ 🎧 들어보기(유선 이어폰) ④ 음량 +6dB에서 빨간 경고 ⑤ 톤 켜고 녹음 → 재생 ⑥ 카운트인 소리 들림 ⑦ 녹음 중 이어폰 빼고 꽂기
   - 새 문장 1개(블루투스 이어폰 지연 안내) × 13개 언어
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
