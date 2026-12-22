@@ -792,7 +792,7 @@ export const it: Dict = {
   '이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.': 'I post condivisi con questo team saranno visibili solo ai loro autori.',
   '아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가 봐요.': 'Non hai ancora un team. Creane uno o entra con un codice invito.',
   '보호자 동의: {email}': 'Consenso del genitore: {email}',
-  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, profilo e registrazioni condivise, «mi piace», amici e team verranno cancellati dal server per sempre.\nObiettivi e registrazioni su questo telefono resteranno.',
+  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, profilo e registrazioni condivise, «mi piace», amici e team verranno cancellati dal server per sempre.\nSe hai ricevuto segnalazioni, restano registrate per 1 anno con il tuo nickname e il titolo dell\'esercizio (sotto i 14 anni cancelliamo anche il nickname).\nObiettivi e registrazioni su questo telefono resteranno.',
   // review fixes: logic (src/sharing, src/auth)
   '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)': 'Questo file audio non può essere caricato (max 16 MB, m4a/webm)',
   '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요': 'La registrazione è troppo grande (max 16 MB). Registrane una un po\' più corta',
@@ -811,4 +811,7 @@ export const it: Dict = {
   '🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}': '🙈 Questo post ora è nascosto agli altri. Contatti: {email}',
   // 검토 수정: 통합
   '초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.': 'Anche il codice invito cambierà. Con il vecchio codice non si potrà più entrare.',
+  // 검토 수정: 하루 한도, 사람을 못 찾음
+  '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Puoi condividerne fino a 10 al giorno. Riprova domani',
+  '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Quella richiesta è stata annullata o la persona non si trova più',
 };

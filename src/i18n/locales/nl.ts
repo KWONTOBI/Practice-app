@@ -792,7 +792,7 @@ export const nl: Dict = {
   '이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.': 'Berichten die met dit team zijn gedeeld, worden alleen nog zichtbaar voor wie ze heeft geplaatst.',
   '아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가 봐요.': 'Nog geen team. Maak een team of doe mee met een uitnodigingscode.',
   '보호자 동의: {email}': 'Toestemming van ouder: {email}',
-  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Je bijnaam, profiel en gedeelde opnames, likes, vrienden en teams worden van de server gewist. Dit kan niet ongedaan worden gemaakt.\nDoelen en opnames op deze telefoon blijven bewaard.',
+  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Je bijnaam, profiel en gedeelde opnames, likes, vrienden en teams worden van de server gewist. Dit kan niet ongedaan worden gemaakt.\nBen je ooit gemeld, dan blijft die melding 1 jaar bewaard met je bijnaam en de titel van de oefening (onder de 14 wissen we ook de bijnaam).\nDoelen en opnames op deze telefoon blijven bewaard.',
   // review fixes: logic (src/sharing, src/auth)
   '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)': 'Dit opnamebestand kan niet worden geüpload (max. 16 MB, m4a/webm)',
   '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요': 'De opname is te groot (max. 16 MB). Neem iets korter opnieuw op',
@@ -811,4 +811,7 @@ export const nl: Dict = {
   '🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}': '🙈 Dit bericht is nu verborgen voor anderen. Contact: {email}',
   // 검토 수정: 통합
   '초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.': 'De uitnodigingscode verandert ook. Met de oude code kan niemand meer lid worden.',
+  // 검토 수정: 하루 한도, 사람을 못 찾음
+  '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Je kunt er tot 10 per dag delen. Probeer het morgen opnieuw',
+  '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Dat verzoek is ingetrokken of deze persoon is niet meer te vinden',
 };

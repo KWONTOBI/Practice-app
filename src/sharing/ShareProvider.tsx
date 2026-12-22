@@ -17,7 +17,7 @@ import {
 } from './api';
 import { appOutdatedSeen, onAppOutdated, serverErrorCode } from './errors';
 import {
-  CONSENT_TOKEN_KEY, CONSENT_TOKEN_MS, isMinorOn, LOCAL_AGE_KEY, parseLocalAge, parseStoredToken, registerToken, sharingGate,
+  ageToKeep, CONSENT_TOKEN_KEY, CONSENT_TOKEN_MS, LOCAL_AGE_KEY, parseLocalAge, parseStoredToken, registerToken, sharingGate,
   type GateStep, type LocalAge, type SharingStatus, type StoredToken,
 } from './rules';
 
@@ -85,9 +85,10 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   // 지금 로그인한 사람 + 몇 번째 새로고침인지: 늦게 온 예전 답이 새 답을 덮지 않게
   const userRef = useRef<string | null>(userId);
   const seqRef = useRef(0);
-  // 새로고침(비동기)에서 지금 토큰이 있는지 보려고
+  // 새로고침(비동기)에서 지금 토큰·나이 답이 있는지 보려고
   const tokenRef = useRef<StoredToken | null>(null);
-  useEffect(() => { tokenRef.current = token; }, [token]);
+  const ageRef = useRef<LocalAge | null>(null);
+  useEffect(() => { tokenRef.current = token; ageRef.current = localAge; }, [token, localAge]);
 
   // 폰에 저장한 나이 답·보호자 토큰 불러오기 (깨졌거나 시간이 지난 토큰은 버림)
   useEffect(() => {
@@ -135,6 +136,11 @@ export function ShareProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** 만 14세 이상 답 지우기 (같은 폰을 쓰는 동생에게 다시 물어보게). 만 14세 미만 답은 남김 */
+  const dropAdultAge = useCallback(async () => {
+    if (ageRef.current && !ageToKeep(ageRef.current, dayKey(new Date()))) await saveLocalAge(null);
+  }, [saveLocalAge]);
+
   const refresh = useCallback(async () => {
     if (!enabled || !userId) return;
     const seq = ++seqRef.current;
@@ -154,6 +160,8 @@ export function ShareProvider({ children }: { children: ReactNode }) {
     setLoaded((l) => ({ ...(l && l.userId === userId ? l : empty(userId)), status, error: false }));
     // 이미 가입한 계정으로 로그인했으면 보호자 토큰은 필요 없음 → 버림 (남겨 두면 30분 안에 다른 새 계정이 쓸 수 있음)
     if (status.registered && tokenRef.current) void setConsentToken(null);
+    // 나이 답도 이제 필요 없음 → 로그아웃한 뒤 다른 사람이 새로 가입할 때 다시 물어봄
+    if (status.registered) void dropAdultAge();
     if (!isReady(status, at)) return;
     // 준비가 끝난 사람만: 통계·팀·받은 친구 요청 수 (하나가 실패해도 나머지는 반영, 실패한 것은 예전 값 유지)
     const [st, tm, fr] = await Promise.allSettled([getReactionStats(), listMyTeams(), listFriends()]);
@@ -167,16 +175,19 @@ export function ShareProvider({ children }: { children: ReactNode }) {
         incoming: fr.status === 'fulfilled' ? fr.value.filter((f) => f.state === 'incoming').length : l.incoming,
       };
     });
-  }, [enabled, userId, setConsentToken]);
+  }, [enabled, userId, setConsentToken, dropAdultAge]);
 
   // 로그인한 사람이 바뀌면: 예전 사람의 재생 주소를 잊고 새로 불러옴
   // (보호자 토큰은 그대로: 아이가 로그인하는 순간이 바로 사람이 바뀌는 때라서)
+  // 로그아웃·탈퇴하면(가입을 다 안 마쳤어도) 만 14세 이상 답을 지움
   useEffect(() => {
+    const before = userRef.current;
     userRef.current = userId;
     if (!enabled) return;
     clearAudioUrls();
     if (userId) void refresh();
-  }, [enabled, userId, refresh]);
+    else if (before) void dropAdultAge();
+  }, [enabled, userId, refresh, dropAdultAge]);
 
   // 앱이 다시 화면에 나오면 새로고침
   useEffect(() => {
@@ -222,10 +233,9 @@ export function ShareProvider({ children }: { children: ReactNode }) {
       if (code !== 'already_registered') throw e;
     }
     await setConsentToken(null);
-    // 만 14세 이상 답은 가입 뒤 지움 (형제가 같은 폰을 쓸 때 다시 물어보게). 만 14세 미만 답은 남김
-    if (!isMinorOn(localAge?.minorUntil ?? null, dayKey(new Date()))) await saveLocalAge(null);
+    await dropAdultAge();
     await refresh();
-  }, [token, localAge, setConsentToken, saveLocalAge, refresh]);
+  }, [token, localAge, setConsentToken, dropAdultAge, refresh]);
 
   const acceptTerms = useCallback(async () => {
     await apiAcceptTerms();

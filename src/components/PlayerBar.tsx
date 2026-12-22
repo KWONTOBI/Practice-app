@@ -35,7 +35,7 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
         <View style={[s.fill, { width: `${pct}%` }]} />
       </View>
       <CText style={s.time}>{fmt(current)} / {fmt(duration)}</CText>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
+      <View style={s.row}>
         <CText style={{ fontSize: 16, color: colors.inkSoft }}>{t('속도')}</CText>
         <CButton small label="−0.1" color={colors.card} onPress={() => onRate(stepRate(rate, -1))} disabled={rate <= RATE_MIN}
           accessibilityLabel={t('0.1배 느리게')} />
@@ -50,7 +50,7 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
 
 const s = StyleSheet.create({
   wrap: { marginTop: 10, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   track: { height: 12, borderWidth: 2, borderColor: colors.ink, borderRadius: 8, backgroundColor: '#fff', overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.green },
   time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right' },

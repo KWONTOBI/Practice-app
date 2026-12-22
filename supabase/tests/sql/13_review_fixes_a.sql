@@ -3,11 +3,11 @@
 begin;
 select test.admin();
 
--- 1) 피드 색인: 공개된 글만 (published_at desc, id desc). 옛 색인은 지움
+-- 1) 피드 색인: 모두 공개 글은 (published_at desc, id desc) 순서로 바로 읽음 (나머지 피드 색인은 15 에서). 옛 색인은 지움
 select test.ok(exists (select 1 from pg_indexes
-                       where schemaname = 'public' and tablename = 'posts' and indexname = 'posts_ready_order'
+                       where schemaname = 'public' and tablename = 'posts' and indexname = 'posts_public_order'
                          and indexdef like '%(published_at DESC, id DESC)%'
-                         and indexdef like '%WHERE (status = ''ready''::text)%'), 'posts_ready_order 색인');
+                         and indexdef like '%status = ''ready''::text%'), 'posts_public_order 색인');
 select test.ok(not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'posts_feed'),
                '옛 posts_feed 색인 없음');
 

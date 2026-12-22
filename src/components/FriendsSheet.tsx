@@ -10,7 +10,7 @@ import {
   blockUser, cancelFriendRequest, type Friend, listBlocked, listFriends, removeFriend, reportUser, respondFriendRequest,
   sendFriendRequest, unblockUser,
 } from '../sharing/api';
-import { friendResultMessage, sharingErrorMessage } from '../sharing/errors';
+import { friendResultMessage, personErrorMessage, serverErrorCode, sharingErrorMessage } from '../sharing/errors';
 import { cleanNicknameQuery, type ReportReason } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors } from '../theme';
@@ -19,10 +19,16 @@ import { ReportReasons } from './FeedCard';
 import { Sheet } from './Sheet';
 import type { Notify } from './SharingGate';
 
-/** 사람 신고·차단 (친구 창·팀 창이 같이 씀). 차단하면 onBlocked 로 목록을 다시 불러옴 */
-export function usePersonSafety(notify: Notify, onBlocked: () => void) {
+/** 사람 신고·차단 (친구 창·팀 창이 같이 씀). 차단했거나 이미 없는 사람이면 reload 로 목록을 다시 불러옴 */
+export function usePersonSafety(notify: Notify, reload: () => void) {
   const { t } = useI18n();
   const { refresh } = useShare();
+  const fail = (e: unknown) => {
+    notify(t(personErrorMessage(e)));
+    if (serverErrorCode(e) !== 'not_found') return;
+    reload(); // 탈퇴 등으로 이제 없는 사람 → 목록에서 사라지게
+    void refresh();
+  };
   /** 신고. 성공하면 true (펼친 이유 칸을 닫음) */
   const report = async (userId: string, reason: ReportReason): Promise<boolean> => {
     try {
@@ -30,7 +36,7 @@ export function usePersonSafety(notify: Notify, onBlocked: () => void) {
       notify(t('신고했어요. 운영자가 24시간 안에 확인할게요.'));
       return true;
     } catch (e) {
-      notify(t(sharingErrorMessage(e)));
+      fail(e);
       return false;
     }
   };
@@ -45,10 +51,10 @@ export function usePersonSafety(notify: Notify, onBlocked: () => void) {
               try {
                 await blockUser(userId);
                 notify(t('차단했어요'));
-                onBlocked();
+                reload();
                 void refresh(); // 친구 관계·받은 요청 수가 바뀜
               } catch (e) {
-                notify(t(sharingErrorMessage(e)));
+                fail(e);
               }
             })();
           },
@@ -151,7 +157,8 @@ export function FriendsSheet({ visible, onClose }: { visible: boolean; onClose: 
       await work();
       after();
     } catch (e) {
-      showDialog(t(sharingErrorMessage(e)));
+      showDialog(t(personErrorMessage(e)));
+      if (serverErrorCode(e) === 'not_found') after(); // 그사이 취소된 요청·탈퇴한 사람 → 목록에서 사라지게
     } finally {
       setBusyId(null);
     }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 서버 SQL 테스트: 버리는 PostgreSQL 16 을 /tmp 에 잠깐 띄워 가짜 Supabase + 마이그레이션 + 테스트를 돌려요.
 # 사용법: bash supabase/tests/run.sh   (리눅스 컨테이너에서. 맥에는 Postgres 가 없어서 건너뜀 → 종료 코드 2)
-# 성공하면 마지막 줄에 "✅ SQL 테스트 통과" 가 나오고 종료 코드 0.
+# 성공하면 마지막 줄에 "✅ SQL 테스트 통과" 가 나오고 종료 코드 0. 하나라도 실패하면 그 파일과 이유를 보여 주고 종료 코드 1.
+# 서로 상관없는 다섯 가지(기본 sql, 오래 걸리는 sql, 동시 실행, 1.0 에서 올리기, 호스팅 흉내)는 각자 다른 DB 에서 동시에 돌림.
 # 선택: PGTEST_PORT=포트, PGTEST_EXTRA=폴더(*.sql 더 실행), PGTEST_ONLY_EXTRA=1(기본 테스트 건너뜀), PGTEST_PERF=1(성능 확인)
 set -euo pipefail
 
@@ -36,25 +37,32 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$D"   # postgres 사용자가 현재 폴더를 못 읽어도 괜찮게
-as_pg "$BIN/initdb" -A trust -U postgres -E UTF8 --locale=C.UTF-8 -D "$D/data" >/dev/null
+as_pg "$BIN/initdb" -N -A trust -U postgres -E UTF8 --locale=C.UTF-8 -D "$D/data" >/dev/null
 as_pg "$BIN/pg_ctl" -D "$D/data" -l "$D/server.log" -w \
-  -o "-k $D -p $PORT -c listen_addresses='' -c max_connections=200" start >/dev/null
+  -o "-k $D -p $PORT -c listen_addresses='' -c max_connections=200 -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
+  start >/dev/null   # 버리는 서버라 디스크에 안전하게 쓰는 일은 끔 (빠름)
 
 # SQL 은 전부 표준입력으로 (postgres 사용자가 저장소 파일을 읽을 필요 없음)
-# run_sql 파일 [DB]  (DB 를 안 적으면 postgres)
+# run_sql 파일 [DB] [사용자]  (안 적으면 postgres DB, postgres 사용자). 결과는 $D/$PART.out·err (동시에 도는 것끼리 안 섞이게)
+PART=base
 run_sql() {
-  local file="$1" db="${2:-postgres}"
+  local file="$1" db="${2:-postgres}" user="${3:-postgres}"
   if ! as_pg env PGOPTIONS="-c client_min_messages=warning" \
-      "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d "$db" \
-      < "$file" > "$D/last.out" 2> "$D/last.err"; then
+      "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U "$user" -d "$db" \
+      < "$file" > "$D/$PART.out" 2> "$D/$PART.err"; then
     echo "❌ 실패: $file"
-    cat "$D/last.err"
+    cat "$D/$PART.err"
     exit 1
   fi
-  if grep -q -E 'WARNING|ERROR' "$D/last.err"; then
+  if grep -q -E 'WARNING|ERROR' "$D/$PART.err"; then
     echo "⚠️  $file 경고:"
-    cat "$D/last.err"
+    cat "$D/$PART.err"
   fi
+}
+# 지금까지 만든 postgres DB 를 그대로 복사 (아무도 postgres DB 를 쓰고 있지 않을 때만 됨)
+copy_db() {
+  as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 \
+    -c "create database $1 template postgres"
 }
 
 echo "▶ 가짜 Supabase"
@@ -72,7 +80,8 @@ run_sql "$MIG/20261220000000_profiles.sql"
 echo "▶ 테스트 도우미"
 run_sql "$HERE/helpers.sql"
 
-if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
+# 기본 sql 파일들 (postgres DB 에서 이름 순서로)
+part_sql() {
   # 운영자가 파일 하나만 다시 실행해도 앱이 쓰는 서버 함수의 실행 권한이 그대로인지 (01_catalog 가 허용 목록을 정확히 검사)
   echo "▶ 100 만 한 번 더 → 권한 확인 (01_catalog)"
   run_sql "$MIG/20261222000100_sharing_base.sql"
@@ -83,19 +92,33 @@ if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
 
   for f in "$HERE"/sql/[0-9][0-9]_*.sql; do
     [ -e "$f" ] || continue
+    case " $SLOW " in *" $(basename "$f") "*) continue ;; esac
     echo "▶ $(basename "$f")"
     run_sql "$f"
   done
+}
 
+# 오래 걸리는 sql 파일들 (복사한 DB 에서 따로)
+SLOW="15_review_fixes_c.sql"
+part_slow() {
+  for f in $SLOW; do
+    echo "▶ $f"
+    run_sql "$HERE/sql/$f" pp_slow
+  done
+}
+
+# 동시 실행 (pp_base 를 복사해 pp_conc 를 만들어 씀)
+part_conc() {
   echo "▶ 동시 실행 (concurrency.sh)"
-  bash "$HERE/concurrency.sh" "$D"
+  PGTEST_TEMPLATE=pp_base bash "$HERE/concurrency.sh" "$D"
+}
 
-  # 1.0 서버에서 올리기: 000 을 다시 실행하지 않고 100·200·300 만 실행해도 1.1 보안이 맞는지
-  #   별도 DB(pp_old)에 가짜 Supabase → 1.0 때의 000(fixtures/profiles_1.0.sql) → 1.0 회원 2명 → 100·200·300
+# 1.0 서버에서 올리기: 000 을 다시 실행하지 않고 100·200·300 만 실행해도 1.1 보안이 맞는지
+#   별도 DB(pp_old)에 가짜 Supabase → 1.0 때의 000(fixtures/profiles_1.0.sql) → 1.0 회원 2명 → 100·200·300
+part_upgrade() {
   echo "▶ 1.0 서버에서 올리기 (000 다시 실행 안 함)"
   OLD=pp_old
-  as_pg env PGOPTIONS="-c client_min_messages=warning" "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" \
-    -U postgres -d postgres -c "drop database if exists $OLD" -c "create database $OLD" >/dev/null
+  as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 -c "create database $OLD template template0"
   run_sql "$HERE/mock_supabase.sql" "$OLD"
   run_sql "$HERE/fixtures/profiles_1.0.sql" "$OLD"
   cat > "$D/old_seed.sql" <<'SQL'
@@ -127,7 +150,41 @@ select test.eq((select nickname from public.profiles), 'old_b', '1.0 회원 b �
 rollback;
 SQL
   run_sql "$D/old_check.sql" "$OLD"
-  as_pg "$BIN/psql" -X -q -h "$D" -p "$PORT" -U postgres -d postgres -c "drop database $OLD" >/dev/null
+}
+
+# 호스팅 흉내: 슈퍼유저가 아닌 사용자(pp_dash)로 마이그레이션을 두 번 실행하고, 그 사용자가 주인인 서버 함수들이 맞게 도는지
+part_hosted() {
+  echo "▶ 호스팅 흉내 (마이그레이션을 슈퍼유저가 아닌 사용자로 실행)"
+  as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 -c "create database pp_hosted template template0"
+  run_sql "$HERE/mock_supabase.sql" pp_hosted
+  run_sql "$HERE/fixtures/hosted.sql" pp_hosted
+  for f in "$MIG"/*.sql "$MIG"/*.sql; do run_sql "$f" pp_hosted pp_dash; done
+  run_sql "$HERE/helpers.sql" pp_hosted
+  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
+    run_sql "$HERE/sql/$f.sql" pp_hosted
+  done
+}
+
+if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
+  copy_db pp_base
+  copy_db pp_slow
+  PIDS=()
+  for PART in sql slow conc upgrade hosted; do      # 묶음마다 출력은 $D/묶음.log 에 모았다가 차례로 보여 줌
+    "part_$PART" > "$D/$PART.log" 2>&1 &
+    PIDS+=("$!")
+  done
+  BAD=""
+  i=0
+  for PART in sql slow conc upgrade hosted; do
+    wait "${PIDS[$i]}" || BAD="$BAD $PART"
+    cat "$D/$PART.log"
+    i=$((i + 1))
+  done
+  if [ -n "$BAD" ]; then
+    echo "❌ SQL 테스트 실패:$BAD"
+    exit 1
+  fi
+  PART=base
 fi
 
 # 성능 확인 (선택): PGTEST_PERF=1 → perf/*.sql (글 3만 개 피드 시간). 오래 걸려서 기본 실행에는 없음
@@ -136,7 +193,7 @@ if [ -n "${PGTEST_PERF:-}" ]; then
     [ -e "$f" ] || continue
     echo "▶ (성능) $(basename "$f")"
     run_sql "$f"
-    cat "$D/last.out"
+    cat "$D/$PART.out"
   done
 fi
 

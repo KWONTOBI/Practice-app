@@ -792,7 +792,7 @@ export const fr: Dict = {
   '이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.': 'Les publications partagées avec cette équipe ne seront plus visibles que par leur auteur.',
   '아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가 봐요.': 'Pas encore d\'équipe. Crées-en une ou rejoins-en une avec un code d\'invitation.',
   '보호자 동의: {email}': 'Accord parental : {email}',
-  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Ton pseudo, ton profil, tes enregistrements partagés, tes « j\'aime », tes amis et tes équipes seront effacés du serveur, sans retour possible.\nLes objectifs et enregistrements de ce téléphone resteront.',
+  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Ton pseudo, ton profil, tes enregistrements partagés, tes « j\'aime », tes amis et tes équipes seront effacés du serveur, sans retour possible.\nSi un signalement te concerne, il est conservé 1 an avec ton pseudo et le titre de la pratique (pour les moins de 14 ans, le pseudo est effacé aussi).\nLes objectifs et enregistrements de ce téléphone resteront.',
   // ── review fixes: logic (src/sharing·src/auth) ──
   '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)': 'Ce fichier d\'enregistrement ne peut pas être envoyé (16 Mo max, m4a ou webm)',
   '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요': 'L\'enregistrement est trop lourd (16 Mo max). Réenregistre un peu plus court',
@@ -811,4 +811,7 @@ export const fr: Dict = {
   '🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}': '🙈 Cette publication est masquée pour les autres en ce moment. Contact : {email}',
   // 검토 수정: 통합
   '초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.': 'Le code d\'invitation changera aussi. L\'ancien code ne fonctionnera plus.',
+  // 검토 수정: 하루 한도, 사람을 못 찾음
+  '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Tu peux partager 10 fois par jour au maximum. Réessaie demain',
+  '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Cette demande a été annulée ou cette personne est introuvable',
 };

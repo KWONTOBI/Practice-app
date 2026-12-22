@@ -48,7 +48,7 @@ export function BirthFields({ year, month, onYear, onMonth, disabled }: {
       <CInput placeholder={t('태어난 해 (예: 2010)')} value={year} onChangeText={(v) => onYear(v.replace(/\D/g, '').slice(0, 4))}
         accessibilityLabel={t('태어난 해 (예: 2010)')} keyboardType="number-pad" inputMode="numeric" maxLength={4} editable={!disabled} />
       <Label>{t('태어난 달')}</Label>
-      <Chips items={MONTHS} value={month} onChange={(v) => { if (!disabled) onMonth(v); }} label={t('태어난 달')} />
+      <Chips wrap items={MONTHS} value={month} onChange={(v) => { if (!disabled) onMonth(v); }} label={t('태어난 달')} />
     </View>
   );
 }

@@ -1,0 +1,8 @@
+# 돌릴 때 생기는 것 (깃에 안 올림)
+run/
+shots/
+tmp/
+web/
+web.new/
+web.old/
+build.log

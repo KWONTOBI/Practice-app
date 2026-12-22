@@ -13,7 +13,7 @@
 | 좋아요·싫어요 | 지금 남아 있는 좋아요 10개마다 싫어요 1번. 같은 사람에게 싫어요는 7일에 2번까지. 👎 개수는 글쓴이만 봄. 누가 눌렀는지는 아무도 못 봄 |
 | 친구 | 닉네임을 정확히 적어 요청 → 상대가 수락 |
 | 팀 | 팀 만들기 → 8글자 초대 코드(팀장만 봄) → 코드로 들어오기. 팀장이 나가면 가장 오래된 팀원이 팀장 |
-| 신고·차단 | 이유 9가지 중 고르기. 서로 다른 3명이 신고하면 자동 숨김(만 14세 미만 글은 "어린이 안전" 신고 1번에 숨김 — 단 같은 신고자는 같은 아이에게 7일에 1번만). 차단하면 서로 안 보이고, **내가** 그 사람 글에 남긴 반응만 지워짐. 신고 기록은 신고당한 사람이 탈퇴해도 닉네임만 남겨 1년 보관 |
+| 신고·차단 | 이유 9가지 중 고르기. 서로 다른 3명이 신고하면 자동 숨김(만 14세 미만 글은 "어린이 안전" 신고 1번에 숨김 — 단 같은 신고자는 같은 아이에게 7일에 1번만). 차단하면 서로 안 보이고, **내가** 그 사람 글에 남긴 반응만 지워짐. 신고 기록은 신고당한 사람이 탈퇴해도 닉네임·글 제목만 남겨 1년 보관(만 14세 미만·동의 철회 회원은 닉네임도 지움) |
 | 녹음 파일 | 비공개 저장소. 임시 주소로만 재생(기본 30분, 느리게 오래 들으면 최대 1시간). 올린 파일은 덮어쓰지 못함. **새 녹음으로 바꾸기**는 새 글이 다 올라간 순간 옛 글을 지움(그때까지 옛 글이 보임) |
 | 한도 | 하루 10개 나누기, **16MB(16MiB)**, 15분, 글 200개, 1년보다 오래된 목표는 못 나눔, 글 없는 내 파일 20개, 팀원 50명, 팀 만들기 5개·들어가기 20개 |
 | 탈퇴 | 앱이 내 녹음 파일을 먼저 지우고 계정을 지움. 팀은 다음 팀원에게 넘어감. 나눔 준비 중 어느 단계에서도 로그아웃·탈퇴 버튼이 보임 |
@@ -77,12 +77,24 @@
 | 글자 거르기 | RLS-3, SR-02, FILT-1, SR-12·RLS-9 (C6, D5) | NFKC로 맞춘 뒤 비교, 안 보이는 글자·방향 바꾸는 글자 거절, 모든 나라 글자 금칙어(`private.norm_text`), 악기 칸도 엄격 검사, 닉네임은 바꿀 때만 + 전화번호 모양 검사(밑줄 빼고) | §A.3, §A.4 |
 | 상태 | RLS-4, SR-04, WD-1, RLS-5 (D7) | 동의 철회·정지 중엔 닉네임·악기 못 바꿈. **동의가 한 번이라도 철회되면 만 14세가 지나도 계속 멈춤**. 친구·팀원 목록·팀원 수에서 멈춘 사람 숨김, 멈춘 사람의 요청은 수락해도 친구가 안 됨 | §A.3, §A.7 |
 | 팀·차단 | SR-08, SR-09, SR-07 (D4) | 팀원을 내보내면 초대 코드도 새로. 팀장이 나를 차단했으면 코드가 `invalid`. 팀원 목록에서 나를 차단한 사람은 안 보임. 차단은 **내** 반응만 지움 | §A.7 |
-| 신고 | SR-05 (D3), RLS-6·SPEC-1 (D6) | 어린이 안전 1번 숨김은 신고자마다 같은 아이에게 7일에 1번. 신고당한 사람이 탈퇴해도 신고 기록 남김(그때 닉네임만), 1년 뒤 삭제. 처리한 신고도 1년 뒤 삭제 | §A.2, §A.7, §A.9 |
+| 신고 | SR-05 (D3), RLS-6·SPEC-1 (D6) | 어린이 안전 1번 숨김은 신고자마다 같은 아이에게 7일에 1번. 신고당한 사람이 탈퇴해도 신고 기록 남김(그때 닉네임·글 제목만. 만 14세 미만·동의 철회 회원은 닉네임도 지움), 1년 뒤 삭제. 처리한 신고도 1년 뒤 삭제 | §A.2, §A.7, §A.9 |
 | 정리 | RET-1 (D11), LOG-1 (D12), RACE-3 | 만료 보호자 토큰은 새 동의 때도 지움. 로그인 기록(`auth.audit_log_entries`) 90일. 매일 정리는 잡혀 있는 계정을 건너뜀(`skip locked`) | §A.7, §A.9 |
-| 잠금·속도 | RACE-1, RACE-2, C03, PERF-1 | 잠금 순서 ⓪ `auth.users` KEY SHARE 먼저. 팀 넘기기도 다음 팀장 계정 줄을 KEY SHARE. 피드 색인 `posts_ready_order` | §A.0, §A.2 |
+| 잠금·속도 | RACE-1, RACE-2, C03, PERF-1 | 잠금 순서 ⓪ `auth.users` KEY SHARE 먼저. 팀 넘기기도 다음 팀장 계정 줄을 KEY SHARE. 피드 색인 3개 `posts_public_order`·`posts_author_order`·`posts_team_order` | §A.0, §A.2 |
 | 배포 | DEPLOY-1, DEPLOY-2, OFF-1, HOSTED-1 | 100·200 파일도 끝에서 자기 함수 권한을 다시 줌(한 파일만 다시 실행해도 앱이 안 멈춤). 100이 1.0의 "프로필 모두 보기" 정책을 지움. 300은 `create or replace trigger` | §A.0, §A.4, §A.9 |
 | 대시보드만 | RLS-1·SR-17, LOG-1 | Confirm email·Secure email change 켜기, DB 감사 기록 끄기 → SQL로 못 고쳐서 `store/CHECKLIST.md` 8-2 | §D.6 |
 | 화면 | UI-1, UI-2, URL-1, TEAM-1, STATS, PLEDGE-1 | 상태를 모르면 미성년으로 보고 범위 바꾸기 잠금, 숨김 안내는 중립 문장, 계정이 바뀌면 시트 닫음, 재생 주소 다시 받은 뒤 원래 자리로, 팀 만들기 시간 초과 뒤 목록 확인, 반응 순서·재동기화, 약속 화면에 약관 동의 한 줄 | §C.5, §C.9 |
+
+### 1-3. 3차 검토(2026-12-22) 반영 기록
+
+> 고친 앱·서버를 다시 공격하고(서버 읽기·쓰기), 웹으로 처음부터 끝까지 써 보며 찾은 것. 새 테스트는 `15_review_fixes_c.sql`, `concurrency.sh`(q~t, l2), `src/sharing.test.ts`.
+
+| 묶음 | 검토 번호 | 바뀐 것 | 어디 |
+|---|---|---|---|
+| 글자 거르기 | A-1~A-5, VC-4 | 주소 뒤에 한글·가나 등이 붙어도 거름(`naver.com에서`), 안 보이는 글자 더 넣음, 동그라미·다른 나라 숫자와 두 자리씩 띄운 번호·`+82` 번호, 상세 칸의 줄바꿈·빈칸만 → `invalid_input`. 거꾸로 `BWV 1010 1011 1012`·ISBN·`BPM 82-10-…`은 통과. 앱의 닉네임 검사도 `8210…`까지 서버와 같게 | §A.3, §A.7 |
+| 동시 실행 | VB-1~VB-4 | 매일 정리가 막 가입한 계정을 지우던 것(가입 성공이라고 답한 뒤)을 막음. 탈퇴·매일 정리는 한 번에 하나씩(전체 잠금). 상대가 그 순간 탈퇴·팀 삭제하면 외래 키 오류 대신 `not_found`·`not_team_member`·`not_signed_in` | §A.0, §A.7, §A.9 |
+| 답을 잃은 올리기 | VC-1, E2E-11 | 서버에서는 끝났는데 답을 못 받으면 물어보고 성공으로. 폰이 옛 글만 알 때 지우기·그만하기를 하면 서버에 있는 글을 찾아 지움(공개된 채 남지 않음). 글을 지우면 같은 목표의 바꾸기 초안도 지움 | §A.7, §B.5, §C.5 |
+| 나이·계정 | E2E-1, E2E-2 | 이미 가입한 계정으로 들어온 뒤에도 만 14세 이상 답을 폰에서 지움(동생에게 다시 물어봄). 아이가 보호자 이메일로 로그인한 채 가입하면 `guardian_same_email`(토큰은 남음) + 약속 화면에 지금 이메일과 [로그아웃] | §A.7, §C.3, §C.5 |
+| 화면 | E2E-3~E2E-10, E2E-12, E2E-13, VC-3 | 재생 오류 안내는 한 번만, 지워진 글은 `지워졌거나…` + 카드 빼기, 하루 한도 문장, 사라진 사람·요청 문장, 새로고침 오류 줄은 목록 위에, 좁은 화면에서 머리 단추·달 칩·공개 범위 칩이 줄바꿈, 웹 탭 글씨 크기 | §B.5, §C.5 |
 
 ---
 
@@ -111,13 +123,13 @@
 | 19 | 저장소 정리 | 휴지통 표 없음. `my_orphan_files()` → 앱이 함께 탭 열 때 지움. 탈퇴: 앱이 폴더 먼저 지우고 RPC. 남은 건 운영자 뷰. 글 없는 내 파일이 20개 이상이면 `create_post`가 `rate_limited` (앱이 한 번 정리하고 다시, RLS-7) | SQL로 storage 파일 못 지움 |
 | 20 | 버킷 | `recordings`, 비공개, **16MiB(16777216)**, mime `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm` | 네이티브 m4a, 웹 mp4(AAC) 또는 webm |
 | 21 | 아이폰의 webm | 웹 녹음기는 `audio/mp4;codecs=mp4a.40.2`를 먼저 시도(나눔 켜졌을 때만). 재생 실패 시 부드러운 안내. WAV 변환 없음 | 한 번의 출시에 맞춤. 실기기 확인 |
-| 22 | 신고 | 이유 9가지, 글 없음. 서로 다른 3명 → 자동 숨김. 신고한 사람 화면에서는 바로 사라짐. 운영자가 `review_locked`. **예외**: 글쓴이가 만 14세 미만이고 이유가 `child_safety`면 1번에 숨김 — 단 그 신고자가 7일 안에 그 아이를 처음 어린이 안전으로 신고할 때만 (D3). 신고 기록은 신고당한 사람이 탈퇴해도 닉네임만 남겨 1년 (D6) | 한 사람이 글을 숨길 수 없게, 단 아동 안전 우선 |
+| 22 | 신고 | 이유 9가지, 글 없음. 서로 다른 3명 → 자동 숨김. 신고한 사람 화면에서는 바로 사라짐. 운영자가 `review_locked`. **예외**: 글쓴이가 만 14세 미만이고 이유가 `child_safety`면 1번에 숨김 — 단 그 신고자가 7일 안에 그 아이를 처음 어린이 안전으로 신고할 때만 (D3). 신고 기록은 신고당한 사람이 탈퇴해도 닉네임·글 제목만 남겨 1년 (D6. 만 14세 미만·동의 철회 회원은 탈퇴할 때 닉네임도 지움) | 한 사람이 글을 숨길 수 없게, 단 아동 안전 우선 |
 | 23 | 운영자 알림 | 선택: `pg_net` + Vault 웹훅. 없으면 조용히 건너뜀 | 24시간 약속 지키기 |
-| 24 | 글자 거르기 | 금칙어: 제목·상세·팀 이름·닉네임·악기. 링크·이메일·전화번호: 제목·상세·팀 이름·악기. 닉네임은 전화번호 모양만 더(밑줄 빼고 봄). 먼저 NFKC로 맞추고 `private.norm_text`로 기호·빈칸을 빼고 비교(모든 나라 글자). 안 보이는 글자·글 방향 바꾸는 글자는 어느 칸이든 거절 | Apple 1.2 |
+| 24 | 글자 거르기 | 금칙어: 제목·상세·팀 이름·닉네임·악기. 링크·이메일·전화번호(다른 나라 숫자·`+82` 포함): 제목·상세·팀 이름·악기. 닉네임은 전화번호 모양만 더(밑줄 빼고 봄). 먼저 NFKC로 맞추고 `private.norm_text`로 기호·빈칸을 빼고 비교(모든 나라 글자). 안 보이거나 빈칸처럼 보이는 글자·글 방향 바꾸는 글자는 어느 칸이든 거절 | Apple 1.2 |
 | 25 | 1.1에서 뺀 것 | 재가입 막기(이메일 해시), 캡차, 신고자 신뢰도, eTag 중복 검사, 실시간, 푸시, 진행 막대 | 범위 |
 | 26 | 에러 모양 | `raise exception '<code>'` (SQLSTATE P0001), 코드는 snake_case 글자 그대로. 횟수 민감한 조회는 예외 대신 상태 문자열 | 예외를 던지면 횟수 기록도 되돌려짐 |
 | 27 | 신고·메뉴 화면 | 카드의 `⋯`가 그 자리에서 펼쳐짐. 시트 위에 시트를 절대 안 띄움 | 아이폰 모달 겹침 문제(HANDOFF) |
-| 28 | 나이 묻기 | 로그인 전, 중립적인 입력(기본값 없음). 폰에 저장, 화면에서 못 바꿈. 단 14세 이상 답은 가입 성공 후 지움(형제가 같은 폰 쓸 때), 14세 미만 답은 유지. 보호자 화면은 저장된 답을 **고칠 수 없게** 보여 줌, 인증 전 "만 14세 이상" 지름길 없음. 가입 뒤 서버의 나이도 앱에서 못 바꿈. 잘못 골랐으면 문의 메일 안내 (AGE-1, D2) | 중립 나이 확인 관례 |
+| 28 | 나이 묻기 | 로그인 전, 중립적인 입력(기본값 없음). 폰에 저장, 화면에서 못 바꿈. 단 14세 이상 답은 **가입했을 때, 이미 가입한 계정으로 로그인했을 때, 로그아웃·탈퇴했을 때** 지움(형제가 같은 폰 쓸 때 다시 물어봄, `ageToKeep`), 14세 미만 답은 유지. 보호자 화면은 저장된 답을 **고칠 수 없게** 보여 줌, 인증 전 "만 14세 이상" 지름길 없음. 가입 뒤 서버의 나이도 앱에서 못 바꿈. 잘못 골랐으면 문의 메일 안내 (AGE-1, D2) | 중립 나이 확인 관례 |
 | 29 | 미성년 가입 스위치 | `private.settings('minors_enabled')` = `'on'`. `'off'`면 새 보호자 동의·토큰 사용이 `minors_closed`. 이미 가입한 아이는 그대로 | 법률 확인 결과에 따라 앱 업데이트 없이 멈출 수 있음 |
 | 30 | 어른→아이 접촉 | 한쪽만 만 14세 미만이고 **요청 보낸 쪽이 어른**이면 `'not_found'` | 낯선 어른의 접근 차단. 아이는 부모·선생님에게 요청 가능. ⚠️ 남은 위험: 어른이 메일함 2개로 스스로 '아이'가 되면 이 규칙을 넘을 수 있고(SR-01), 닉네임이 있는지 + `not_found`를 합치면 '숨겨진 계정 = 아이·멈춘 사람'을 짐작할 수 있음(SR-14·RLS-8) → §F |
 
@@ -137,8 +149,9 @@ supabase/migrations/20261222000300_sharing_ops.sql     -- auth.users 삭제 트�
 supabase/tests/run.sh
 supabase/tests/mock_supabase.sql
 supabase/tests/helpers.sql
-supabase/tests/sql/01_catalog.sql … 12_rerun.sql, 13_review_fixes_a.sql, 14_review_fixes_b.sql
+supabase/tests/sql/01_catalog.sql … 12_rerun.sql, 13_review_fixes_a.sql, 14_review_fixes_b.sql, 15_review_fixes_c.sql
 supabase/tests/fixtures/profiles_1.0.sql   -- 1.0 때의 000 (1.0 서버에서 올리기 시험용)
+supabase/tests/fixtures/hosted.sql         -- 마이그레이션 실행자를 슈퍼유저가 아니게 (호스팅 흉내)
 supabase/tests/perf/01_feed_30k.sql        -- (선택) 글 3만 개 피드 시간, PGTEST_PERF=1
 supabase/tests/concurrency.sh
 ```
@@ -158,19 +171,21 @@ supabase/tests/concurrency.sh
 > ⚠️ 1.0 서버에 이미 실행된 000은 **옛것**이에요 (프로필 모두 보기 정책, `'not signed in'`). 100이 프로필 정책은 다시 고치지만(DEPLOY-2, §A.4) `delete_my_account`는 다시 만들지 않으니, 출시 때 **고친 000부터** 차례로 실행 (`store/CHECKLIST.md` 8-2).
 - 머리말에 추가: `-- 1.1부터: 이 파일을 다시 실행했다면 20261222000100·200·300도 이어서 다시 실행하세요.`
 - 보기 정책: `"로그인한 사람은 프로필을 볼 수 있음"`을 `drop policy if exists`만 하고, 대신 `"내 프로필만 볼 수 있음" for select to authenticated using ((select auth.uid()) = id)`를 만듦 (1.0 앱은 남의 프로필을 읽지 않으니 영향 없음).
-- `delete_my_account()`의 `raise exception 'not signed in'` → `raise exception 'not_signed_in'`. 본문은 그대로 `delete from auth.users where id = me` (팀 넘기기는 A.9의 `auth.users` 트리거가 함). 1.1 파일에서 이 함수를 다시 정의하지 않음.
+- `delete_my_account()`의 `raise exception 'not signed in'` → `raise exception 'not_signed_in'`. 본문은 전체 잠금 `pg_advisory_xact_lock(hashtextextended('delete_my_account', 0))` 뒤 `delete from auth.users where id = me` (탈퇴는 한 번에 한 명씩, VB-2. 팀 넘기기는 A.9의 `auth.users` 트리거가 함). 1.1 파일에서 이 함수를 다시 정의하지 않음.
 - insert·update 정책은 그대로 (가입 확인은 `private.profiles_guard` 트리거가 함).
 
 **잠금 순서** (교착 방지, 모든 함수가 이 순서만 따름)
-0. `auth.users` 줄 `FOR KEY SHARE` (RACE-1·2): W 게이트는 내 계정 줄, `report_post`는 글쓴이 계정 줄(글 줄보다 먼저), `hand_over_team`은 다음 팀장 계정 줄(`for key share of u`, 건너뛰지 않고 기다림). 탈퇴(`delete from auth.users`)가 같은 줄을 먼저 잡으므로 순서가 맞음. KEY SHARE라서 로그인 갱신(UPDATE)과는 안 부딪힘. 매일 정리는 반대로 `for update of u skip locked`(잡혀 있는 계정은 다음 날)
-1. 내 `private.member_status` 줄 `FOR UPDATE` (W 게이트, 반응 트리거)
+- **맨 앞 (탈퇴·매일 정리만)**: `delete_my_account`와 `private.purge_all`은 다른 줄을 잡기 전에 같은 전체 권고 잠금 `hashtextextended('delete_my_account', 0)`을 잡음 → 계정 지우기는 한 번에 하나씩 (VB-1·VB-2: 신고·친구·팀으로 이어진 두 사람이 서로의 줄을 거꾸로 잠그지 않게). 나머지 함수는 이 잠금을 안 잡아서 기다리지 않음
+0. `auth.users` 줄 `FOR KEY SHARE` (RACE-1·2): W 게이트와 `delete_post`는 내 계정 줄, `report_post`는 글쓴이 계정 줄(글 줄보다 먼저), `hand_over_team`은 다음 팀장 계정 줄(`for key share of u`, 건너뛰지 않고 기다림). 탈퇴(`delete from auth.users`)가 같은 줄을 먼저 잡으므로 순서가 맞음. KEY SHARE라서 로그인 갱신(UPDATE)과는 안 부딪힘. 매일 정리는 반대로 `for update of u skip locked`(잡혀 있는 계정은 다음 날)
+1. 내 `private.member_status` 줄 `FOR UPDATE` (W 게이트, `delete_post`, 반응 트리거)
 2. `take_rate`의 (user, action) 권고 잠금
 3. `private.lock_pair(a, b)` 짝 권고 잠금
 4. `public.teams` 줄 `FOR UPDATE`
 5. `public.posts` 줄 `FOR UPDATE`
 6. 그 밖의 줄
 
-> 남은 경우(C03): 두 팀장이 서로 상대 팀의 가장 오래된 팀원이고 **동시에** 탈퇴하면 한쪽이 교착 에러(40P01)를 받을 수 있음. 아주 드물고 다시 하면 됨 (§F).
+> 앱의 탈퇴끼리, 탈퇴와 매일 정리는 이제 교착이 없음 (VB-2. 예전 C03도 이걸로 풀림).
+> **남은 경우(C03)**: 운영자가 대시보드·SQL로 `auth.users`를 직접 지우는 것은 이 잠금을 안 잡음 → 바로 그 순간 그 사람과 이어진 다른 사람이 탈퇴하면 한쪽이 교착 에러(40P01)를 받을 수 있음. 아주 드물고 다시 하면 됨 (§F).
 
 ### A.1 스키마와 설정 (파일 100)
 
@@ -219,6 +234,7 @@ private.member_status (
   suspended_until timestamptz,                        -- 'infinity' = 영구
   suspend_reason text check (char_length(suspend_reason) <= 200),
   created_at timestamptz not null default now())
+  -- index member_status_suspended (suspended_until) where suspended_until is not null   -- get_feed 가 씀
 
 private.guardian_tokens (
   token_hash bytea primary key,                       -- sha256(토큰). 원문 저장 안 함
@@ -238,7 +254,7 @@ private.guardian_consents (
   method text not null default 'email_otp_in_app',
   consented_at timestamptz not null default now(),
   withdrawn_at timestamptz)
-  -- index (guardian_email_hash)
+  -- index (guardian_email_hash), index guardian_consents_withdrawn (child_id) where withdrawn_at is not null (get_feed 가 씀)
 
 private.rate_events (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -321,8 +337,10 @@ public.posts (
   --   unique index posts_goal_ready     (author_id, client_goal_id) where status = 'ready'
   --   unique index posts_goal_uploading (author_id, client_goal_id) where status = 'uploading'
   -- indexes:
-  --   posts_ready_order (published_at desc, id desc) where status = 'ready'   -- 피드 순서 (PERF-1. 예전 posts_feed 는 지움:
-  --                     hidden_at 조건 때문에 내 숨긴 글도 보여 주는 피드가 그 색인을 못 썼음). 글 3만 개에서 피드 한 번 약 8~13ms
+  --   posts_public_order (published_at desc, id desc) where status = 'ready' and visibility = 'public' and hidden_at is null
+  --   posts_author_order (author_id, visibility, published_at desc, id desc) where status = 'ready'   -- 내 글(숨긴 것도)·친구 글
+  --   posts_team_order   (team_id, published_at desc, id desc) where status = 'ready' and visibility = 'team'
+  --     셋 다 get_feed 가 갈래마다 하나씩 씀 (§A.7). 예전 posts_feed·posts_ready_order 는 지움
   --   (author_id, created_at desc)
   --   (team_id) where team_id is not null
 
@@ -357,7 +375,7 @@ public.reports (
 ```
 
 > 주의: `post_id`가 null이 될 때 유일 인덱스가 부분 인덱스라서 충돌하지 않음. `kind='user'` 중복은 `report_user`가 "열린 신고가 이미 있으면 그냥 끝" 으로 막음.
-> 신고 보관 (RLS-6·SPEC-1, D6): 신고당한 사람이 탈퇴해도 신고 줄은 남고(닉네임 스냅샷만, 이메일·녹음 없음) 탈퇴 1년 뒤 `purge_all`이 지움(열린 신고여도). 처리한(`actioned`·`dismissed`) 신고는 처리 1년 뒤 지움. 예전 서버는 100·200을 다시 실행하면 `not null`·`cascade`가 풀림.
+> 신고 보관 (RLS-6·SPEC-1, D6): 신고당한 사람이 탈퇴해도 신고 줄은 남고(닉네임·글 제목 스냅샷만, 이메일·녹음 없음. **탈퇴할 때 만 14세 미만이거나 보호자 동의가 철회된 회원은 닉네임 스냅샷도 비움** — 보호자 안내의 "7일 안에 지워요"와 맞게) 탈퇴 1년 뒤 `purge_all`이 지움(열린 신고여도). 처리한(`actioned`·`dismissed`) 신고는 처리 1년 뒤 지움. 예전 서버는 100·200을 다시 실행하면 `not null`·`cascade`가 풀림.
 
 ### A.3 private 도우미 함수
 
@@ -381,7 +399,7 @@ public.reports (
 | `private.take_rate(p_user uuid, p_action text, p_max int, p_window interval) returns boolean` (volatile) | 먼저 `pg_advisory_xact_lock(hashtextextended(p_user::text\|\|':'\|\|p_action, 0))`. 창 안 개수 ≥ p_max면 false(아무것도 안 넣음), 아니면 기록 넣고 true |
 | `private.lock_pair(a uuid, b uuid) returns void` (volatile) | `pg_advisory_xact_lock(hashtextextended(least(a,b)::text\|\|greatest(a,b)::text, 0))` |
 | `private.norm_text(p text) returns text` (plpgsql) | 금칙어 비교용 다듬기 (RLS-3·FILT-1): NFKC(전각 → 반각, 따로 쓴 한글 자모 → 한 글자) → `lower` → 기호·문장부호·빈칸·결합 부호·안 보이는 글자·이모지 구역을 뺌 → 다시 NFKC. **모든 나라 글자(한글·키릴·가나·한자·태국·데바나가리 등)와 숫자는 남김**. `[:alnum:]` 대신 뺄 글자 구역을 직접 적어 서버 언어 설정과 상관없게 함. NFKC는 DB가 UTF8일 때만 (`getdatabaseencoding()`) |
-| `private.check_text(p text, p_strict boolean) returns void` (plpgsql) | 먼저 NFKC(UTF8일 때). 안 보이는 글자·글 방향 바꾸는 글자(U+200B–200F, U+202A–202E, U+2060–2069, U+FEFF)가 있으면 **어느 칸이든** `text_not_allowed`. `n := norm_text(s)`에 금칙어가 들어 있으면 `text_not_allowed`. `p_strict`면 아래 중 하나라도 맞으면 `text_not_allowed`: `(?i)(https?://\|www\.\|[a-z0-9-]+\.(com\|net\|org\|kr\|io\|ly\|me\|gg\|xyz\|link)\y)`, 이메일 `[^\s@]+@[^\s@]+\.[a-z]{2,}`, 휴대폰 `01[016789][- .]?[0-9]{3,4}[- .]?[0-9]{4}` (NFKC 뒤라 전각 숫자 `０１０`도 걸림). **`\b` 금지** (PG에서는 백스페이스) |
+| `private.check_text(p text, p_strict boolean) returns void` (plpgsql) | 먼저 NFKC(UTF8일 때). **어느 칸이든**: 안 보이는 글자·글 방향 바꾸는 글자·빈칸처럼 보이는 글자(U+00AD, U+034F, U+061C, U+115F·1160, U+17B4·17B5, U+180B–180F, U+200B–200F, U+202A–202E, U+2060–206F, U+2800, U+3164, U+FEFF, U+FFA0, U+FFF0–FFFC, 태그 글자 등 — 정확한 목록은 100 파일)와, 맨 앞·빈칸 뒤에 있거나 이어진 모양 고르기 글자(U+FE00–FE0F) → `text_not_allowed`. 글자는 있는데 보이는 글자가 하나도 없으면 `invalid_input`. `n := norm_text(s)`에 금칙어가 들어 있으면 `text_not_allowed`. **`p_strict`면** 다른 나라 숫자(٠, ०, ๐ …)·동그라미 숫자(➀ ⓵ …)를 0–9로, 고리점(。)을 점으로 바꾸고 숫자에 덧붙은 모양 글자를 뺀 뒤, 아래 중 하나라도 맞으면 `text_not_allowed` — **주소** `(?i)(https?://\|www\.\|[a-z0-9-]+\.(com\|net\|org\|kr\|io\|ly\|me\|gg\|xyz\|link)(?![a-z0-9À-ɏ]))` (뒤에 한글·가나가 붙은 `naver.com에서`도 걸림. `\y`는 한글도 낱말로 봐서 안 씀), **이메일** `[^\s@]+@[^\s@]+\.[a-z]{2,}`, **휴대폰**: 바로 앞이 숫자가 아닌 `01[016789]` + 3–4자리 + 4자리(사이에 빈칸·기호·그림글자·줄 모양 글자를 몇 개 끼워도), `010`을 두 자리씩 네 번 띄운 것(`010-12-34-56-78`), `+82`·`0082` 뒤의 휴대폰 번호, 앞에 +가 없는 `82` 뒤의 `10` 번호만. `BWV 1010 1011 1012`, ISBN, `BPM 82-10-100-1000`은 통과. **`\b` 금지** (PG에서는 백스페이스) |
 | `private.valid_details(p_type text, d jsonb) returns boolean` (immutable) | `{}`는 **모든 종류에서 허용**. 그 밖에는 종류별 허용 키의 부분집합: 교재 {book, bookPart}; 앨범 {artist, album}; 곡 {artist, album, song}; 릭 {lickFrom} + (lickFrom='교재'면 book, bookPart / '곡'이면 artist, song) — 릭에서 다른 키가 있으면 lickFrom 필수; 기타 {}만. 값은 전부 1–100자 문자열. `lickFrom`은 '교재' 또는 '곡' |
 | `private.are_friends(a uuid, b uuid) returns bool` | `least`/`greatest`로 `friendships` 조회 |
 | `private.blocked_between(a uuid, b uuid) returns bool` | 양방향 |
@@ -479,24 +497,24 @@ create policy recordings_delete on storage.objects for delete to authenticated
 
 | 모양 | 게이트 | 동작 | 돌려줌 |
 |---|---|---|---|
-| `register_member(p_terms_version text, p_consent_token text default null)` | U | 내 `auth.users.email`이 null이면 `not_signed_in`. `not terms_accepted(p_terms_version)`(지금 버전도 목록에도 없음): **`app_outdated`** (TERMS-1). member_status 있으면 `already_registered`. 토큰 null → `minor_until=null`로 넣음. 토큰 있으면: `setting('minors_enabled') <> 'on'`이면 `minors_closed`; `extensions.digest(convert_to(p_consent_token,'UTF8'),'sha256')`로 **FOR UPDATE** 조회; 없음·만료·`guardian_id = me`면 `consent_invalid`; `email_hash(내 이메일) = token.guardian_email_hash`면 `guardian_same_email`; 아니면 member_status(토큰의 `minor_until`) + guardian_consents(해시·가린 이메일·버전 복사) 넣고 토큰 삭제. 그다음 `delete from auth.users u where u.id = token.guardian_id and u.id <> me and u.raw_user_meta_data->>'guardian_only' = 'true'` — 그 사람에게 member_status도 프로필도 없을 때만 | `void` |
+| `register_member(p_terms_version text, p_consent_token text default null)` | U | 내 `auth.users.email`이 null이면 `not_signed_in`. `not terms_accepted(p_terms_version)`(지금 버전도 목록에도 없음): **`app_outdated`** (TERMS-1). member_status 있으면 `already_registered`. 토큰 null → `minor_until=null`로 넣음. 토큰 있으면: `setting('minors_enabled') <> 'on'`이면 `minors_closed`; `extensions.digest(convert_to(p_consent_token,'UTF8'),'sha256')`로 **FOR UPDATE** 조회; 없음·만료면 `consent_invalid`; `guardian_id = me`이거나 `email_hash(내 이메일) = token.guardian_email_hash`면 `guardian_same_email`(토큰은 남음 → 아이가 로그아웃하고 자기 이메일로 다시 하면 됨, E2E-2); 아니면 member_status(토큰의 `minor_until`) + guardian_consents(해시·가린 이메일·버전 복사) 넣고 토큰 삭제. 그다음 `delete from auth.users u where u.id = token.guardian_id and u.id <> me and u.raw_user_meta_data->>'guardian_only' = 'true'` — 그 사람에게 member_status도 프로필도 없을 때만. 지우기 전에 그 계정 줄을 먼저 잠그고 확인(보호자도 바로 그 순간 가입 중이면 기다렸다가 안 지움, VB-1). 바로 그 순간 내 계정이 지워졌으면(탈퇴·매일 정리) `not_signed_in` | `void` |
 | `accept_terms(p_version text)` | U | 내 줄 FOR UPDATE. 줄 없음 `not_registered`, `not terms_accepted(p_version)`이면 **`app_outdated`**, 아니면 버전·시각 갱신 | `void` |
-| `create_guardian_consent(p_child_birth_ym text, p_consent_version text)` | U (보호자 세션) | `minors_enabled <> 'on'`: `minors_closed`. `not consent_accepted(버전)`: **`app_outdated`** (예전엔 `invalid_input`). `mu := minor_until_from(...)`; null 또는 1900년 이전·아직 안 온 달 `invalid_input`; `mu <= current_date`면 `not_minor`. 호출자가 `minor_until > current_date`인 회원이면 `guardian_is_minor`. 호출자 이메일 null이면 `invalid_input`. `take_rate(me,'guardian',5,'1 day')` false면 `rate_limited`. **만료된 토큰을 여기서도 지움** (매일 정리를 기다리지 않게, RET-1·D11). 토큰 = `encode(extensions.gen_random_bytes(24),'hex')`, `expires_at = now() + interval '30 minutes'`로 해시 저장 | `text` (토큰, 한 번만) |
+| `create_guardian_consent(p_child_birth_ym text, p_consent_version text)` | U (보호자 세션) | `minors_enabled <> 'on'`: `minors_closed`. `not consent_accepted(버전)`: **`app_outdated`** (예전엔 `invalid_input`). `mu := minor_until_from(...)`; null 또는 1900년 이전·아직 안 온 달 `invalid_input`; `mu <= current_date`면 `not_minor`. 호출자가 `minor_until > current_date`인 회원이면 `guardian_is_minor`. 호출자 이메일 null이면 `invalid_input`. `take_rate(me,'guardian',5,'1 day')` false면 `rate_limited`. **만료된 토큰을 여기서도 지움** (매일 정리를 기다리지 않게, RET-1·D11. 잡혀 있는 토큰은 건너뜀 `skip locked`). 토큰 = `encode(extensions.gen_random_bytes(24),'hex')`, `expires_at = now() + interval '30 minutes'`로 해시 저장 | `text` (토큰, 한 번만) |
 | `my_sharing_status()` | U | `terms_ok = terms_accepted(내 버전)`. `consent_ok = (미성년 아님 또는 살아 있는 동의) and 철회된 동의 없음` (WD-1: 만 14세가 지나도 철회면 false). `current_terms`는 서버의 지금 버전 (앱이 자기 버전보다 새것이면 `update_app`) | `jsonb`: `registered bool, minor bool, minor_until text\|null ('YYYY-MM-DD'), terms_ok bool, current_terms text, has_profile bool, suspended_until text\|null (ISO), consent_ok bool, guardian_email_masked text\|null` |
 
 **글 (파일 200)**
 
 | 모양 | 게이트 | 동작 | 돌려줌 |
 |---|---|---|---|
-| `create_post(p_client_goal_id text, p_title text, p_goal_type text, p_details jsonb, p_instrument text, p_practice_date date, p_visibility text, p_team_id uuid, p_audio_ext text, p_duration_sec int, p_replace boolean default false)` (11개 인자. 예전 10개 인자 함수는 지움 — 둘 다 있으면 PostgREST가 못 고름) | W | 1) 내 `uploading` 글 중 24시간 지난 것 삭제. 2) 검사 — `invalid_input`: 다듬은 제목 1–60자 밖·제어 문자, goal_type, `valid_details`, 다듬은 악기 1–20자 밖·제어 문자, practice_date가 `[current_date-366, current_date+1]` 밖, ext가 m4a·webm 아님, duration이 null 아닌데 1–900 밖(**null은 허용**: 길이를 모르는 1.0 녹음), visibility가 friends·team·public 아님, team이 아닌데 `p_team_id` 있음. team인데 팀 null: `team_required`. 팀원 아님: `not_team_member`. 미성년 + public: `minor_public_not_allowed`. `check_text(title,true)`, `check_text(악기,true)`(RLS-3), 상세 값마다 `check_text(value,true)`. 3) 같은 목표의 `ready` 글을 FOR UPDATE: 있는데 `p_replace`가 아니면 `already_shared`; `p_replace`면 그 id를 `v_old`로 기억(옛 글은 그대로 보임). 같은 목표의 `uploading` 초안을 FOR UPDATE: ext 같으면 **제목·종류·상세·악기·날짜·길이·범위·팀·`replaces_post_id=v_old`를 새 값으로 고치고** 그 id·path 돌려줌(횟수 안 씀, 경로도 같음); ext 다르면 삭제하고 계속. 4) **글이 없는 내 파일**(`recordings/<me>/…` 중 `audio_path`가 어느 글에도 없는 것)이 20개 이상이면 `rate_limited` (횟수를 쓰기 전에 검사 → 앱이 `my_orphan_files`로 지우고 1번 다시, RLS-7·C5). 5) `take_rate(me,'post',10,'1 day')` false: `rate_limited`. 6) 내 글(바꿀 `v_old`는 빼고) 200개 이상: `too_many_posts`. 7) `v_id := gen_random_uuid()`, `audio_path := me::text\|\|'/'\|\|v_id::text\|\|'.'\|\|ext`, `replaces_post_id = v_old`로 넣기 | `table(post_id uuid, audio_path text)` (한 줄; supabase-js에서는 **배열** `data[0]`) |
+| `create_post(p_client_goal_id text, p_title text, p_goal_type text, p_details jsonb, p_instrument text, p_practice_date date, p_visibility text, p_team_id uuid, p_audio_ext text, p_duration_sec int, p_replace boolean default false)` (11개 인자. 예전 10개 인자 함수는 지움 — 둘 다 있으면 PostgREST가 못 고름) | W | 1) 내 `uploading` 글 중 24시간 지난 것 삭제. 2) 검사 — `invalid_input`: 다듬은 제목 1–60자 밖·제어 문자, goal_type, `valid_details`, 상세 값에 제어 문자(줄바꿈·탭 등)·빈칸만(A-4), 다듬은 악기 1–20자 밖·제어 문자, practice_date가 `[current_date-366, current_date+1]` 밖, ext가 m4a·webm 아님, duration이 null 아닌데 1–900 밖(**null은 허용**: 길이를 모르는 1.0 녹음), visibility가 friends·team·public 아님, team이 아닌데 `p_team_id` 있음. team인데 팀 null: `team_required`. 팀원 아님(그 순간 팀이 지워진 것도, FK 대신): `not_team_member`. 미성년 + public: `minor_public_not_allowed`. `check_text(title,true)`, `check_text(악기,true)`(RLS-3), 상세 값마다 `check_text(value,true)`. 3) 같은 목표의 `ready` 글을 FOR UPDATE: 있는데 `p_replace`가 아니면 `already_shared`; `p_replace`면 그 id를 `v_old`로 기억(옛 글은 그대로 보임). 같은 목표의 `uploading` 초안을 FOR UPDATE: ext 같으면 **제목·종류·상세·악기·날짜·길이·범위·팀·`replaces_post_id=v_old`를 새 값으로 고치고** 그 id·path 돌려줌(횟수 안 씀, 경로도 같음); ext 다르면 삭제하고 계속. 4) **글이 없는 내 파일**(`recordings/<me>/…` 중 `audio_path`가 어느 글에도 없는 것)이 20개 이상이면 `rate_limited` (횟수를 쓰기 전에 검사 → 앱이 `my_orphan_files`로 지우고 1번 다시, RLS-7·C5). 5) `take_rate(me,'post',10,'1 day')` false: `rate_limited`. 6) 내 글(바꿀 `v_old`는 빼고) 200개 이상: `too_many_posts`. 7) `v_id := gen_random_uuid()`, `audio_path := me::text\|\|'/'\|\|v_id::text\|\|'.'\|\|ext`, `replaces_post_id = v_old`로 넣기 | `table(post_id uuid, audio_path text)` (한 줄; supabase-js에서는 **배열** `data[0]`) |
 | `finish_post(p_post_id uuid)` | W | 글 FOR UPDATE. 없음·남의 것 `not_found`. 이미 ready면 `null`로 끝(다시 불러도 안전). **바꾸기 초안**(`replaces_post_id` 있음)이면 그 ready 글(내 것, 같은 목표)을 지우고 그 `audio_path`를 기억 (반응은 cascade, 신고는 제목과 함께 남음. 이미 지워졌으면 그냥 넘어감). 같은 목표에 다른 ready 글이 아직 있으면 `already_shared`. `storage.objects`(`bucket_id='recordings' and name=audio_path`) 없으면 `upload_missing`. size가 1–16777216(16MiB) 밖 또는 mime이 ext와 안 맞으면 `upload_invalid` (m4a: audio/mp4, audio/x-m4a, audio/m4a, audio/aac; webm: audio/webm; `;` 앞부분만 비교). 에러면 트랜잭션 전체가 취소되어 **옛 글은 그대로 남음**. 성공: `status='ready'`, `published_at=now()`, `audio_mime`, `audio_bytes`, `replaces_post_id=null`. 예전 `void` 함수가 있으면 지우고 다시 만듦 | `text` — 지운 옛 글의 녹음 경로(앱이 그 파일을 지움). 바꾸기가 아니었거나, 옛 글이 이미 없었거나, 두 번째 부름이면 `null` |
 | `my_post_for_goal(p_client_goal_id text)` | U | 이 계정이 이 목표로 만든 글: `ready`를 먼저, 없으면 `uploading` 초안 (ACCT-1·C2). 목표 id 모양이 틀리면 0줄. 한 기기에서 계정을 바꿨을 때 폰의 연결 기록을 다시 맞추는 데 씀 | `table(post_id uuid, status text, visibility text, team_id uuid)` (0 또는 1줄) |
-| `update_post_audience(p_post_id uuid, p_visibility text, p_team_id uuid)` | W | 글쓴이만(아니면 `not_found`). `create_post`와 같은 범위·팀·미성년 검사 | `void` |
-| `delete_post(p_post_id uuid)` | U | 글쓴이만(아니면 `not_found`). 줄 삭제(반응은 cascade, 신고는 post_id null) | `text` (audio_path; 앱이 파일 삭제) |
+| `update_post_audience(p_post_id uuid, p_visibility text, p_team_id uuid)` | W | 글쓴이만(아니면 `not_found`). `create_post`와 같은 범위·팀·미성년 검사 (그 순간 팀이 지워지면 `not_team_member`) | `void` |
+| `delete_post(p_post_id uuid)` | U | 글쓴이만(아니면 `not_found`). 먼저 내 계정·`member_status` 줄을 잠금(쓰기와 같은 순서, 상태 검사는 안 함 → 정지 중에도 지울 수 있음). 줄 삭제(반응은 cascade, 신고는 post_id null). **지운 글이 `ready`면 같은 목표의 `uploading` 초안도 지움** — 올리던 중인 다른 기기의 바꾸기가 나중에 끝나 글이 다시 나타나지 않게 (E2E-11. 그 기기의 `finish_post`는 `not_found`) | `text` (audio_path; 앱이 파일 삭제) |
 | `my_orphan_files()` | U | `recordings`에서 첫 폴더가 `me::text`이고 그 경로의 글이 없는 객체 이름. 100개까지 | `setof text` |
-| `get_feed(p_scope text, p_team_id uuid default null, p_before_published text default null, p_before_id uuid default null, p_limit int default 20)` | R | 범위: `all`(볼 수 있는 ready 글 전부, 내 글 포함), `friends`(친구가 쓴 글), `team`(`visibility='team'`이고 팀 = `p_team_id`, null이면 내 모든 팀), `mine`(내 ready 글, **숨김 포함**). 모르는 범위 `invalid_input`. 내 글이 아닌 줄은 전부 `can_view_post_as(p, me)` 통과. 정렬 `(published_at desc, id desc)`. 커서: `(published_at, id) < (p_before_published::timestamptz, p_before_id)`. limit는 1..50으로 자름 | `table(id uuid, author_id uuid, nickname text, author_instrument text, title text, goal_type text, details jsonb, instrument text, practice_date date, visibility text, team_id uuid, team_name text, audio_path text, audio_ext text, duration_sec int, like_count int, dislike_count int /* is_mine 아니면 null */, my_reaction text /* 'like'\|'dislike'\|null */, is_mine boolean, hidden boolean, published_at text /* to_char(published_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') 고정폭 */)` |
+| `get_feed(p_scope text, p_team_id uuid default null, p_before_published text default null, p_before_id uuid default null, p_limit int default 20)` | R | 범위: `all`(볼 수 있는 ready 글 전부, 내 글 포함), `friends`(친구가 쓴 글), `team`(`visibility='team'`이고 팀 = `p_team_id`, null이면 내 모든 팀), `mine`(내 ready 글, **숨김 포함**). 모르는 범위 `invalid_input`. 내 글이 아닌 줄은 전부 `can_view_post_as(p, me)` 통과. **속도**: 네 갈래(내 글·남의 모두 공개·친구 글·팀 글)를 색인으로 모아 순서대로 `can_view_post_as`에 물어보고 limit개가 차면 멈춤 → 전체 글 수에 끌려가지 않음. 갈래 조건은 후보를 줄이는 것뿐이고 보여 줄지는 `can_view_post_as` 하나로만 정함 (⚠️ 보는 규칙을 **넓히면** 갈래도 같이 넓힐 것). 모양·결과는 그대로. 정렬 `(published_at desc, id desc)`. 커서: `(published_at, id) < (p_before_published::timestamptz, p_before_id)`. limit는 1..50으로 자름 | `table(id uuid, author_id uuid, nickname text, author_instrument text, title text, goal_type text, details jsonb, instrument text, practice_date date, visibility text, team_id uuid, team_name text, audio_path text, audio_ext text, duration_sec int, like_count int, dislike_count int /* is_mine 아니면 null */, my_reaction text /* 'like'\|'dislike'\|null */, is_mine boolean, hidden boolean, published_at text /* to_char(published_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') 고정폭 */)` |
 | `my_post_stats(p_post_ids uuid[])` | U | 내 글만, id 200개까지(넘으면 `invalid_input`) | `table(post_id uuid, status text, visibility text, team_id uuid, like_count int, dislike_count int, hidden boolean)` |
-| `set_reaction(p_post_id uuid, p_kind text)` | kind null: U, 아니면 W | null: 내 줄 삭제(절대 안 막음). 아니면: like·dislike 아니면 `invalid_input`; `take_rate(me,'react',300,'1 hour')` false면 `rate_limited`; `select kind … for update`: 같으면 아무것도 안 함, 있으면 `update set kind`, 없으면 `insert`. **ON CONFLICT 쓰지 않음.** 나머지는 트리거가 검사 | `jsonb {like_count int, my_reaction text\|null, likes_given int, dislikes_used int}` |
+| `set_reaction(p_post_id uuid, p_kind text)` | kind null: U, 아니면 W | null: 내 줄 삭제(절대 안 막음). 아니면: like·dislike 아니면 `invalid_input`; `take_rate(me,'react',300,'1 hour')` false면 `rate_limited`; `select kind … for update`: 같으면 아무것도 안 함, 있으면 `update set kind`, 없으면 `insert`. **ON CONFLICT 쓰지 않음.** 나머지는 트리거가 검사. 그 사이 글이 지워졌으면 `not_found` (FK 오류 23503이 앱에 보이지 않게) | `jsonb {like_count int, my_reaction text\|null, likes_given int, dislikes_used int}` |
 | `my_reaction_stats()` | U | 내 현재 줄 개수 | `jsonb {likes_given int, dislikes_used int}` |
 
 **반응 트리거** `private.reactions_guard()`: `BEFORE INSERT OR UPDATE ON public.reactions`, plpgsql, security definer.
@@ -514,8 +532,8 @@ create policy recordings_delete on storage.objects for delete to authenticated
 
 | 모양 | 게이트 | 돌려줌 / 동작 |
 |---|---|---|
-| `send_friend_request(p_nickname text)` | R | `text`. **게이트 뒤로는 예외 없음.** 순서: `take_rate(me,'friend',20,'1 day')` false → `'limit'`. `lower(nickname) = lower(btrim(p_nickname))`이고 `is_active`인 프로필 없음 → `'not_found'`. 나 자신 → `'self'`. **상대만 미성년이고 나는 아님** → `'not_found'`. 내가 차단 → `'blocked_by_me'`. 상대가 나를 차단 → `'sent'`(아무것도 저장 안 함). `lock_pair(me, 상대)`. 이미 친구 → `'already_friends'`. 반대 요청 있음 → 친구 넣고 양쪽 요청 삭제 → `'accepted'`. 내 요청 이미 있음 → `'already_sent'`. 보낸 요청 50개 이상(**상대가 `is_active`인 요청만 셈**, SR-04) 또는 친구 500명 이상 → `'limit'`. 넣기 → `'sent'` |
-| `respond_friend_request(p_from uuid, p_accept boolean)` | 수락 R+pair, 거절 U+pair | `p_from → me` 요청 없으면 `not_found`. 거절: 삭제. 수락: 양쪽 차단 중 하나라도 있거나 **보낸 사람이 `is_active` 아님(정지·동의 철회)**이면 친구 없이 요청만 삭제 (RLS-5·D7); 아니면 친구 넣기(`on conflict do nothing`) + 양쪽 요청 삭제. `void` |
+| `send_friend_request(p_nickname text)` | R | `text`. **게이트 뒤로는 예외 없음.** 순서: `take_rate(me,'friend',20,'1 day')` false → `'limit'`. `lower(nickname) = lower(btrim(p_nickname))`이고 `is_active`인 프로필 없음 → `'not_found'`. 나 자신 → `'self'`. **상대만 미성년이고 나는 아님** → `'not_found'`. 내가 차단 → `'blocked_by_me'`. 상대가 나를 차단 → `'sent'`(아무것도 저장 안 함). `lock_pair(me, 상대)`. 이미 친구 → `'already_friends'`. 반대 요청 있음 → 친구 넣고 양쪽 요청 삭제 → `'accepted'`. 내 요청 이미 있음 → `'already_sent'`. 보낸 요청 50개 이상(**상대가 `is_active`인 요청만 셈**, SR-04) 또는 친구 500명 이상 → `'limit'`. 넣기 → `'sent'`. 그 순간 상대가 탈퇴했으면 `'not_found'` (외래 키 오류를 내보내지 않음, VB-3) |
+| `respond_friend_request(p_from uuid, p_accept boolean)` | 수락 R+pair, 거절 U+pair | `p_from → me` 요청 없으면 `not_found`. 거절: 삭제. 수락: 양쪽 차단 중 하나라도 있거나 **보낸 사람이 `is_active` 아님(정지·동의 철회)**이면 친구 없이 요청만 삭제 (RLS-5·D7); 아니면 친구 넣기(`on conflict do nothing`) + 양쪽 요청 삭제. 그 순간 상대가 탈퇴했으면 `not_found` (VB-3). `void` |
 | `cancel_friend_request(p_to uuid)` | U+pair | `void` |
 | `remove_friend(p_user uuid)` | U+pair | `void` |
 | `list_friends()` | U | `table(user_id uuid, nickname text, instrument text, state text /* 'friend'\|'incoming'\|'outgoing' */, since timestamptz)`, 차단 관계 제외, **`is_active` 아닌 사람 숨김** (D7. 줄은 지우지 않으니 풀리면 다시 보임) |
@@ -540,7 +558,7 @@ create policy recordings_delete on storage.objects for delete to authenticated
 | `block_user(p_user uuid)` | U | 나 자신 → `invalid_input`. `take_rate(me,'block',30,'1 day')` false → `rate_limited`. `lock_pair(me, p_user)`. `on conflict do nothing`으로 넣기. 대상 계정 없으면 `not_found`. 친구, 양방향 요청, **내가 그 사람 글에 남긴 반응만**(`user_id=me and post_author_id=p_user`) 삭제 (SR-07·D4. 그 사람이 내 글에 남긴 반응은 그대로 — 지우면 차단→통계→차단 풀기로 누가 싫어요를 눌렀는지 알아낼 수 있어서. 새 반응은 서로 못 남김). 팀 소속은 그대로. `void` |
 | `unblock_user(p_user uuid)` | U | `void` |
 | `list_blocked()` | U | `table(user_id uuid, nickname text, blocked_at timestamptz)` |
-| `report_post(p_post_id uuid, p_reason text)` | R | 모르는 이유 → `invalid_input`. `take_rate(me,'report',20,'1 day')` false → `rate_limited`. **글쓴이의 `auth.users` 줄을 글 줄보다 먼저 KEY SHARE** (잠금 순서 ⓪, RACE-1). 글 FOR UPDATE. 없음 → `not_found`. 내 글 → `own_post`. 이미 신고함 → 그냥 끝. 안 보임 → `not_found`. `(kind='post', reporter_id, post_id, post_title=title, target_user_id=author, target_nickname=신고 당시 닉네임, reason)` 넣기(`on conflict do nothing`). 숨김 조건: `hidden_at is null and not review_locked` 이고 ① 열린 신고의 서로 다른 신고자 수 ≥ `setting('report_hide_threshold')::int` 또는 ② `reason='child_safety' and private.is_minor(author)` **이고 이 신고자가 7일 안에 이 글쓴이를 어린이 안전으로 신고한 적이 없음**(이번 글은 빼고, 사람 신고도 셈. SR-05·D3. 한 사람이 아이 글을 하나씩 다 숨기지 못하게) → `hidden_at=now()`, `hidden_reason='reports'`. `void` |
+| `report_post(p_post_id uuid, p_reason text)` | R | 모르는 이유 → `invalid_input`. `take_rate(me,'report',20,'1 day')` false → `rate_limited`. **글쓴이의 `auth.users` 줄을 글 줄보다 먼저 KEY SHARE** (잠금 순서 ⓪, RACE-1). 글 FOR UPDATE. 없음(그 사이 지워진 것도) → `not_found`. 내 글 → `own_post`. 이미 신고함 → 그냥 끝. 안 보임 → `not_found`. `(kind='post', reporter_id, post_id, post_title=title, target_user_id=author, target_nickname=신고 당시 닉네임, reason)` 넣기(`on conflict do nothing`). 숨김 조건: `hidden_at is null and not review_locked` 이고 ① 열린 신고의 서로 다른 신고자 수 ≥ `setting('report_hide_threshold')::int` 또는 ② `reason='child_safety' and private.is_minor(author)` **이고 이 신고자가 7일 안에 이 글쓴이를 어린이 안전으로 신고한 적이 없음**(이번 글은 빼고, 사람 신고도 셈. SR-05·D3. 한 사람이 아이 글을 하나씩 다 숨기지 못하게) → `hidden_at=now()`, `hidden_reason='reports'`. `void` |
 | `report_user(p_user uuid, p_reason text)` | R | 같은 이유 검사, 같은 `'report'` 횟수. 나 자신 → `invalid_input`. 상대가 없으면 `not_found`. 내가 이 사람에게 연 `kind='user'` 신고가 있으면 그냥 끝. `target_nickname`(신고 당시 닉네임)도 넣음. `void` |
 
 **운영 (파일 000)**: `delete_my_account()` — U, `delete from auth.users where id = me`. 팀 넘기기·파일 주인 정리·신고 기록 표시는 A.9 트리거가 함.
@@ -563,21 +581,21 @@ create policy recordings_delete on storage.objects for delete to authenticated
 **`private.on_auth_user_delete()`** — `BEFORE DELETE ON auth.users FOR EACH ROW`, security definer, `returns old`.
 - `private.hand_over_teams(old.id)`
 - `update storage.objects set owner = null, owner_id = null where bucket_id = 'recordings' and owner = old.id` (예전 프로젝트의 `owner` FK 대비. UPDATE는 삭제 금지 장치에 안 걸림)
-- **이 사람을 향한 신고**: `reports.target_deleted_at = now()`, `target_nickname`이 비어 있으면 지금 닉네임으로 채움 (RLS-6·D6). 그 뒤 FK `on delete set null`이 `target_user_id`를 비움 → 신고 기록은 닉네임만 남은 채 1년 보관.
+- **이 사람을 향한 신고**: `reports.target_deleted_at = now()`, `target_nickname`이 비어 있으면 지금 닉네임으로 채움 (RLS-6·D6). **단, 만 14세 미만이거나 보호자 동의가 철회된 회원이면 `target_nickname`을 비움** (보호자에게 약속한 삭제, DOCV-4). 그 뒤 FK `on delete set null`이 `target_user_id`를 비움 → 신고 기록은 닉네임(미성년·철회는 없음)과 글 제목(`post_title`)만 남은 채 1년 보관.
 - 트리거는 `create or replace trigger` (300을 다시 실행해도 안전).
 - 앱 탈퇴, 대시보드 삭제, 동의 철회 후 운영자 삭제, 보호자 임시 계정 삭제 모두 이 길을 지남.
 
-**`private.purge_all() returns jsonb`** (지운 개수: `{drafts, guardian_tokens, rate_events, users, reports, audit_logs}`) — 지우는 것:
+**`private.purge_all() returns jsonb`** (지운 개수: `{drafts, guardian_tokens, rate_events, users, reports, audit_logs}`) — 맨 앞에서 탈퇴와 같은 전체 잠금을 잡음(§A.0). 지우는 것:
 - 24시간 지난 `uploading` 글
-- 만료된 `guardian_tokens`
+- 만료된 `guardian_tokens` (`skip locked`)
 - 2일 지난 `rate_events`
-- member_status·프로필 없는 `auth.users` 중: `guardian_only`이면 1일 지난 것, 아니면 7일 지난 것. **`for update of u skip locked`** — 지금 막 가입 중이라 잠겨 있는 계정은 건너뛰고 다음 날 다시 봄 (RACE-1, 동시 실행 (l))
+- member_status·프로필 없는 `auth.users` 중: `guardian_only`이면 1일 지난 것, 아니면 7일 지난 것. **`for update of u skip locked`** — 지금 막 가입 중이라 잠겨 있는 계정은 건너뛰고 다음 날 다시 봄 (RACE-1, 동시 실행 (l)). **고르기(잠그기)와 지우기를 두 문장으로** 나눠서, 잠근 뒤에 회원이 됐는지 다시 봄 → 가입됐다고 답한 계정이 지워지지 않음 (VB-1, (l2))
 - **신고** (RLS-6·D6): ① 대상이 탈퇴했고(`target_user_id is null`) 탈퇴(없으면 신고) 뒤 1년 지난 것 ② 처리가 끝났고(`status <> 'open'`) 처리(없으면 신고) 뒤 1년 지난 것. 열린 신고와 대상이 살아 있는 신고는 남김.
 - **로그인 기록** (LOG-1): `auth.audit_log_entries`가 있을 때만, 90일 지난 줄과 `actor_id`가 지운 계정인 줄. 표가 없거나 지우다 실패하면 `audit_logs: null`로 돌려주고 나머지 정리는 그대로 (조용히 건너뜀 → CHECKLIST 8-3에서 확인).
 
 **운영 함수** (`private`, grant 없음, 운영자가 SQL Editor에서 postgres로 실행)
 - 뷰 `private.mod_open_reports`: 신고 대상(글 id 또는 null), kind, 글쓴이 닉네임(**지금 닉네임, 탈퇴했으면 신고 당시 닉네임** `target_nickname`), 제목(`post_title`), audio_path, 신고자 수, 이유들, 가장 오래된 신고 시각, 글쓴이 미성년 여부, **`target_deleted_at`**(탈퇴 시각, 마지막 열); 오래된 순. 탈퇴한 대상은 한 사람씩 따로 묶임
-- `private.mod_hide_post(p_post uuid, p_hide boolean)`: 숨김 해제는 `review_locked=true`, `hidden_at` 비움, 열린 신고 `dismissed`; 숨김은 `hidden_reason='moderator'`, 신고 `actioned`
+- `private.mod_hide_post(p_post uuid, p_hide boolean)`: 숨김 해제는 `review_locked=true`, `hidden_at` 비움, 열린 신고 `dismissed`; 숨김은 `hidden_reason='moderator'`, 신고 `actioned`. 녹음 파일은 그대로 둠(다시 보이게 할 수 있어서). 새 재생 주소는 바로 안 나가고, 이미 나간 주소는 최대 1시간 안에 끊김
 - `private.mod_delete_post(p_post uuid) returns text`: 경로를 돌려줌 (운영자가 Storage 화면에서 파일 삭제)
 - `private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)`
 - `private.mod_withdraw_consent(p_guardian_email text) returns table(child_id uuid, files text[])`: 그 해시의 자녀 전부 `withdrawn_at` 설정, 자녀별 `recordings/{child_id}/` 파일 이름 목록을 돌려줌. 철회 순간부터 아이 글·프로필은 남에게 안 보이고 쓰기·읽기 막힘 (WD-1: 만 14세가 지나도 철회 기록이 있는 동안 계속). 절차(CHECKLIST 8-6): **파일 삭제**(RLS-2: 서명 링크는 시간이 지나면 끊기지만 파일 자체는 운영자가 지워야 함) → `delete from auth.users where id = …` (7일 안)
@@ -613,10 +631,12 @@ end $$;
   3. 같은 마이그레이션 **한 번 더** (여러 번 실행 안전 증명)
   4. **000만 한 번 더** (000 단독 재실행 후에도 1.1 보안이 유지되는지; 이후 테스트가 이 상태를 검사)
   5. `helpers.sql`
-  6. **100만 한 번 더 → `01_catalog`**, **200만 한 번 더 → `01_catalog`** (파일마다 혼자서도 권한이 맞는지, DEPLOY-1)
-  7. `sql/[0-9][0-9]_*.sql` 각각
-  8. `bash concurrency.sh "$D"`
-  9. **1.0 서버에서 올리기**: 별도 DB `pp_old`에 가짜 Supabase → 1.0 때의 000(`fixtures/profiles_1.0.sql`) → 1.0 회원 2명 → 100·200·300만 (000 다시 실행 안 함). 프로필 정책·트리거·기존 회원이 맞는지 확인 (UPG-1)
+  6. 여기까지 만든 DB를 복사해 **다섯 묶음을 동시에** 실행 (출력은 묶음별로 모아 차례로 보여 줌. 하나라도 실패하면 종료 코드 1)
+     - `sql`: **100만 한 번 더 → `01_catalog`**, **200만 한 번 더 → `01_catalog`** (파일마다 혼자서도 권한이 맞는지, DEPLOY-1) → `sql/[0-9][0-9]_*.sql` 각각
+     - `slow`: 오래 걸리는 `15_review_fixes_c.sql`
+     - `conc`: `bash concurrency.sh "$D"`
+     - `upgrade` — **1.0 서버에서 올리기**: 별도 DB `pp_old`에 가짜 Supabase → 1.0 때의 000(`fixtures/profiles_1.0.sql`) → 1.0 회원 2명 → 100·200·300만 (000 다시 실행 안 함). 프로필 정책·트리거·기존 회원이 맞는지 확인 (UPG-1)
+     - `hosted` — **호스팅 흉내**: `fixtures/hosted.sql`로 `auth`·`storage` 표의 주인을 따로 두고, 슈퍼유저가 아닌 `pp_dash`로 마이그레이션을 두 번 실행 → 01·02·04·09·10·11 테스트 (슈퍼유저만 되는 문장이 들어가면 여기서 실패, HOSTED-1)
 - 선택 (환경 변수):
   - `PGTEST_PORT=포트` (기본 54329. 여러 개를 동시에 돌릴 때)
   - `PGTEST_PERF=1`: `perf/*.sql` (글 3만 개 피드 시간, PERF-1). 오래 걸려서 기본 실행에는 없음
@@ -673,7 +693,7 @@ end $$;
    - W RPC 전부 가입 전 `not_registered`.
    - 14세 이상 가입 성공; 두 번째 `already_registered`; 모르는 약관 버전·null → `app_outdated`.
    - 익명 사용자(`is_anonymous`)의 `register_member`, `create_guardian_consent` → `not_signed_in`; 이메일 null 사용자 `register_member` → `not_signed_in`.
-   - 보호자 흐름: 토큰 1회 성공; 재사용·만료 `consent_invalid`; 같은 이메일 `guardian_same_email`; 같은 사용자 `consent_invalid`; 미성년 회원이 보호자 `guardian_is_minor`; 14세 이상 생년월 `not_minor`; 하루 6번째 토큰 `rate_limited`.
+   - 보호자 흐름: 토큰 1회 성공; 재사용·만료 `consent_invalid`; 같은 이메일·같은 사용자 `guardian_same_email`(토큰은 남아 다른 계정으로 다시 됨); 미성년 회원이 보호자 `guardian_is_minor`; 14세 이상 생년월 `not_minor`; 하루 6번째 토큰 `rate_limited`.
    - `minors_enabled='off'`: `create_guardian_consent`와 토큰 있는 `register_member` → `minors_closed`; 토큰 없는 가입은 성공.
    - 보호자 전용 계정은 사용 후 삭제; 이미 회원인 보호자는 유지.
    - `consent_withdrawn`이 쓰기를 막고 아이 글을 숨김.
@@ -755,7 +775,7 @@ end $$;
 12. **`12_rerun`**
     - (run.sh 4단계 뒤의 상태에서) profiles 보기 정책은 `"내 프로필만 볼 수 있음"` 하나뿐; `profiles_guard` 트리거 있음; `delete_my_account`가 `not_signed_in`을 던짐(anon 상태 아님, claims 없는 authenticated).
 13. **`13_review_fixes_a`** (2차 검토 A)
-    - 피드 색인 `posts_ready_order`만 있고 옛 색인 없음.
+    - 옛 피드 색인(`posts_feed`·`posts_ready_order`) 없음 (지금 색인 3개는 15가 검사).
     - 한 명령으로 두 계정을 지워도 남은 팀원이 팀장.
     - 글자 거르기: 여러 나라 금칙어, 전각 숫자, 첫가끝 자모, 보이지 않는 글자.
     - 악기 칸도 거름 (글·프로필).
@@ -766,7 +786,7 @@ end $$;
     - 내보내면 초대 코드 바뀜; 팀장이 차단한 사람은 못 들어옴; 팀장은 자기가 차단한 팀원도 봄.
     - 16MiB 정확히는 통과, +1바이트는 거절 (버킷·finish_post 같음).
 14. **`14_review_fixes_b`** (2차 검토 B)
-    - 녹음 바꾸기(REPL-1): 바꾸는 동안 옛 글이 보임, 끝내면 옛 글이 지워지고 경로를 돌려줌, 두 번째 부름은 null, 실패하면 옛 글 남음.
+    - 녹음 바꾸기(REPL-1): 바꾸는 동안 옛 글이 보임, 끝내면 옛 글이 지워지고 경로를 돌려줌, 두 번째 부름은 null, 실패하면 옛 글 남음. 나눈 글을 지우면 같은 목표의 바꾸기 초안도 지워짐, 초안만 지우면 나눈 글은 그대로 (E2E-11).
     - `my_post_for_goal` (ACCT-1): 남의 목표·이상한 id → 0줄, 가입 전에도 0줄, 로그인 안 하면 실행 불가.
     - 약관·동의서 버전 목록 (TERMS-1): 목록에 있는 옛 버전은 받고 없는 버전은 `app_outdated`.
     - 보호자 동의를 만들 때 만료 토큰도 지움 (RET-1).
@@ -774,11 +794,19 @@ end $$;
     - 차단은 내가 남긴 반응만 지움 (SR-07).
     - 전화번호 같은 닉네임은 만들 때·바꿀 때만 거름 (SR-12).
     - 신고당한 사람이 탈퇴해도 신고 기록이 남음 (RLS-6).
+15. **`15_review_fixes_c`** (3차 검토)
+    - 피드 색인 3개가 있고 `get_feed`가 예전 방식(글마다 `can_view_post_as`)과 **줄 전체가 같음**: 회원 24명·팀 6개·글 300개를 섞고 친구 끊기·팀 나가기·차단·신고·정지·철회·탈퇴 뒤, 10명 × 모든 범위를 끝까지 넘겨 비교.
+    - 안 보이는 글이 앞에 많아도 다음 묶음으로 이어 가 그 뒤의 글이 나옴.
+    - 글자 거르기: 안 보이는 글자, 보이는 글자가 없는 글, 띄어 쓴·다른 나라 숫자·동그라미 숫자·`+82` 전화번호, 조사가 붙은 주소. 평범한 연습 글과 14개 언어·그림글자는 통과. 상세 칸의 줄바꿈·빈칸만은 `invalid_input`.
+    - 지워진 글에 좋아요·신고 → `not_found`.
+    - 신고당한 사람이 탈퇴할 때 만 14세 미만·동의 철회면 닉네임을 비움 (D6).
+    - 아이가 보호자 이메일로 로그인한 채 가입 → `guardian_same_email`, 토큰은 남음.
+    - 동의가 철회되면 만 14세가 지나도 닉네임·악기를 못 바꿈.
 - 바뀐 기존 테스트: `01`(허용 목록 33개, 16MiB 버킷, 에러 코드 29개), `02`(틀린 버전 `app_outdated`, 철회는 만 14세 뒤에도), `04`(16MiB 경계), `07`(차단 뒤 상대 반응은 남음), `08`(내보내면 코드 바뀜), `10`(탈퇴한 사람을 향한 신고가 닉네임과 함께 남음), `11`(신고 1년·로그인 기록 90일 정리, 표가 없거나 지우기 실패면 `audit_logs: null`).
-- `perf/01_feed_30k.sql` (`PGTEST_PERF=1`일 때만): 글 3만 개에서 피드 첫 쪽·다음 쪽 시간.
+- `perf/01_feed_30k.sql` (`PGTEST_PERF=1`일 때만): 글 3만 개에서 피드 첫 쪽·다음 쪽 시간. 네 가지 자료(대부분 보임 / 200개에 하나만 보임 / 하나도 안 보임 / 앞쪽 글쓴이를 거의 다 차단)와 친구 499명·팀 20개인 회원까지.
 
-**`concurrency.sh "$D"`**: 버리는 DB에 고정 데이터를 커밋해 두고, 경우마다 `psql` 두 개(또는 세 개)를 백그라운드로. 첫 번째는 `begin; …; select pg_sleep(1.5); commit;`, 두 번째는 0.3초 뒤 시작, `wait` 후 확인. 어느 세션도 40P01(교착)로 끝나면 실패.
-- (a) 예산 1인데 싫어요 두 번 동시 → 정확히 1개.
+**`concurrency.sh "$D"`**: 버리는 DB(`pp_conc`)에 고정 데이터를 커밋해 두고, 경우마다 `psql`을 여러 개 백그라운드로. 첫 세션은 `begin; …;`로 잠금을 잡은 채 멈춰 있고, 뒤 세션들이 **잠금을 기다리거나 끝난 것을 확인한 다음** 첫 세션을 놓아줌(정해진 시간을 쉬지 않음 → 빠르고 순서가 늘 같음). 서로 다른 사람·글을 쓰는 다섯 묶음을 동시에 돌리고, 탈퇴·정리가 든 경우는 한 묶음에 모음(전체 잠금 때문). 어느 세션도 40P01(교착)로 끝나면 실패.
+- (a) 예산 1인데 싫어요 두 번 동시 → 정확히 1개 (서버 함수로도, 표에 바로 넣어도).
 - (b) A→B, B→A 요청 동시 → 친구 1, 요청 0, 교착 없음.
 - (c) 신고자 3명 동시 → 숨김.
 - (d) 49명 팀에 두 명 동시 가입 → 50명.
@@ -791,7 +819,14 @@ end $$;
 - (k) 다음 팀장이 될 팀원 탈퇴 + 팀장 탈퇴 동시.
 - (l) 막 가입 중인 오래된 계정 + 매일 정리 동시 (정리는 잡혀 있는 계정을 건너뜀).
 - (m) 팀원 계정 줄이 잠깐 잠겨 있을 때 팀장 나가기 (건너뛰지 않고 기다림).
+- (l2) 거꾸로: 정리가 지울 계정을 고른 바로 뒤에 그 사람이 가입 → 가입은 `not_signed_in` (성공이라고 답한 계정이 지워지지 않음).
 - (n) 녹음 바꾸기 끝내기(옛 글 지움) + 옛 글에 좋아요·신고 동시 (두 순서).
+- (o) 글 지우기 + 그 글에 좋아요·신고 동시 → `not_found`.
+- (p) 탈퇴 + 그 사람 글에 좋아요·신고, 그 사람 신고·차단 동시 → 모두 `not_found`.
+- (q) 보호자도 가입하는 중에 아이가 그 보호자의 토큰으로 가입 → 둘 다 회원, 보호자 계정이 지워지지 않음.
+- (r) 신고로 이어진 두 사람이 동시에 탈퇴 → 둘 다 성공.
+- (s1·s2) 친구 요청·수락 + 상대 탈퇴 동시 → `not_found`. (s3) 팀에 나누기·범위 바꾸기 + 팀 삭제 동시 → `not_team_member`.
+- (t) 한 사람이 아이 한 명의 글 두 개를 "어린이 안전"으로 동시에 신고 → 바로 숨는 글은 하나.
 
 ---
 
@@ -936,6 +971,8 @@ export function sharingGate(i: { configured: boolean; authReady: boolean; appOut
 10. `!hasProfile` → `profile`
 11. 그 밖 → `ready`
 
+**폰에 남길 나이 답**: `ageToKeep(age, today)` — 만 14세 미만 답은 그대로, 만 14세 이상 답은 `null`(지움). 가입했을 때, 이미 가입한 계정으로 로그인했을 때, 로그아웃·탈퇴했을 때 `ShareProvider`가 부름 (E2E-1).
+
 **피드·반응·나머지**
 
 ```ts
@@ -956,11 +993,17 @@ export function reactionPlan(s: ReactionStats, mine: Reaction | null, next: Reac
   // isOwn && next !== null → own_post
   // next==='dislike' && mine!=='dislike' → ok = canReact(statsWithout(s, mine),'dislike'); needLikes = likesNeededForNextDislike(statsWithout(s,mine))
 export function statsAfter(s: ReactionStats, mine: Reaction | null, next: Reaction | null): ReactionStats;
+export type ReactionChange = { from: Reaction | null; to: Reaction | null };
+export function statsWithChanges(base: ReactionStats, changes: readonly ReactionChange[]): ReactionStats;
+// 겹쳐 보낸 반응들까지 반영한 통계. 실패한 요청은 to 를 그 글의 실제 값으로 고쳐 다시 셈 (STATS-1)
 export function optimistic(p: FeedPost, next: Reaction | null): FeedPost; // likeCount·myReaction 갱신
 
 // 목표 카드 상태
 export function goalShareState(goal: Goal, userId: string | null): 'none' | 'uploading' | 'shared' | 'stale';
 // share 없음 또는 ownerId≠userId → 'none'; status 'uploading' → 'uploading'; recordingUri 다름 → 'stale'; 아니면 'shared'
+export function relinkedShare(found: { postId; visibility; teamId }, ownerId: string, uri: string, old: GoalShare | null, sharedAt: string): GoalShare;
+// already_shared 뒤 서버 글로 다시 이을 때 (ACCT-1): recordingUri = 'server:'+postId → 늘 'stale' ([새 녹음으로 바꾸기]가 보임)
+// 폰이 바로 그 글로 바로 이 녹음을 올리던 중이었을 때만(old 의 postId·recordingUri 가 같음) 지금 녹음으로 적음
 export function canManageShare(goal: Goal, userId: string | null): boolean;    // share 있고 ownerId === userId (게이트 ready 불필요)
 export function applyServerStats(goal: Goal, s: { visibility: string; teamId: string | null } | undefined): Goal;
 // s 없음(지워진 글) → share 제거 ; 있으면 share.visibility = fromServerVisibility(s.visibility) ?? 그대로, teamId 갱신
@@ -990,6 +1033,8 @@ export function sharingErrorMessage(err: unknown): Msg;
 //       ② storage 오류: status === 413 또는 statusCode === '413' → 너무 큼 / 415 → upload_invalid 문구
 //       ③ Error.message 'recording_missing' / 'recording_too_big' / 'unsupported_audio' / 'timeout'
 //       ④ 그 밖 authErrorMessage(err) (src/auth/profile.ts)
+export function personErrorMessage(err: unknown): Msg;   // 사람에 대한 일(친구 요청 답하기·차단·사람 신고)의 오류: 'not_found' → '취소된 요청이거나 지금은 찾을 수 없는 사람이에요' (VC-3), 그 밖은 위와 같음
+export function isFileGone(err: unknown): boolean;       // 저장소가 "그 파일이 없거나 볼 수 없음"이라고 함 (버킷이 없는 설정 실수는 아님)
 export type FriendResult = 'sent'|'accepted'|'already_friends'|'already_sent'|'not_found'|'self'|'blocked_by_me'|'limit';
 export function friendResultMessage(r: FriendResult): Msg;
 export type JoinStatus = 'joined'|'already'|'invalid'|'full'|'too_many_teams'|'rate_limited';
@@ -1051,12 +1096,14 @@ export function sharePost(goal: Goal, choice: ShareVisibility, teamId: string | 
 //    → 서버에 묻기 전에 크기·형식·길이·날짜를 검사, 안 되면 서버는 아무것도 안 바뀜
 // 3) createDraft: rpc('create_post', args) → data[0] {post_id, audio_path}
 //    'rate_limited'면 cleanupMyFiles()로 글 없는 내 파일을 지우고, **하나라도 지웠을 때만** 1번 다시 (RLS-7)
+//    지울 게 없었거나 다시 해도 막히면 하루 한도 → Error('나누기는 하루에 10개까지예요. 내일 다시 해 주세요') (E2E-9, goalPost.ts createWithCleanup)
 //    onCreated(post_id) (화면 쪽 기록이 실패해도 계속)
 // 4) storage.from(BUCKET).upload(audio_path, body.body, { contentType: body.kind.mime, upsert: false })
 //    오류가 status 409 / statusCode '409' / 메시지에 'Duplicate' 또는 'already exists' = 예전 시도의 파일이 그 경로에 있음
 //    → 지금 녹음인지 알 수 없으니 storage.remove([audio_path]) 뒤 1번 다시 올림 (UPDATE 정책이 없어 upsert 불가)
 // 5) oldPath = rpc('finish_post', {p_post_id}) — 바꾸기였으면 서버가 지운 옛 글의 녹음 경로
 //    oldPath가 있고 새 경로와 다르면 storage.remove([oldPath]) (실패는 무시: 다음 정리 때)
+//    답을 못 받았으면(서버 코드가 아닌 오류) myPostForGoal로 물어봄 → 바로 그 글이 ready면 성공 (VC-1, finishedAnyway)
 // ※ 바꾸기 전에 deletePost를 부르지 않음 — 새 녹음이 다 올라갈 때까지 옛 글이 그대로 보임 (REPL-1)
 export async function myPostForGoal(clientGoalId: string): Promise<{ postId: string; status: 'uploading' | 'ready';
   visibility: ShareVisibility; teamId: string | null } | null>;
@@ -1072,7 +1119,7 @@ export async function getMyPostStats(postIds: string[]): Promise<Record<string, 
   visibility: ServerVisibility; teamId: string | null; likeCount: number; dislikeCount: number; hidden: boolean }>>;
 export async function getAudioUrl(path: string, o?: { fresh?: boolean; needSec?: number }): Promise<string>;
 // 캐시가 urlUsable(…, needSec)이면 그대로, 아니면 createSignedUrl(path, signedUrlSec(needSec)).
-// 끝나는 시각은 요청을 보낸 때부터 셈. fresh면 캐시 무시 (재생 오류 때)
+// 끝나는 시각은 요청을 보낸 때부터 셈. fresh면 캐시 무시 (재생 오류 때). 파일이 없거나 볼 수 없으면(isFileGone) Error('not_found')
 export function clearAudioUrls(): void;
 export async function setReaction(postId: string, next: Reaction | null): Promise<{ likeCount: number; myReaction: Reaction | null; stats: ReactionStats }>;
 export async function getReactionStats(): Promise<ReactionStats>;
@@ -1097,6 +1144,18 @@ export async function unblockUser(userId: string): Promise<void>;
 export async function listBlocked(): Promise<{ userId: string; nickname: string; blockedAt: string }[]>;
 export async function reportPost(postId: string, reason: ReportReason): Promise<void>;
 export async function reportUser(userId: string, reason: ReportReason): Promise<void>;
+```
+
+**`src/sharing/goalPost.ts`** (순수. 서버 부르기를 밖에서 넣어 줌 → node 테스트): 폰이 아는 글과 서버의 글이 어긋났을 때 (VC-1)
+
+```ts
+export type FoundPost = { postId: string; status: 'uploading' | 'ready'; visibility: ShareVisibility; teamId: string | null };
+export async function deleteGoalPost(server: { remove; find }, goalId: string, postId: string): Promise<void>;
+// 나눔 그만하기·목표와 함께 지우기: 폰이 아는 글이 not_found면 my_post_for_goal로 찾은 글을 지움. 정말 없을 때만 조용히 끝, 못 물어봤으면 오류
+export function relinkMissing(goal: Goal, found: FoundPost | null | undefined, ownerId: string): Goal;
+// 폰이 아는 글이 서버에 없을 때: 찾은 글 → 그 글로 다시 이음('stale') / null → share 제거 / undefined(못 물어봄) → 그대로
+export async function finishedAnyway(find, goalId: string, postId: string, err: unknown): Promise<boolean>;
+export async function createWithCleanup<T>(create: () => Promise<T>, cleanup: () => Promise<number>): Promise<T>;
 ```
 
 ### B.6 B가 쓰는 한국어 문장 (C가 `messages.ts`와 13개 언어에 글자 그대로 추가)
@@ -1185,9 +1244,11 @@ CLAUDE.md 체크리스트에 `node src/sharing.test.ts` 추가. 다루는 것:
 - `sharingGate` 표 12개 이상: 새 14세 이상, 새 미성년(토큰 있음·없음), member_status 없는 1.0 계정, 정지, 철회, 약관 낡음, 프로필 없음, 서버 꺼짐, loading, error, ready.
 - `parseSharingStatus`·`parseFeedRow` 좋은 줄·깨진 줄. `mergePosts`(같은 밀리초·다른 마이크로초 문자열 순서 유지). `nextCursor`(받은 문자열 그대로).
 - `reactionPlan`: (L10, D0, mine like) → dislike는 `ok=false, needLikes=1` (`statsWithout`으로 L9가 되므로); 같은 경우 L11 → ok; null → like 항상 ok; dislike → null 항상 ok; 내 글 거절.
-- `goalShareState`: 다른 주인 → `'none'`; 녹음 바뀜 → `'stale'`. `canManageShare`. `applyServerStats`(없음 → share 제거, 범위 갱신). `urlUsable`·`signedUrlSec`.
+- `statsWithChanges`: 실패하면 누르기 전 통계로, 겹친 요청은 실패한 것만 빠짐.
+- `goalShareState`: 다른 주인 → `'none'`; 녹음 바뀜 → `'stale'`; 다시 이은 글(`relinkedShare`) → `'stale'`, 저장했다 읽어도 같음. `canManageShare`. `applyServerStats`(없음 → share 제거, 범위 갱신). `urlUsable`·`signedUrlSec`.
 - `registerToken`(미성년 + 토큰 없음 → `consent_invalid`, 만료 토큰도 그대로 보냄; 어른 + 만료 → null), `canShareGoalDate`, `compareVersions`, `birthYmFromMinorUntil`.
 - `postArgs`: 15분 넘는 녹음·1년 넘은 날짜 → Msg; `p_replace` 기본 false.
+- `ageToKeep`, `personErrorMessage`, `isFileGone`, `deleteGoalPost`(폰이 모르는 새 글까지 지움, 못 물어보면 오류), `relinkMissing`, `finishedAnyway`, `createWithCleanup`.
 - `sharingGate`: `appOutdated` → `update_app`; 서버 약관이 더 새것 → `update_app`, 아니면 `terms`.
 - `noteServerError`·`onAppOutdated`·`appOutdatedSeen`, `isNoAccountError`.
 - `joinResultMessage('joined','A')`의 params.
@@ -1240,7 +1301,7 @@ type Sharing = {
   teams: Team[]; incomingRequests: number;
   refresh(): Promise<void>;           // status → (ready면) stats·teams·친구 요청 수
   register(): Promise<void>;          // registerToken(localAge, 저장된 토큰, 오늘, 지금)으로 보낼 토큰을 정함 (미성년 답인데 토큰 없음 → consent_invalid로 멈춤, AGE-2)
-                                      // → registerMember(token) → 토큰 지움 → 어른 답이면 localAge 지움 → refresh
+                                      // → registerMember(token) → 토큰 지움 → 어른 답이면 localAge 지움(ageToKeep) → refresh
                                       // consent_invalid / minors_closed 면 토큰 지움 (guardian 단계로 돌아감)
   acceptTerms(): Promise<void>;
 };
@@ -1250,6 +1311,7 @@ export function useShare(): Sharing;
 
 - `auth.userId`가 바뀔 때, AppState가 `active`가 될 때, 함께 탭을 열 때 refresh.
 - 사용자가 바뀌면 팀·통계를 비우고 `clearAudioUrls()` (토큰은 유지: 아이가 로그인하는 순간이 바로 사용자 변경이므로).
+- 서버가 "가입함"이라고 하면(이미 가입한 계정으로 로그인), 그리고 로그아웃·탈퇴하면 만 14세 이상 나이 답을 지움 (E2E-1). 만 14세 미만 답은 남김.
 - 게이트는 B의 `sharingGate`로 계산. `appOutdated`는 `appOutdatedSeen()`으로 시작하고 `onAppOutdated`로 들음 (TERMS-1).
 - 저장된 보호자 토큰은 읽을 때 만료됐으면 버림 (그래서 앱을 30분 넘게 껐다 켜면 보호자 동의를 다시 해야 함).
 
@@ -1274,7 +1336,8 @@ export function useShare(): Sharing;
 - **GoalCard**: 새 props `shareState: 'none'|'uploading'|'shared'|'stale'`, `likeCount: number | null`, `onShare: () => void`.
 - **GoalsScreen**
   - `ShareSheet` 상태를 가짐.
-  - 활성이고 게이트 `ready`일 때, `share.ownerId === userId`인 목표만 모아 `getMyPostStats` → `applyServerStats`로 범위·팀 갱신, 결과에 없으면 `share` 제거.
+  - 활성이고 게이트 `ready`일 때, `share.ownerId === userId`인 목표만 모아 `getMyPostStats` → `applyServerStats`로 범위·팀 갱신, 결과에 없으면 `myPostForGoal`로 한 번 더 물어보고 `relinkMissing` (서버에 다른 글이 있으면 그 글로 다시 이음, 정말 없을 때만 `share` 제거, VC-1).
+  - 머리 단추(📅 👤 🎸 ⚙️)는 좁은 화면에서 줄바꿈 (E2E-3)
   - 삭제 대화창(아래 C.5).
 
 ### C.5 흐름
@@ -1294,10 +1357,10 @@ export function useShare(): Sharing;
    1. 동의 내용 (C.9 보호자 문장).
    2. 보호자 이메일 → [인증번호 받기] → `sendGuardianCode`. 60초 다시 보내기 타이머(`resendLeft` 재사용).
    3. 6자리 코드 + 체크박스 2개(둘 다 필수).
-   4. [동의하기] → `confirmGuardianConsent` → `setConsentToken(token)`(30분 저장). 에러가 `not_minor`(인증번호 확인 뒤 서버가 판단, 폰에서 먼저 판단하지 않음)면 `onNotMinor()` → `saveLocalAge({minorUntil:null,…})` (보호자 말이 우선) 후 안내. `minors_closed`면 안내 후 닫기. `app_outdated`(동의서 버전이 낡음)면 `update_app` 단계로.
+   4. [동의하기] → `confirmGuardianConsent` → `setConsentToken(token)`(30분 저장). 에러가 `not_minor`(인증번호 확인 뒤 서버가 판단, 폰에서 먼저 판단하지 않음)면 `onNotMinor()` → `saveLocalAge({minorUntil:null,…})` (서버가 잠긴 생년월로 다시 계산한 결과 — 보호자가 나이를 새로 입력할 수 없음, D2) 후 안내. `minors_closed`면 안내 후 닫기. `app_outdated`(동의서 버전이 낡음)면 `update_app` 단계로.
    5. 완료 화면 → [자녀에게 돌려주기].
 4. `login`: 기존 `LoginSteps` + 미성년이면 안내 한 줄.
-5. `register`: 약속 화면. 버튼 위에 `[약속할게요]를 누르면 이용약관(불쾌한 콘텐츠·괴롭힘 무관용)과 개인정보처리방침에 동의하는 거예요.` + 두 문서 링크. [약속할게요] → `register()`.
+5. `register`: 약속 화면. 버튼 위에 `[약속할게요]를 누르면 이용약관(불쾌한 콘텐츠·괴롭힘 무관용)과 개인정보처리방침에 동의하는 거예요.` + 두 문서 링크. [약속할게요] → `register()`. 함께 탭·나눔 시트처럼 `footer`가 없는 곳에서는 아래에 `이메일: {지금 로그인한 이메일}` + [로그아웃] — 보호자 이메일로 들어온 아이가 여기서 나가 자기 이메일로 다시 로그인할 수 있게 (E2E-2).
 6. `terms`: 다시 동의 화면 → `acceptTerms()`.
 7. `profile`: 기존 `ProfileForm` + 제목.
 8. `update_app`: `📲 앱을 최신 버전으로 업데이트해 주세요` + `나눔 약속이 바뀌어서 이 버전의 앱으로는 나눔을 쓸 수 없어요. 목표·녹음·튜너 같은 연습 기능은 그대로 쓸 수 있어요.` + 문의 줄 (TERMS-1).
@@ -1316,15 +1379,16 @@ export function useShare(): Sharing;
      - 성공: `status:'ready'`, `goal.visibility` = 고른 값.
      - 스피너, 버튼 잠금, 자동 재시도 없음.
      - 실패: 문장 표시, 카드에 `⚠️ 이어서 올리기` → `sharePost` 다시(서버가 같은 초안 재사용, 진행 중이면 그 약속에 합류).
-     - `already_shared`(서버에는 이미 다 올라간 글이 있음: 올린 뒤 앱이 꺼졌거나 폰의 기록이 사라짐) → `myPostForGoal`로 그 글을 찾아 폰 기록을 다시 이음 + `이미 나눈 목표예요` (ACCT-1).
+     - `already_shared`(서버에는 이미 다 올라간 글이 있음: 올린 뒤 앱이 꺼졌거나 폰의 기록이 사라짐) → `myPostForGoal`로 그 글을 찾아 폰 기록을 다시 이음(`relinkedShare`) + `이미 나눈 목표예요` (ACCT-1). 서버의 녹음이 지금 녹음인지 모르므로 카드는 `stale` → [🔄 새 녹음으로 바꾸기]가 보임.
+     - 이미 하루 10개를 나눴으면 `나누기는 하루에 10개까지예요. 내일 다시 해 주세요`.
      - **다른 계정으로 나눈 목표**면 먼저 `다른 계정으로 나눈 목표예요. 이 계정으로 새로 나눌까요?` → [📤 올리기]/[취소] (ACCT-1: 그 계정의 기록을 덮으니까).
 - **관리 모드** (`shared` 또는 `stale`; **게이트 ready 불필요**, `canManageShare`만 확인)
   - 개수·숨김 안내 (개수는 게이트 ready일 때만 불러옴)
   - [공개 범위 바꾸기] → 칩 → [저장] → `changeAudience` (W 게이트라 정지 등이면 서버 에러 문장)
-  - [나눔 그만하기] → 확인 → `deletePost` → `goal.share` 제거
+  - [나눔 그만하기] → 확인 → `deleteGoalPost`(폰이 아는 글이 없으면 서버에 있는 이 목표의 글까지 지움) → `goal.share` 제거. 못 물어봤으면 오류를 보이고 기록을 남김
   - stale: [🔄 새 녹음으로 바꾸기] → 확인(`좋아요·싫어요는 처음부터 다시 시작해요.` + `새 녹음이 다 올라갈 때까지 예전 녹음이 그대로 보여요.`) → 같은 범위로 `sharePost(…, {replace: true})`. **`deletePost`를 먼저 부르지 않음** — 서버가 새 글이 공개되는 순간 옛 글을 지우고(`finish_post`) 앱이 옛 파일을 지움. 중간에 실패하면 옛 글이 그대로 (REPL-1).
     - 녹음이 바뀐 뒤의 **초안**(`uploading`)이었으면: `myPostForGoal`로 서버 상태를 먼저 봄. 서버에서는 이미 ready면 바꾸기로, 아니면 그 초안(과 폰이 모르는 다른 초안)을 지우고 새로 (예전 녹음 파일이 다시 쓰이지 않게).
-- **나눈 목표 지우기**: `canManageShare`면 대화창 [폰에서만 지우기] / [나눈 글까지 지우기](먼저 `deletePost`) / [취소]. 다른 계정으로 나눈 목표면 `다른 계정으로 나눈 글이라 폰에서만 지울 수 있어요` + [폰에서만 지우기] / [취소].
+- **나눈 목표 지우기**: `canManageShare`면 대화창 [폰에서만 지우기] / [나눈 글까지 지우기](먼저 `deleteGoalPost`, 실패하면 목표도 안 지움) / [취소]. 다른 계정으로 나눈 목표면 `다른 계정으로 나눈 글이라 폰에서만 지울 수 있어요` + [폰에서만 지우기] / [취소].
 
 **피드** (`FeedScreen`)
 - 머리
@@ -1341,21 +1405,24 @@ export function useShare(): Sharing;
 - 재생
   - `useAudioPlayer` 하나. ▶️ → `getAudioUrl(path)` → `player.replace({uri})` → `play`
   - 주소는 `getAudioUrl(path, {needSec})` — needSec = (길이 − 지금 위치) ÷ 재생 속도, 길이를 모르면 15분 (URL-1)
-  - 재생 오류면 `getAudioUrl(path, {fresh:true, needSec})`로 **한 번만** 다시 받아 **멈춘 위치부터** 이어서 (다 불러온 뒤 `seekTo`); 또 실패하면 `이 녹음을 재생하지 못했어요`. 멈췄다 다시 누를 때도 남은 시간이 모자라면 새 주소로 같은 위치부터
+  - 재생 오류면 `getAudioUrl(path, {fresh:true, needSec})`로 **한 번만** 다시 받아 **멈춘 위치부터** 이어서 (다 불러온 뒤 `seekTo`); 또 실패하면 `이 녹음을 재생하지 못했어요` (웹이 실패 하나를 두 번 알려 줘도 안내는 한 번, E2E-4). 주소를 받는데 파일이 없다고 하면(그사이 지워짐·범위가 바뀜) `지워졌거나 볼 수 없는 연습이에요` + 카드를 뺌 (E2E-10). 멈췄다 다시 누를 때도 남은 시간이 모자라면 새 주소로 같은 위치부터
   - `PlayerBar` 재사용(5초 이동, 0.5–1.5배)
   - 탭을 떠나면(`active` false) 멈춤
 - 반응
   - 같은 버튼 다시 누르면 취소, 다른 버튼이면 바꾸기
   - 먼저 `reactionPlan`; 안 되면 `needLikes`로 대화창
-  - 낙관적 갱신 → `setReaction` → 서버 값으로 교체 + `setStats`; 에러면 되돌림
+  - 낙관적 갱신 → `setReaction` → 서버 값으로 교체 + `setStats`; 에러면 글과 통계를 함께 되돌림(`statsWithChanges` — 인터넷이 끊겨 통계를 다시 못 받아도 안 된 좋아요가 남지 않음, STATS-1)
   - 요청이 겹치면(빠르게 여러 번 누름) 늦게 온 예전 답이 덮지 않게, 다 끝난 뒤 `getReactionStats`로 한 번만 서버 값으로 맞춤. 답이 늦어 못 받으면 그 글의 지금 상태를 다시 받음
   - 바쁠 때 버튼 잠금
+- 새로고침(첫 쪽)에 실패했는데 예전 글이 남아 있으면 오류 줄 + [다시]를 **목록 맨 위**(범위 칩 아래)에 (E2E-5).
+- 그 사이 사라진 글(`not_found`): 재생·반응·신고·범위 바꾸기에서 `지워졌거나 볼 수 없는 연습이에요`를 띄우고 카드를 목록에서 뺌. [나눔 그만하기]면 이미 지워진 것이니 말없이 뺌
 - 내 글: 버튼 대신 개수 줄, 숨김이면 `🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}` (신고·운영자·동의 철회 어느 경우든 같은 문장).
 - `⋯`
-  - 남의 글: [🚩 신고] (그 자리 이유 칩 → [신고하기] → 목록에서 뺌) / [🚫 차단] (확인 → `blockUser` → 그 사람 글 전부 뺌)
+  - 남의 글: [🚩 신고] (그 자리 이유 칩 → [신고하기] → 목록에서 뺌) / [🚫 차단] (확인 → `blockUser` → 그 사람 글 전부 뺌. 그사이 탈퇴한 사람이면 `취소된 요청이거나 지금은 찾을 수 없는 사람이에요` + 글을 뺌)
   - 내 글: [🌏 공개 범위] / [🗑 나눔 그만하기]
 
 **친구·팀** (문장은 C.9). 확인은 전부 `Sheet` overlay 대화창.
+- 요청 답하기·차단·사람 신고에서 `not_found`(그사이 취소·탈퇴)면 `personErrorMessage` 문장 + 목록 다시 받기 (VC-3). 팀에서 `not_team_owner`·`not_team_member`·`not_found`면 팀 목록을 다시 받음.
 - 친구 목록·받은 요청·팀원 줄마다 `⋯` → [🚩 이 사람 신고](그 자리 이유 칩 → [신고하기] → `reportUser`) / [차단].
 - 초대 코드: `<Text selectable>`. [📨 코드 보내기]는 RN `Share.share({message})`; 웹에서 `navigator.share`가 없으면 `navigator.clipboard.writeText` 후 `코드를 복사했어요`.
 
@@ -1379,6 +1446,7 @@ export function useShare(): Sharing;
 
 - 웹은 당겨서 새로고침이 없어 🔄 항상 표시.
 - 웹은 앱 안 대화창(`useDialog`) 사용.
+- 웹 좁은 창: 아래 탭 이름의 글씨 크기를 탭 한 칸의 실제 너비로 계산 (`adjustsFontSizeToFit`가 웹에서 안 됨, E2E-13). 태어난 달·공개 범위 칩은 줄바꿈 (E2E-6·7·8).
 - 보호자 클라이언트는 모든 플랫폼에서 메모리 전용 (토큰만 AsyncStorage에 30분).
 
 ### C.9 새로 보이는 문장 전부 (`t()` 원문; `messages.ts`와 13개 언어에 글자 그대로)
@@ -1480,6 +1548,7 @@ export function useShare(): Sharing;
 - 🔄 새 녹음으로 바꾸기
 - 다른 계정으로 나눈 목표예요. 이 계정으로 새로 나눌까요?
 - 이미 나눈 목표예요
+- 나누기는 하루에 10개까지예요. 내일 다시 해 주세요
 - 1년보다 오래된 목표는 나눌 수 없어요
 - 녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요
 - 나눈 목표예요
@@ -1544,6 +1613,7 @@ export function useShare(): Sharing;
 - 🚩 이 사람 신고
 - 신고했어요. 운영자가 24시간 안에 확인할게요.
 - 아직 친구가 없어요. 친구의 닉네임을 정확히 적어 요청을 보내 봐요.
+- 취소된 요청이거나 지금은 찾을 수 없는 사람이에요
 - {nickname}님과 친구를 끊을까요?
 - 서로의 친구만 글이 더 이상 안 보여요.
 
@@ -1578,7 +1648,7 @@ export function useShare(): Sharing;
 
 **계정**
 - 보호자 동의: {email}
-- 닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.
+- 닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.
 
   (지금의 탈퇴 확인 문장을 대신함. 옛 문장은 다른 곳에서 안 쓸 때만 `messages.ts`에서 지움.)
 
@@ -1589,8 +1659,8 @@ export function useShare(): Sharing;
 ## D. 문서·규정 (담당: A)
 
 > **2차 검토 뒤 (2026-12-22)**: 1.1 문서는 초안 파일 `docs/privacy-1.1.html`, `docs/terms-1.1.html`, `docs/guardian.html`에 있어요 (D-7에 `privacy.html`·`terms.html`로 옮김, CHECKLIST 8-4). 세 파일 모두 맨 위에 📝 초안 카드가 있고 D-7에 지워요. 아래 1–4의 내용에 더해 2차 검토에서 바뀐 것:
-> - 보관: 기간이 끝난 것은 **하루 안에 자동 삭제**(매일 정리), 올리다 만 글의 녹음 파일은 **다음에 함께 탭을 열 때, 늦어도 7일 안에**(RET-1). 신고 기록은 **신고된 사람이 탈퇴한 뒤 1년까지 닉네임만** 남기고, 처리가 끝난 신고는 처리 1년 뒤 삭제(D6). 로그인 기록은 Supabase 로그 보관 기간(요금제별), DB 감사 로그는 끄고, 남은 로그인 기록은 90일 뒤 삭제(LOG-1·D12).
-> - §8: 재생 링크는 시간이 지나면 끊기고(보통 30분, 긴 녹음은 최대 1시간), 숨김·동의 철회 때는 운영자가 파일을 지움. 이미 받아 간 사람이 복사해 둔 것은 지울 수 없음(RLS-2).
+> - 보관: 기간이 끝난 것은 **하루 안에 자동 삭제**(매일 정리), 올리다 만 글의 녹음 파일은 **다음에 함께 탭을 열 때, 늦어도 7일 안에**(RET-1). 신고 기록은 **신고된 사람이 탈퇴한 뒤 1년까지 닉네임(과 글 제목)만** 남기고(탈퇴할 때 만 14세 미만이거나 동의가 철회된 회원은 닉네임도 지움 → 보호자 안내·동의 글은 그대로 `guardian-1`), 처리가 끝난 신고는 처리 1년 뒤 삭제(D6). 로그인 기록은 Supabase 로그 보관 기간(요금제별), DB 감사 로그는 끄고, 남은 로그인 기록은 90일 뒤 삭제(LOG-1·D12).
+> - §8: 재생 링크는 시간이 지나면 끊김(보통 30분, 긴 녹음은 최대 1시간). **숨긴 글은 그 순간부터 새 링크를 안 주고** 이미 나간 링크는 시간이 지나면 끊김(파일은 다시 보이게 할 수 있게 둠). 검토 뒤 글을 지우거나 동의가 철회되면 운영자가 파일도 지움. 이미 받아 간 사람이 복사해 둔 것은 지울 수 없음(RLS-2).
 > - 동의 철회는 만 14세가 지나도 계속 나눔을 멈춤 (WD-1). 계속 쓰려면 문의.
 > - 한도 16MB·15분 (D10). 나이 답은 앱에서 못 바꿈, 문의 메일로 (AGE-1·D2).
 > - 영어 방침에 "5. How we destroy data"를 넣고 6–10 번호를 한국어와 맞춤 (DOC-2).
@@ -1608,19 +1678,19 @@ export function useShare(): Sharing;
      - 신고(신고 당시 글 제목 포함)·차단·정지
      - 요청 횟수 기록
    - "내가 고른 녹음만 올라가요."
-   - §2 보관: 올리다 만 글 24시간(녹음 파일은 다음에 함께 탭을 열 때, 늦어도 7일 안), 보호자 토큰 30분, 가입 안 마친 계정 7일(보호자 확인용 임시 계정 1일), 횟수 기록 2일 — 모두 만료 후 하루 안에 자동 삭제. 그 밖은 삭제 때까지. 탈퇴하면 녹음 파일 삭제, 남은 파일은 운영자가 7일 안에 삭제. 신고 기록은 신고된 사람이 탈퇴한 뒤 1년까지(닉네임만), 처리 끝난 신고는 처리 1년 뒤. 로그인 기록 90일. Supabase 로그·백업은 Supabase 보관 기간.
+   - §2 보관: 올리다 만 글 24시간(녹음 파일은 다음에 함께 탭을 열 때, 늦어도 7일 안), 보호자 토큰 30분, 가입 안 마친 계정 7일(보호자 확인용 임시 계정 1일), 횟수 기록 2일 — 모두 만료 후 하루 안에 자동 삭제. 그 밖은 삭제 때까지. 탈퇴하면 녹음 파일 삭제, 남은 파일은 운영자가 7일 안에 삭제. 신고 기록은 신고된 사람이 탈퇴한 뒤 1년까지(닉네임·글 제목만, 만 14세 미만·동의 철회 회원은 닉네임도 지움), 처리 끝난 신고는 처리 1년 뒤. 로그인 기록 90일. Supabase 로그·백업은 Supabase 보관 기간.
    - §3: 다른 이용자가 내가 나눈 것을 녹음할 수 있음.
    - §4: Supabase가 녹음 저장; 신고 알림에는 개인정보 없음.
    - §6: 보호자 권리.
    - §7: 만 14세 미만 절차, "모두" 제한, 어른의 먼저 친구 요청 금지, 이메일로 철회 → 7일 안 삭제.
-   - §8: 비공개 저장소 + 시간이 지나면 끊기는 링크(보통 30분, 최대 1시간). 숨김·철회 때 운영자가 파일 삭제. 이미 받아 간 사람의 사본은 못 지움.
+   - §8: 비공개 저장소 + 시간이 지나면 끊기는 링크(보통 30분, 최대 1시간). 숨김: 새 링크 바로 중단, 나간 링크는 시간이 지나면 끊김. 검토 뒤 글 삭제·동의 철회 때 운영자가 파일 삭제. 이미 받아 간 사람의 사본은 못 지움.
    - 새 시행일.
 2. **`docs/terms.html`** (한국어·영어)
    - "곧" 삭제.
    - 약속 화면과 다시 동의.
    - 만 14세 미만 동의, "모두" 제한, 어른의 먼저 친구 요청 금지. 운영자가 미성년 신규 가입을 멈출 수 있음.
    - 나눈 녹음은 바꿀 수 없음; 범위 바꾸기·삭제만.
-   - 신고 이유; 3명 신고 시 자동 숨김(만 14세 미만 글은 어린이 안전 신고 1번, 한 사람은 같은 아이에게 7일에 1번까지); 24시간 안 검토; 제재 단계(삭제, 7일, 30일, 영구); 이의는 이메일. 글을 지워도 신고 기록은 남음(처리 1년 뒤, 신고된 사람이 탈퇴하면 닉네임만 남기고 1년 뒤 삭제).
+   - 신고 이유; 3명 신고 시 자동 숨김(만 14세 미만 글은 어린이 안전 신고 1번, 한 사람은 같은 아이에게 7일에 1번까지); 24시간 안 검토; 제재 단계(삭제, 7일, 30일, 영구); 이의는 이메일. 글을 지워도 신고 기록은 남음(처리 1년 뒤, 신고된 사람이 탈퇴하면 닉네임·글 제목만 남기고 1년 뒤 삭제. 만 14세 미만·동의 철회 회원은 닉네임도 지움).
    - 차단 효과(조용히, 양방향으로 안 보임, 새 반응 못 남김. 지우는 반응은 내가 상대 글에 남긴 것만).
    - 정보통신망법 제44조의2 임시조치; 저작권법 제103조 요청 시 삭제.
    - 싫어요 규칙: 좋아요 누른 글이 사라지면 권한도 줄어듦; 싫어요 개수는 글쓴이만; 같은 사람에게 7일 2번.
@@ -1640,7 +1710,7 @@ export function useShare(): Sharing;
    - 버킷 확인.
    - Auth: Rate Limits에서 이메일 발송 한도 올리기(보호자 흐름은 메일 2배), OTP 만료 600초 이하, 익명 로그인 꺼짐, **Confirm email 켜짐·Secure email change 켜짐**(`/auth/v1/settings`의 `mailer_autoconfirm` false, RLS-1), **"Write audit logs to the database" 끄기**(LOG-1).
    - 메일 템플릿 2개.
-   - `private.banned_terms` 씨앗 더 넣기 (언어별로, FILT-1). `show lc_ctype; show server_encoding;`이 UTF-8인지.
+   - `private.banned_terms` 씨앗 더 넣기 (언어별로, FILT-1). `select datctype, pg_encoding_to_char(encoding) from pg_database where datname = current_database();`가 UTF-8 로캘·`UTF8`인지 (`show lc_ctype`은 PG16부터 없음, A-6).
    - 매일 `select * from private.mod_open_reports;`, 매주 `private.mod_orphan_files`.
    - 동의 철회 절차: `select * from private.mod_withdraw_consent('보호자@메일');` → Storage 화면에서 `files` 삭제 → `delete from auth.users where id = '<child_id>';` (7일 안).
    - 호스팅 확인: 계정 둘로 저장소 정책; `delete_my_account` 동작; 파일이 남은 사용자를 지워도 실패 안 함(`storage.objects.owner` FK); `private`가 Data API에 안 보임; Security Advisor 깨끗; postgres로 `finish_post`·`my_orphan_files`가 `storage.objects`를 읽음(못 읽으면 §A.6 대비 정책).
@@ -1679,7 +1749,7 @@ export function useShare(): Sharing;
 > | D3 | 아이 글을 "어린이 안전 위협" 1번에 숨기는 건 한 신고자당 7일에 1번 | E.4 |
 > | D4 | 차단은 내가 그 사람 글에 남긴 반응만 지움 | E.9 |
 > | D5 | 전화번호 같은 닉네임은 만들 때·바꿀 때만 거름 (이미 있는 닉네임은 그대로) | E.6 |
-> | D6 | 신고 기록: 대상이 탈퇴해도 닉네임만 1년, 처리된 신고는 처리 1년 뒤 삭제 | E.8 |
+> | D6 | 신고 기록: 대상이 탈퇴해도 닉네임·글 제목만 1년(만 14세 미만·동의 철회 회원은 닉네임도 지움), 처리된 신고는 처리 1년 뒤 삭제 | E.8 |
 > | D7 | 정지·동의 철회된 사람은 친구·팀원 목록·팀 인원 수에서 빠짐 | E.10 |
 > | D10 | 한도 16MB·15분, 길이를 모르는 옛 녹음도 올릴 수 있음 | E.12 |
 > | D11 | 시간이 지난 보호자 토큰은 새 동의를 만들 때마다 지움 (+ 매일 정리) | E.15 |
@@ -1689,12 +1759,12 @@ export function useShare(): Sharing;
 
 1. **만 14세 미만 가입 순서**: 보호자 동의가 먼저예요. 보호자가 같은 폰에서 보호자 이메일 인증번호로 확인하고 동의하면, 아이가 자기 이메일로 가입해요. 동의 전에는 아이 정보를 서버에 하나도 보내지 않아요. 보호자의 임시 로그인 계정은 바로 지우고, 보호자 이메일은 가려진 형태와 해시값(되돌리기 어려운 값)으로만 남겨요. 법적으로 '준하는 방법'(시행령 제17조의2)에 해당한다고 보지만 **출시 전 법률 확인이 꼭 필요해요**. 문제가 있으면 서버 스위치(`minors_enabled`)를 끄면 앱 업데이트 없이 만 14세 미만 신규 가입만 멈춰요. 이메일 인증은 아이가 두 번째 메일함으로 흉내 낼 수 있는 약한 방법이고, 독일·네덜란드 등은 16세 기준이라 해외 위험이 남아요. 🔄 반대로 **어른이 두 번째 메일함으로 '아이'로 가입하면** 어른 제한(먼저 친구 요청 금지)을 피해 아이에게 먼저 요청을 보낼 수 있어요 (SR-01, §F). 제안: 아이끼리의 친구 요청도 같은 팀에서만 — 주인 결정 필요.
 2. **보호자 이메일 ≠ 아이 이메일**: 같으면 가입이 막혀요.
-3. **나이**: 태어난 해·달은 폰에서만 쓰고, 서버에는 "만 14세 미만이면 제한이 풀리는 날"만 저장해요(생일 달까지는 13세로 봄). 이 날짜로 태어난 달을 알 수 있어서 방침에 그대로 적어요. 처음 고른 나이는 앱에서 못 바꿔요(아이가 다시 고르는 것 방지). 잘못 골랐으면 문의 메일. 🔄 **보호자 화면에서도 생년월이 잠겨요**(저장된 답에서 다시 계산, D2). 이미 가입한 아이가 새 폰에서 들어올 땐 [이미 가입했어요 → 로그인] — 새 계정은 안 만들어요 (D1). 운영자가 고치는 방법은 CHECKLIST 8-6. 14세 이상 답은 가입 뒤 폰에서 지워요(형제가 같은 폰을 쓸 때). 보호자가 입력한 나이가 14세 이상이면 그 말을 따라요.
+3. **나이**: 태어난 해·달은 폰에서만 쓰고, 서버에는 "만 14세 미만이면 제한이 풀리는 날"만 저장해요(생일 달까지는 13세로 봄). 이 날짜로 태어난 달을 알 수 있어서 방침에 그대로 적어요. 처음 고른 나이는 앱에서 못 바꿔요(아이가 다시 고르는 것 방지). 잘못 골랐으면 문의 메일. 🔄 **보호자 화면에서도 생년월이 잠겨요**(저장된 답에서 다시 계산, D2). 이미 가입한 아이가 새 폰에서 들어올 땐 [이미 가입했어요 → 로그인] — 새 계정은 안 만들어요 (D1). 운영자가 고치는 방법은 CHECKLIST 8-6. 14세 이상 답은 가입·로그인·로그아웃 뒤 폰에서 지워요(형제가 같은 폰을 쓸 때 다시 물어보려고).
 4. **만 14세 미만은 '모두' 공개 불가**, 그리고 **어른이 먼저 친구 요청을 못 보내요**(아이는 부모·선생님에게 보낼 수 있음). 아이 글은 "어린이 안전 위협" 신고 1번에 숨겨요. 🔄 단, **한 사람은 같은 아이에게 7일에 1번만** 바로 숨길 수 있어요(그 사람의 다른 신고는 3명 기준으로 셈). 한 사람이 아이 글을 하나씩 다 숨기는 괴롭힘을 막으려고요 (D3).
 5. **'나만'은 서버에 올리지 않아요.**
-6. **프로필은 본인만 직접 볼 수 있어요.** 남의 닉네임은 피드·친구·팀에서만 보여요. 금칙어(처음엔 '운영자', '관리자')를 추가로 막아요. 나이 단계 전에는 닉네임을 못 만들어요. 🔄 금칙어는 모양을 맞춰 비교해요(전각·첫가끝 자모·기호 섞기·대소문자). 보이지 않는 글자는 거절, **악기 칸도** 거름, **전화번호 같은 닉네임**은 만들 때·바꿀 때만 거름 (D5). 정지·동의 철회된 사람은 닉네임·악기를 못 바꿔요.
+6. **프로필은 본인만 직접 볼 수 있어요.** 남의 닉네임은 피드·친구·팀에서만 보여요. 금칙어(처음엔 '운영자', '관리자')를 추가로 막아요. 나이 단계 전에는 닉네임을 못 만들어요. 🔄 금칙어는 모양을 맞춰 비교해요(전각·첫가끝 자모·기호 섞기·대소문자). 보이지 않거나 빈칸처럼 보이는 글자는 거절, **악기 칸도** 거름, **전화번호 같은 닉네임**은 만들 때·바꿀 때만 거름 (D5). 정지·동의 철회된 사람은 닉네임·악기를 못 바꿔요.
 7. **싫어요 규칙** ⚠️ **주인 확인 필요 (SR-16)**: CLAUDE.md는 "전체 합산 10번"이라고 적혀 있는데, 서버는 "지금 남아 있는 좋아요(이 글에 누른 것은 빼고)" 기준이에요. 어느 쪽이 맞는지 정해 주세요. 지금 동작: "지금 남아 있는 좋아요" 기준. 좋아요를 취소하면 권한도 줄어요. 딱 10개일 때 하나를 싫어요로 바꾸기는 안 돼요. 같은 사람에게 7일에 2번까지. 👎 개수는 글쓴이만, 누가 눌렀는지는 아무도 몰라요.
-8. **신고**: 9가지 이유 중 고르기. 서로 다른 3명이면 자동 숨김, 신고한 사람 화면에서는 바로 사라짐. 글쓴이가 글을 지워도 신고 기록은 남아요(피하기 방지). 🔄 **신고된 사람이 탈퇴해도** 신고 기록은 닉네임만 남긴 채 1년 보관, 처리가 끝난 신고는 처리 1년 뒤 자동 삭제 (D6). 사람(닉네임)도 신고할 수 있어요. 운영자가 매일 확인(24시간 약속). Discord 알림은 선택.
+8. **신고**: 9가지 이유 중 고르기. 서로 다른 3명이면 자동 숨김, 신고한 사람 화면에서는 바로 사라짐. 글쓴이가 글을 지워도 신고 기록은 남아요(피하기 방지). 🔄 **신고된 사람이 탈퇴해도** 신고 기록은 닉네임·글 제목만 남긴 채 1년 보관, 처리가 끝난 신고는 처리 1년 뒤 자동 삭제 (D6). 단 만 14세 미만이거나 보호자 동의가 철회된 회원은 탈퇴할 때 닉네임도 지워요(보호자에게 약속한 대로). 탈퇴 확인 창에도 이 내용이 한 줄 나와요. 사람(닉네임)도 신고할 수 있어요. 운영자가 매일 확인(24시간 약속). Discord 알림은 선택.
 9. **차단** 🔄: 양쪽 다 안 보이고, 친구·요청을 지우고, **내가 그 사람 글에 남긴 좋아요·싫어요만** 지워요(그 사람이 내 글에 남긴 것은 그대로 — 지우면 "차단 → 개수 보기 → 풀기"로 누가 싫어요를 눌렀는지 알 수 있어서, D4). 새 반응은 서로 못 남겨요. 상대에게 알리지 않아요.
 10. **팀**: 초대 코드 8글자(0·O·1·I·L 뺌), 팀장만 보고 새로 만듦. 팀장이 나가거나 탈퇴하거나 운영자가 지워도 가장 먼저 들어온 팀원이 팀장, 혼자면 팀 삭제. 팀을 나가면 그 사람의 팀 글은 남에게 안 보이고, 팀이 지워지면 쓴 사람만 봐요. 팀원 50명, 만들기 5개, 들어가기 20개, 코드 시도 1시간 10번. 🔄 **팀원을 내보내면 초대 코드가 바뀌어요**(내보낸 사람이 다시 못 들어오게 — 남은 팀원이 가진 옛 코드도 못 씀). **팀장이 차단한 사람**은 코드가 있어도 못 들어와요("코드가 맞지 않아요"와 같은 답). 정지·동의 철회된 사람은 친구·팀원 목록과 인원 수에서 빠져요(풀리면 다시 보임, D7).
 11. **나눈 녹음 자체는 고칠 수 없어요**(범위 바꾸기·지우기만). 새로 녹음하면 "새 녹음으로 바꾸기", 좋아요는 처음부터. 🔄 **새 녹음이 다 올라간 뒤에 옛 글이 지워져요**(그 전에 실패하면 옛 글이 그대로, REPL-1). 다른 계정으로 나눈 목표는 먼저 물어봐요 (ACCT-1).
@@ -1716,20 +1786,26 @@ export function useShare(): Sharing;
 |---|---|---|---|
 | SR-01 | 어른이 두 번째 메일함으로 "만 14세 미만"으로 가입하면 아이에게 먼저 친구 요청을 보낼 수 있음 (보호자 동의도 그 어른이 함) | 막지 못함. 신고·차단·운영자 확인에 기댐 | 아이끼리의 친구 요청도 같은 팀에서만 (주인 결정, §E.1) |
 | SR-14 / RLS-8 | 닉네임 만들기의 "이미 있는 닉네임"(23505)과 친구 요청의 `not_found`를 비교하면, 남에게 숨겨진 계정(아이·정지·철회)의 닉네임이 있다는 걸 알 수 있음 | 받아들임 (닉네임 유일성 때문에 피할 수 없음) | 닉네임만 알 수 있고 글·프로필은 안 보임 |
-| C03 | 두 팀장이 서로 상대 팀의 가장 오래된 팀원이고 동시에 탈퇴하면 드물게 교착(40P01) | 드묾. 한쪽이 실패하고 다시 하면 됨 | 앱은 오류 문장을 보여 줌, 다시 탈퇴하면 됨 |
+| C03 | 앱의 탈퇴끼리는 이제 교착이 없음(전체 잠금). 운영자가 대시보드·SQL로 계정을 직접 지우는 바로 그 순간, 이어진 사람이 탈퇴하면 드물게 교착(40P01) | 드묾. 한쪽이 실패하고 다시 하면 됨 | 앱은 오류 문장을 보여 줌, 다시 하면 됨 |
 | OFF-2 | 나눔 스위치를 꺼도(1.0) 앱 묶음이 +632KB(압축 +130KB) 커짐, 대부분 번역 문장 | 받아들임 | 나중에 번역을 따로 불러오기 |
 | SR-16 | CLAUDE.md "전체 합산 10번" ↔ 서버 "지금 남아 있는 좋아요(이 글 제외)" | 서버 기준으로 동작 | 주인 확인 (§E.7) |
 
 **그 밖에 알아 둘 것**
-- 보이지 않는 글자(ZWJ·ZWNJ 등)를 거절해서 이모지 이어 붙이기(👨‍👩‍👧)와 힌디어·페르시아어 일부 글자가 제목·닉네임에 안 들어가요.
-- 금칙어 비교의 소문자 바꾸기(`lower()`)는 DB의 `LC_CTYPE`에 따라 달라요 → CHECKLIST에서 `show lc_ctype;` 확인.
+- 보이지 않거나 빈칸처럼 보이는 글자(ZWJ·ZWNJ·한글 채움 문자 등)를 거절해서 이모지 이어 붙이기(👨‍👩‍👧)와 힌디어·페르시아어 일부 글자가 제목·닉네임에 안 들어가요.
+- 금칙어 비교의 소문자 바꾸기(`lower()`)는 DB의 `LC_CTYPE`에 따라 달라요 → CHECKLIST 8-2 7번에서 `pg_database.datctype` 확인.
+- 글자 거르기가 **못 잡는 것**: 전화번호를 한 자리씩 다 띄운 것 중 일부(`0 1 0 1 2 3…`), 한자·한글로 읽어 쓴 숫자(`〇一〇…`, `공일공…`). 신고로 처리.
+- 글자 거르기가 **해가 없는데 막는 것**: 휴대폰 번호와 모양이 같은 숫자(`No.016 1200 2400`), 주소처럼 보이는 점(`Stand.by.me`, `feat.GG`, `Lesson1。Me too`), 잉글랜드 깃발 이모지(안 보이는 태그 글자로 만들어짐). 띄어 쓰거나 점을 빼면 됨.
+- 팀 인원 수(`list_my_teams`)와 보이는 팀원 수(`list_team_members`)가 다르면, 팀원 중 나를 차단한 사람이 있다는 걸 짐작할 수 있어요 (누구인지는 작은 팀이면 알 수 있음. 받아들임).
+- 나이를 만 14세 이상으로 고르고 **로그인은 안 한 채** 폰을 넘기면 그 답이 남아 있어요 (로그인·가입·로그아웃 때 지움).
+- 바꾸기의 마지막 답을 못 받으면 옛 녹음 파일은 글 없이 남았다가, 다음에 함께 탭을 열 때(`cleanupMyFiles`) 지워져요.
 - 동의 철회(WD-1)는 운영자가 철회 기록을 지울 때까지 영구히 막아요.
 - 팀 인원 수(`member_count`)는 숨겨진 팀원을 빼고 세서, 인원 수 변화로 누가 정지·철회됐는지 짐작할 수 있어요.
 - 팀원을 내보내면 초대 코드가 바뀌어, 이미 나눠 준 코드도 못 써요 (내보내기 확인 창에 "초대 코드도 새로 바뀌어요…"로 안내).
 - 1.0 서버에서 고친 000을 다시 실행하지 않으면 `delete_my_account`가 옛 오류 문장(`'not signed in'`)을 그대로 던져요.
 - 어린이 안전 7일 규칙(SR-05)은 사람 신고(`kind='user'`)도 셈 (한 번 사람을 신고하면 그 아이 글을 바로 숨기지 못함).
 - 같은 형식(ext)의 초안을 다시 쓰면 녹음 경로가 같아요 → 앱은 409(이미 있음)를 받으면 그 파일을 지우고 지금 녹음을 다시 올림 (예전 녹음이 공개되지 않게, 대신 이어 올리기도 처음부터 다시 올림).
-- 같은 글에 대한 `set_reaction`과 그 글의 삭제(지우기·바꾸기)가 겹치면 드물게 FK 오류(23503)가 앱에 보일 수 있어요 (다시 누르면 `not_found`).
+- 반응·신고하는 순간 그 글이 지워지면 서버가 `not_found`를 돌려주고, 앱은 안내한 뒤 그 카드를 목록에서 빼요.
+- 숨긴 글의 재생 링크 중 이미 나간 것은 최대 1시간 더 들릴 수 있어요 (파일은 글을 지우거나 동의가 철회될 때만 지움).
 - 닉네임의 `_`: 앱과 서버 모두 `_`를 뺀 뒤 전화번호 모양을 봐요 → `0101234_5678`은 앱에서 먼저 막힘.
 - 보호자 토큰은 30분이 지나면 앱을 다시 켤 때 버려요 → 그 뒤에는 보호자 동의를 다시 해야 함.
 

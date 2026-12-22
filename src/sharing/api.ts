@@ -6,11 +6,12 @@ import { supabase } from '../auth/supabase';
 import type { Reaction, ReactionStats } from '../feedbackRule';
 import type { Goal } from '../goals';
 import { dayKey } from '../practice';
-import { FRIEND_RESULTS, JOIN_STATUSES, noteServerError, serverErrorCode, withTimeout, type FriendResult, type JoinStatus } from './errors';
+import { FRIEND_RESULTS, isFileGone, JOIN_STATUSES, noteServerError, withTimeout, type FriendResult, type JoinStatus } from './errors';
+import { createWithCleanup, finishedAnyway, type FoundPost } from './goalPost';
 import {
   BUCKET, cleanInviteCode, cleanNicknameQuery, cleanTeamName, FEED_MAX_LIMIT, FEED_PAGE, fromServerVisibility, nextCursor, parseFeedRow,
   parseSharingStatus, postArgs, RPC_TIMEOUT_MS, signedUrlSec, TERMS_VERSION, toServerVisibility, urlUsable,
-  type CachedUrl, type CreatePostArgs, type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ServerVisibility,
+  type CachedUrl, type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ServerVisibility,
   type SharingStatus, type ShareVisibility,
 } from './rules';
 import { readRecording } from './upload';
@@ -107,18 +108,6 @@ export function sharePost(
   return job;
 }
 
-/** create_post. 주인 잃은 내 파일이 너무 많아 'rate_limited' 면 한 번 정리하고 한 번만 다시 */
-async function createDraft(args: CreatePostArgs): Promise<Record<string, unknown>> {
-  try {
-    return await rpcFirst('create_post', args);
-  } catch (e) {
-    if (serverErrorCode(e) !== 'rate_limited') throw e;
-    const removed = await cleanupMyFiles().catch(() => 0);
-    if (removed === 0) throw e; // 지운 게 없으면 다시 해도 같음 (하루 한도 등)
-    return rpcFirst('create_post', args);
-  }
-}
-
 async function doShare(goal: Goal, choice: ShareVisibility, teamId: string | null, o: ShareOptions): Promise<{ postId: string }> {
   const client = need();
   if (!goal.recordingUri) throw new Error('recording_missing');
@@ -126,7 +115,7 @@ async function doShare(goal: Goal, choice: ShareVisibility, teamId: string | nul
   const body = await readRecording(goal.recordingUri);
   const args = postArgs(goal, choice, teamId, body.kind, dayKey(new Date()), o.replace === true);
   if (typeof args === 'string') throw new Error(args);
-  const row = await createDraft(args);
+  const row = await createWithCleanup(() => rpcFirst('create_post', args), cleanupMyFiles);
   const postId = strOrNull(row.post_id);
   const path = strOrNull(row.audio_path);
   if (!postId || !path) throw badResponse();
@@ -145,15 +134,19 @@ async function doShare(goal: Goal, choice: ShareVisibility, teamId: string | nul
   }
   if (up.error) throw up.error;
   // 바꾸기였으면 서버가 지운 옛 글의 녹음 경로를 돌려줌
-  const oldPath = strOrNull(await rpc('finish_post', { p_post_id: postId }));
+  let oldPath: string | null = null;
+  try {
+    oldPath = strOrNull(await rpc('finish_post', { p_post_id: postId }));
+  } catch (e) {
+    // 답만 못 받았고 서버에서는 다 올라갔을 수 있음 → 물어보고, 맞으면 성공 (옛 파일은 다음 정리 때 지워짐)
+    if (!(await finishedAnyway(myPostForGoal, goal.id, postId, e))) throw e;
+  }
   if (oldPath && oldPath !== path) await removeFiles([oldPath]).catch(() => {}); // 못 지우면 다음 정리 때
   return { postId };
 }
 
 /** 이 목표로 내가 나눈 글 (공개된 글이 먼저). 없으면 null. 다른 기기·다른 계정 기록 때문에 폰이 모르는 글을 찾을 때 */
-export async function myPostForGoal(clientGoalId: string): Promise<{
-  postId: string; status: 'uploading' | 'ready'; visibility: ShareVisibility; teamId: string | null;
-} | null> {
+export async function myPostForGoal(clientGoalId: string): Promise<FoundPost | null> {
   const rows = await rpcRows('my_post_for_goal', { p_client_goal_id: clientGoalId });
   const r = rows[0];
   if (!r) return null;
@@ -274,7 +267,8 @@ export async function getAudioUrl(path: string, o?: { fresh?: boolean; needSec?:
   const sec = signedUrlSec(o?.needSec);
   const asked = Date.now();
   const { data, error } = await withTimeout(RPC_TIMEOUT_MS, () => client.storage.from(BUCKET).createSignedUrl(path, sec));
-  if (error) throw error;
+  // 파일이 없다 = 그 사이 글이 지워졌거나 차단·범위 바꾸기로 이제 볼 수 없음 → 서버 코드와 같은 'not_found'
+  if (error) throw isFileGone(error) ? new Error('not_found') : error;
   if (!data?.signedUrl) throw badResponse();
   // 끝나는 시각은 요청을 보낸 때부터 셈 (조금 일찍 끝난다고 봐서 안전)
   urls.set(path, { url: data.signedUrl, expiresAt: asked + sec * 1000 });

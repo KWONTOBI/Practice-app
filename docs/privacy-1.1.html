@@ -51,7 +51,7 @@
 <tr><td>보호자 동의 확인값(토큰)</td><td>30분 (해시값으로만 저장, 만료 후 하루 안에 자동 삭제)</td></tr>
 <tr><td>가입을 마치지 않은 계정</td><td>7일 (보호자 확인용 임시 계정은 1일. 자녀가 가입을 마치면 바로 삭제) — 만료 후 하루 안에 자동 삭제</td></tr>
 <tr><td>요청 횟수 기록</td><td>2일 (만료 후 하루 안에 자동 삭제)</td></tr>
-<tr><td>신고 기록</td><td>처리가 끝난 신고는 처리 1년 뒤 삭제. 신고된 사람이 탈퇴하면 계정과의 연결은 끊고 신고 당시 닉네임만 남겨, 탈퇴 1년 뒤 삭제 (둘 중 먼저 오는 때). 글이 지워져도 남습니다.</td></tr>
+<tr><td>신고 기록</td><td>처리가 끝난 신고는 처리 1년 뒤 삭제. 신고된 사람이 탈퇴하면 계정과의 연결은 끊고 신고 당시 닉네임·글 제목과 신고 이유만 남겨, 탈퇴 1년 뒤 삭제 (둘 중 먼저 오는 때). 다만 탈퇴할 때 만 14세 미만이거나 보호자 동의가 철회된 회원은 닉네임도 바로 지웁니다. 글이 지워져도 남습니다.</td></tr>
 <tr><td>로그인 기록 (이메일·IP 주소 포함)</td><td>Supabase 로그: 요금제별 로그 보관 기간(무료 1일, Pro 7일, Team 28일) 뒤 자동 삭제. 데이터베이스 안에 로그인 기록을 남기는 기능은 꺼 두며, 그래도 남은 기록은 90일 뒤(탈퇴한 계정의 것은 하루 안에) 자동 삭제</td></tr>
 <tr><td>그 밖의 회원 정보 (계정, 프로필, 나이 정보, 보호자 동의 기록, 나눈 글, 반응, 친구·팀, 차단)</td><td>이용자가 지우거나 탈퇴할 때까지</td></tr>
 </table>
@@ -103,7 +103,7 @@
 <ul>
 <li>모든 통신은 HTTPS로 암호화합니다.</li>
 <li>비밀번호를 쓰지 않고, 한 번만 쓰는 이메일 인증번호로 로그인합니다.</li>
-<li>녹음 파일은 <b>비공개 저장소</b>에 두고, 볼 수 있는 이용자에게만 <b>시간이 지나면 끊기는 임시 주소</b>(보통 30분, 긴 녹음은 최대 1시간)로 재생하게 합니다. 글을 숨기거나 보호자가 동의를 철회하면 운영자가 저장소의 파일을 지워, 이미 나간 임시 주소로도 더 이상 재생되지 않게 합니다. 다만 이미 녹음을 받은 이용자가 따로 복사해 둔 것까지 지울 수는 없습니다.</li>
+<li>녹음 파일은 <b>비공개 저장소</b>에 두고, 볼 수 있는 이용자에게만 <b>시간이 지나면 끊기는 임시 주소</b>(보통 30분, 긴 녹음은 최대 1시간)로 재생하게 합니다. 숨겨진 글은 그 순간부터 임시 주소를 새로 내주지 않고, 이미 나간 임시 주소도 시간이 지나면 끊깁니다(보통 30분, 최대 1시간). 검토 뒤 글을 지우거나 보호자가 동의를 철회하면 운영자가 저장소의 파일도 지워, 이미 나간 임시 주소로도 더 이상 재생되지 않게 합니다. 다만 이미 녹음을 받은 이용자가 따로 복사해 둔 것까지 지울 수는 없습니다.</li>
 <li>서버의 접근 규칙(RLS)과 서버 함수로 본인의 정보만 만들고 고칠 수 있게 하고, 나눈 글은 고른 범위의 이용자만 볼 수 있게 막아 둡니다.</li>
 <li>보호자 동의 기록에는 보호자 이메일 원문 대신 해시값과 가린 형태만 남기고, 보호자 동의 확인값도 해시값으로만 저장합니다.</li>
 </ul>
@@ -155,7 +155,7 @@
 <tr><td>Guardian consent pass (token)</td><td>30 minutes (stored only as a hash; deleted automatically within a day after it expires)</td></tr>
 <tr><td>Accounts that never finished signing up</td><td>7 days (temporary guardian log-ins: 1 day, or deleted as soon as the child finishes signing up), deleted automatically within a day after that</td></tr>
 <tr><td>Request counts</td><td>2 days (deleted automatically within a day after that)</td></tr>
-<tr><td>Reports</td><td>Closed reports are deleted 1 year after they are resolved. If the reported user deletes their account, the link to the account is removed and only the nickname at the time of the report is kept, and the report is deleted 1 year after the account deletion (whichever comes first). Reports are kept even if the post is deleted.</td></tr>
+<tr><td>Reports</td><td>Closed reports are deleted 1 year after they are resolved. If the reported user deletes their account, the link to the account is removed and only the nickname and post title at the time of the report and the reason are kept, and the report is deleted 1 year after the account deletion (whichever comes first). If the user is under 14 when the account is deleted, or their guardian's consent has been withdrawn, the nickname is erased right away too. Reports are kept even if the post is deleted.</td></tr>
 <tr><td>Log-in logs (including email and IP address)</td><td>Supabase logs: deleted automatically after Supabase's log retention period for our plan (Free 1 day, Pro 7 days, Team 28 days). Writing log-in logs into the database is turned off; any such records left are deleted automatically after 90 days (within a day for deleted accounts)</td></tr>
 <tr><td>Other account data (account, profile, age data, guardian consent record, shared posts, reactions, friends and teams, blocks)</td><td>Until you delete it or your account</td></tr>
 </table>
@@ -206,7 +206,7 @@
 <h2>8. Security</h2>
 <ul>
 <li>All traffic is encrypted with HTTPS. There are no passwords; you log in with one-time email codes.</li>
-<li>Recordings are kept in <b>private storage</b> and played only through <b>temporary links that expire</b> (usually after 30 minutes, up to 1 hour for long recordings), given only to users allowed to hear them. If a post is hidden or a guardian withdraws consent, the operator deletes the file from storage, so links already given out stop working too. We cannot delete copies that a user who already received a recording has made separately.</li>
+<li>Recordings are kept in <b>private storage</b> and played only through <b>temporary links that expire</b> (usually after 30 minutes, up to 1 hour for long recordings), given only to users allowed to hear them. Once a post is hidden, no new links are given out, and links already given out expire on their own (usually within 30 minutes, at most 1 hour). When a post is deleted after review or a guardian withdraws consent, the operator also deletes the file from storage, so links already given out stop working too. We cannot delete copies that a user who already received a recording has made separately.</li>
 <li>Server access rules (RLS) and server functions only let you create and change your own data, and only the audience you chose can see your shared posts.</li>
 <li>Guardian consent records keep only a hash and a masked form of the guardian's email, never the full address, and guardian consent passes are stored only as hashes.</li>
 </ul>

@@ -160,6 +160,14 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
         <CText style={[s.item, s.gap]}>{t('[약속할게요]를 누르면 이용약관(불쾌한 콘텐츠·괴롭힘 무관용)과 개인정보처리방침에 동의하는 거예요.')}</CText>
         <CButton label={busy ? t('준비 중…') : t('약속할게요')} onPress={() => run(again ? share.acceptTerms : share.register)} disabled={busy}
           color={colors.green} style={s.gapSmall} />
+        {/* 아래에 계정 버튼이 없는 화면(함께 탭·나누기 시트): 보호자 이메일 등 잘못된 이메일로 들어왔으면 나갈 수 있게 */}
+        {!footer && (
+          <View style={s.footer}>
+            <CText style={s.who}>{t('이메일')}: {auth.email}</CText>
+            <CButton small label={t('로그아웃')} onPress={() => run(auth.signOut)} disabled={busy} color={colors.card}
+              style={{ alignSelf: 'flex-start' }} />
+          </View>
+        )}
       </View>
     );
   } else if (gate === 'profile') {
@@ -419,7 +427,7 @@ export function AccountActions({ notify }: { notify: Notify }) {
   };
 
   const confirmDelete = () => notify(t('정말 탈퇴할까요?'),
-    t('닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.'), [
+    t('닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.'), [
       { text: t('취소'), style: 'cancel' },
       { text: t('탈퇴하기'), style: 'destructive', onPress: () => run(auth.deleteAccount, t('탈퇴하지 못했어요')) },
     ]);

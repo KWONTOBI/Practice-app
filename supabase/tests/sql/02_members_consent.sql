@@ -79,9 +79,9 @@ select test.throws($$select public.create_guardian_consent(to_char(current_date 
                    'not_minor', '14세 이상 생년월');
 select set_config('test.tok', public.create_guardian_consent(to_char(current_date - interval '10 years', 'YYYY-MM'), 'guardian-1'), true);
 select test.ok(current_setting('test.tok') ~ '^[0-9a-f]{48}$', '토큰 모양 (48자 hex)');
--- 같은 사용자(보호자 본인)가 그 토큰으로 가입 → consent_invalid
+-- 같은 사용자(보호자 본인, 또는 보호자 이메일로 로그인한 아이)가 그 토큰으로 가입 → guardian_same_email
 select test.throws(format('select public.register_member(%L, %L)', '1.1', current_setting('test.tok')),
-                   'consent_invalid', '보호자 본인이 토큰 사용');
+                   'guardian_same_email', '보호자 본인이 토큰 사용');
 -- 토큰 원문은 저장 안 함
 select test.admin();
 select test.ok(not exists (select 1 from private.guardian_tokens t

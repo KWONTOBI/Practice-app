@@ -36,40 +36,45 @@ export function CButton({ label, onPress, onPressIn, color = colors.orange, text
         s.btn, wobbly(shape), { backgroundColor: color, opacity: disabled ? 0.4 : 1 },
         small && s.btnSmall, pressed && s.pressed, style,
       ]}>
-      <CText bold style={{ color: textColor, fontSize: small ? 17 : 20 }}>{label}</CText>
+      <CText bold style={{ color: textColor, fontSize: small ? 17 : 20, textAlign: 'center' }}>{label}</CText>
     </Pressable>
   );
 }
 
-/** 고르기 칩. items는 저장되는 값, show는 화면에 보일 글자 (번역 등). 없으면 값 그대로 */
-export function Chips({ items, value, onChange, label, show }: {
-  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string; show?: (v: string) => string;
+/**
+ * 고르기 칩. items는 저장되는 값, show는 화면에 보일 글자 (번역 등). 없으면 값 그대로.
+ * 보통은 옆으로 미는 한 줄. wrap: 여러 줄로 감아서 전부 보여 줌 (안 보이는 칩이 있으면 안 되는 곳)
+ */
+export function Chips({ items, value, onChange, label, show, wrap }: {
+  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string; show?: (v: string) => string; wrap?: boolean;
 }) {
+  const chips = items.map((it, i) => {
+    const on = value === it;
+    return (
+      <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+        style={({ pressed }) => [s.chip, wrap && s.chipWrap, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] },
+          on && s.chipOn, pressed && s.pressed]}>
+        <CText bold={on} style={{ fontSize: 18 }}>{show ? show(it) : it}</CText>
+      </Pressable>
+    );
+  });
+  if (wrap) return <View style={s.chipWrapRow} accessibilityLabel={label}>{chips}</View>;
   return (
     // flexGrow 0: 남는 세로 공간을 차지해 칩이 길쭉해지지 않게 / alignItems center: 칩 높이를 글자에 맞춤
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipRow} contentContainerStyle={s.chipRowInner}
       accessibilityLabel={label}>
-      {items.map((it, i) => {
-        const on = value === it;
-        return (
-          <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-            style={({ pressed }) => [s.chip, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] }, on && s.chipOn,
-              pressed && s.pressed]}>
-            <CText bold={on} style={{ fontSize: 18 }}>{show ? show(it) : it}</CText>
-          </Pressable>
-        );
-      })}
+      {chips}
     </ScrollView>
   );
 }
 
 /** id와 보이는 글자가 다른 선택 칩 (예: id 'bass4' → '4현 베이스') */
-export function OptionChips<T extends string | number>({ options, value, onChange, label }: {
-  options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string;
+export function OptionChips<T extends string | number>({ options, value, onChange, label, wrap }: {
+  options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string; wrap?: boolean;
 }) {
   const find = (key: string) => options.find((o) => String(o.id) === key);
   return (
-    <Chips items={options.map((o) => String(o.id))} value={String(value)} label={label} show={(key) => find(key)?.label ?? key}
+    <Chips items={options.map((o) => String(o.id))} value={String(value)} label={label} wrap={wrap} show={(key) => find(key)?.label ?? key}
       onChange={(key) => { const o = find(key); if (o) onChange(o.id); }} />
   );
 }
@@ -85,11 +90,13 @@ export function Label({ children }: { children: ReactNode }) {
 
 const s = StyleSheet.create({
   btn: { borderWidth: 2.5, borderColor: colors.ink, paddingHorizontal: 16, paddingVertical: 8, minHeight: 44,
-    alignItems: 'center', justifyContent: 'center' },
+    alignItems: 'center', justifyContent: 'center', maxWidth: '100%' }, // 긴 글자는 잘리지 않고 버튼 안에서 줄바꿈
   btnSmall: { paddingHorizontal: 11, paddingVertical: 5, minHeight: 38 },
   pressed: { transform: [{ scale: 0.95 }, { rotate: '-2deg' }] },
   chipRow: { flexGrow: 0, marginBottom: 8 },
   chipRowInner: { alignItems: 'center', paddingVertical: 3, paddingRight: 8 },
+  chipWrapRow: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, paddingVertical: 3, marginBottom: 8 },
+  chipWrap: { maxWidth: '100%', minHeight: 44 },
   chip: { paddingHorizontal: 14, paddingVertical: 4, marginRight: 7, minHeight: 40, justifyContent: 'center',
     borderWidth: 2, borderColor: colors.inkSoft, borderStyle: 'dashed', backgroundColor: colors.card },
   chipOn: { borderStyle: 'solid', borderColor: colors.ink, borderWidth: 2.5, transform: [{ rotate: '-2deg' }] },

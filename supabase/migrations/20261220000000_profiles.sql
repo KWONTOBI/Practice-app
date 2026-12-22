@@ -69,6 +69,8 @@ begin
   if me is null then
     raise exception 'not_signed_in';
   end if;
+  -- 탈퇴는 한 번에 한 명씩: 친구·신고로 이어진 두 사람이 동시에 탈퇴할 때 서로의 줄을 거꾸로 잠그는 교착 방지 (1.1)
+  perform pg_advisory_xact_lock(hashtextextended('delete_my_account', 0));
   delete from auth.users where id = me; -- 프로필은 on delete cascade 로 같이 지워짐 (1.1: 팀 넘기기는 auth.users 삭제 트리거가 함)
 end;
 $$;

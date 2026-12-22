@@ -3,7 +3,7 @@
 // 약속 문서: supabase/SHARING.md §B.3
 
 import { canReact, likesNeededForNextDislike, statsWithout, type Reaction, type ReactionStats } from '../feedbackRule.ts';
-import { cleanDetails, GOAL_TYPES, toDetails, type Goal, type GoalDetails } from '../goals.ts';
+import { cleanDetails, GOAL_TYPES, toDetails, type Goal, type GoalDetails, type GoalShare } from '../goals.ts';
 import { msg } from '../i18n/fill.ts';
 import type { Msg } from '../i18n/messages.ts';
 
@@ -124,6 +124,15 @@ export function parseLocalAge(raw: string | null): LocalAge | null {
   if (mu !== null && !(typeof mu === 'string' && DATE_RE.test(mu))) return null;
   if (typeof v.savedAt !== 'string' || v.savedAt.length === 0) return null;
   return { minorUntil: mu, savedAt: v.savedAt };
+}
+
+/**
+ * 가입한 계정으로 로그인했거나, 가입했거나, 로그아웃한 뒤에 폰에 남길 나이 답.
+ * - 만 14세 이상 답은 지움: 같은 폰을 쓰는 동생이 어른으로 가입하지 않게 다시 물어봄
+ * - 만 14세 미만 답은 남김: 나이를 바꿔 적어 보호자 동의를 건너뛰지 못하게
+ */
+export function ageToKeep(age: LocalAge | null, today: string): LocalAge | null {
+  return age && isMinorOn(age.minorUntil, today) ? age : null;
 }
 
 /** 보호자 동의로 받은 1회용 토큰 (30분) */
@@ -516,6 +525,17 @@ export function statsAfter(s: ReactionStats, mine: Reaction | null, next: Reacti
   };
 }
 
+/** 반응 한 번: 누르기 전(from) → 누른 뒤(to). 실패했으면 to 를 그 글의 실제 값으로 고침 (대개 from 그대로) */
+export type ReactionChange = { from: Reaction | null; to: Reaction | null };
+
+/**
+ * 겹쳐 보낸 반응들을 반영한 내 통계. 처음 알던 값(base)에서 다시 세서, 실패한 것만 빠짐
+ * → 서버에서 통계를 다시 못 받아도(인터넷 끊김) 안 된 좋아요가 남지 않음
+ */
+export function statsWithChanges(base: ReactionStats, changes: readonly ReactionChange[]): ReactionStats {
+  return changes.reduce((s, c) => statsAfter(s, c.from, c.to), base);
+}
+
 /** 서버 답을 기다리지 않고 화면에 먼저 보여 줄 글 (좋아요 개수·내 반응) */
 export function optimistic(p: FeedPost, next: Reaction | null): FeedPost {
   const likeCount = Math.max(0, p.likeCount - (p.myReaction === 'like' ? 1 : 0) + (next === 'like' ? 1 : 0));
@@ -530,6 +550,23 @@ export function goalShareState(goal: Goal, userId: string | null): 'none' | 'upl
   if (s.status === 'uploading') return 'uploading';
   if (goal.recordingUri !== s.recordingUri) return 'stale';
   return 'shared';
+}
+
+/**
+ * 서버에 이미 있는 글(already_shared)로 다시 이을 때의 나눔 기록.
+ * 그 글의 녹음이 폰의 지금 녹음(uri)인지는 서버가 알려 주지 않음 → 폰이 바로 그 글로 바로 이 녹음을 올리던 중이었을 때만
+ * 지금 녹음으로 적고, 아니면 'server:글id'로 적음 → goalShareState 가 'stale' → [새 녹음으로 바꾸기]가 보임
+ */
+export function relinkedShare(
+  found: { postId: string; visibility: ShareVisibility; teamId: string | null }, ownerId: string, uri: string,
+  old: GoalShare | null, sharedAt: string,
+): GoalShare {
+  const same = !!old && old.ownerId === ownerId && old.postId === found.postId && old.recordingUri === uri;
+  return {
+    postId: found.postId, ownerId, visibility: found.visibility, teamId: found.teamId,
+    recordingUri: same ? uri : `server:${found.postId}`, // 빈 글자는 안 됨 (목표를 읽을 때 기록이 통째로 버려짐)
+    status: 'ready', sharedAt,
+  };
 }
 
 /** 범위 바꾸기·나눔 그만하기를 할 수 있나 (게이트 ready 불필요: 정지·철회돼도 지울 수는 있어야 함) */

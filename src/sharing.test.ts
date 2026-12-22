@@ -2,19 +2,21 @@
 // 마지막 "SQL 계약 검사"는 서버 파일(supabase/migrations/*.sql)과 앱의 약속(에러 코드·버전·한도)이 맞는지 봄.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import type { Goal } from './goals.ts';
+import { availableDislikes, type Reaction } from './feedbackRule.ts';
+import { parseGoals, type Goal } from './goals.ts';
 import { KO_MESSAGES } from './i18n/messages.ts';
 import {
-  appOutdatedSeen, FRIEND_RESULTS, friendResultMessage, isNoAccountError, JOIN_STATUSES, joinResultMessage, noteServerError,
-  onAppOutdated, SERVER_ERROR_CODES, serverErrorCode, sharingErrorMessage, withTimeout,
+  appOutdatedSeen, FRIEND_RESULTS, friendResultMessage, isFileGone, isNoAccountError, JOIN_STATUSES, joinResultMessage,
+  noteServerError, onAppOutdated, personErrorMessage, SERVER_ERROR_CODES, serverErrorCode, sharingErrorMessage, withTimeout,
 } from './sharing/errors.ts';
+import { createWithCleanup, deleteGoalPost, finishedAnyway, relinkMissing, type FoundPost } from './sharing/goalPost.ts';
 import {
-  allowedChoices, applyServerStats, audioKind, birthYmFromMinorUntil, canManageShare, canShareGoalDate, cleanBirthYm,
+  ageToKeep, allowedChoices, applyServerStats, audioKind, birthYmFromMinorUntil, canManageShare, canShareGoalDate, cleanBirthYm,
   cleanInviteCode, cleanNicknameQuery, cleanTeamName, compareVersions, CONSENT_VERSION, defaultChoice, formatInviteCode,
   fromServerVisibility, goalShareState, INVITE_ALPHABET, isMinorOn, MAX_DURATION_SEC, MAX_SIGNED_URL_SEC, MAX_UPLOAD_BYTES,
   mergePosts, minorUntil, nextCursor, optimistic, parseFeedRow, parseLocalAge, parseSharingStatus, parseStoredToken, postArgs,
-  reactionPlan, registerToken, REPORT_REASONS, SHARE_CHOICES, sharingGate, SIGNED_URL_SEC, signedUrlSec, statsAfter,
-  TERMS_VERSION, toServerVisibility, URL_MARGIN_SEC, urlUsable,
+  reactionPlan, registerToken, relinkedShare, REPORT_REASONS, SHARE_CHOICES, sharingGate, SIGNED_URL_SEC, signedUrlSec,
+  statsAfter, statsWithChanges, TERMS_VERSION, toServerVisibility, URL_MARGIN_SEC, urlUsable,
   type CreatePostArgs, type FeedPost, type LocalAge, type SharingStatus,
 } from './sharing/rules.ts';
 
@@ -121,6 +123,11 @@ assert.equal(birthYmFromMinorUntil(''), null);
   assert.deepEqual(registerToken(grown, expired, '2026-12-22', NOW_MS), { token: null }, '14세 이상: 지난 토큰은 안 보냄');
   assert.deepEqual(registerToken({ ...kid, minorUntil: '2026-12-22' }, null, '2026-12-22', NOW_MS), { token: null }, '오늘 제한이 풀림');
   assert.deepEqual(registerToken(null, fresh, '2026-12-22', NOW_MS), { error: 'age_missing' }, '나이 답이 없으면 가입 안 함');
+  // 가입한 계정으로 로그인·가입·로그아웃한 뒤: 어른 답은 지우고(같은 폰의 동생에게 다시 물어봄), 14세 미만 답은 남김 (E2E-1)
+  assert.equal(ageToKeep(grown, '2026-12-22'), null, '14세 이상 답은 지움');
+  assert.equal(ageToKeep(kid, '2026-12-22'), kid, '14세 미만 답은 남김 (나이를 바꿔 적지 못하게)');
+  assert.equal(ageToKeep({ ...kid, minorUntil: '2026-12-22' }, '2026-12-22'), null, '오늘 14세가 됨');
+  assert.equal(ageToKeep(null, '2026-12-22'), null);
   for (const age of [kid, grown, null]) {
     for (const tok of [fresh, expired, null]) {
       const r = registerToken(age, tok, '2026-12-22', NOW_MS);
@@ -443,6 +450,22 @@ const post = (id: string, publishedAt: string, extra: Partial<FeedPost> = {}): F
   assert.deepEqual(statsAfter(s(9, 1), 'dislike', null), s(9, 0));
   assert.deepEqual(statsAfter(s(9, 0), null, 'like'), s(10, 0));
   assert.deepEqual(statsAfter(s(9, 0), 'like', 'like'), s(9, 0));
+
+  // 먼저 화면에 반영한 뒤 실패 (STATS-1): 서버에서 다시 못 받아도 안 된 좋아요가 남지 않음
+  const first = { from: null, to: 'like' as Reaction | null };
+  assert.deepEqual(statsWithChanges(s(9, 0), [first]), s(10, 0), '누르자마자');
+  assert.equal(availableDislikes(statsWithChanges(s(9, 0), [first])), 1);
+  first.to = first.from; // 인터넷 끊김 → 실패
+  assert.deepEqual(statsWithChanges(s(9, 0), [first]), s(9, 0), '실패하면 누르기 전으로');
+  assert.equal(availableDislikes(statsWithChanges(s(9, 0), [first])), 0, '없는 싫어요 권한이 생기지 않음');
+  assert.deepEqual(statsWithChanges(s(9, 1), []), s(9, 1));
+  // 겹친 두 요청: 하나만 실패하면 그것만 빠짐 (누가 먼저 끝나도 같음)
+  assert.deepEqual(statsWithChanges(s(8, 0), [{ from: null, to: 'like' }, { from: null, to: null }]), s(9, 0));
+  assert.deepEqual(statsWithChanges(s(8, 0), [{ from: null, to: null }, { from: null, to: 'like' }]), s(9, 0));
+  assert.deepEqual(statsWithChanges(s(11, 0), [{ from: 'like', to: 'like' }, { from: 'like', to: null }]), s(10, 0),
+    '좋아요 → 싫어요는 실패, 다른 글 좋아요 취소는 성공');
+  // 시간 초과인데 서버에는 반영됨 → 그 글의 실제 값으로 셈
+  assert.deepEqual(statsWithChanges(s(20, 1), [{ from: 'like', to: 'dislike' }]), s(19, 2));
   const p = post('x', '2026-12-22T10:00:00.000000Z', { likeCount: 3, myReaction: 'like' });
   assert.deepEqual([optimistic(p, null).likeCount, optimistic(p, null).myReaction], [2, null]);
   assert.deepEqual([optimistic(p, 'dislike').likeCount, optimistic(p, 'dislike').myReaction], [2, 'dislike']);
@@ -465,6 +488,22 @@ const post = (id: string, publishedAt: string, extra: Partial<FeedPost> = {}): F
   assert.equal(canManageShare(shared, 'other'), false);
   assert.equal(canManageShare(shared, null), false);
   assert.equal(canManageShare(goal, 'me'), false);
+
+  // 서버에 이미 있는 글로 다시 잇기 (already_shared, ACCT-1): 지금 녹음이라고 단정하지 않음
+  const found = { postId: 'p1', visibility: '모두' as const, teamId: null };
+  const uri = goal.recordingUri!;
+  const relink = (old: typeof share | null) => ({ ...goal, share: relinkedShare(found, 'me', uri, old, NOW) });
+  assert.equal(goalShareState(relink(null), 'me'), 'stale', '폰에 기록이 없던 글 → 새 녹음으로 바꾸기가 보임');
+  assert.equal(relink(null).share.status, 'ready');
+  assert.equal(relink(null).share.visibility, '모두', '범위는 서버 값');
+  assert.equal(canManageShare(relink(null), 'me'), true);
+  assert.equal(goalShareState(relink({ ...share, postId: 'p0' }), 'me'), 'stale', '폰이 알던 글과 다른 글');
+  assert.equal(goalShareState(relink({ ...share, recordingUri: 'file:///old.m4a' }), 'me'), 'stale', '그 글에 올리던 녹음이 다름');
+  assert.equal(goalShareState(relink({ ...share, ownerId: 'other' }), 'me'), 'stale', '다른 계정의 기록');
+  assert.equal(goalShareState(relink(share), 'me'), 'shared', '바로 그 글로 바로 이 녹음을 올리던 중이었음 (끝난 답만 못 받음)');
+  const saved = parseGoals(JSON.stringify([relink(null)]))[0];
+  assert.deepEqual(saved.share, relink(null).share, '저장했다 다시 읽어도 그대로');
+  assert.equal(goalShareState(saved, 'me'), 'stale');
 
   const gone = applyServerStats(shared, undefined);
   assert.equal('share' in gone, false, '서버에 없으면 share 제거');
@@ -546,6 +585,22 @@ assert.equal(sharingErrorMessage({ message: 'something odd' }), GENERIC);
 assert.equal(sharingErrorMessage(undefined), GENERIC);
 assert.equal(sharingErrorMessage({ message: 'app_outdated', code: 'P0001' }), '앱을 최신 버전으로 업데이트해 주세요');
 assert.equal(sharingErrorMessage(new Error('consent_invalid')), sharingErrorMessage({ message: 'consent_invalid' }), '폰에서 던진 consent_invalid 도 같은 안내');
+// 사람에 대한 일의 'not_found' 는 "연습"이 아니라 사람·요청이 없다는 안내 (VC-3)
+{
+  const m = personErrorMessage({ message: 'not_found' });
+  assert.ok(KNOWN.has(m) && !m.includes('연습'), '사람을 못 찾음 문구');
+  assert.notEqual(m, sharingErrorMessage({ message: 'not_found' }));
+  assert.equal(personErrorMessage({ message: 'rate_limited' }), sharingErrorMessage({ message: 'rate_limited' }), '나머지는 같게');
+  assert.equal(personErrorMessage(undefined), GENERIC);
+}
+// 저장소에 파일이 없음 (지워졌거나 볼 수 없게 된 글, E2E-10)
+assert.equal(isFileGone({ message: 'Object not found', status: 400, statusCode: '404', error: 'not_found' }), true);
+assert.equal(isFileGone({ message: 'x', code: 'NoSuchKey' }), true);
+assert.equal(isFileGone({ message: 'Object not found' }), true);
+assert.equal(isFileGone({ message: 'Bucket not found', statusCode: '404' }), false, '버킷이 없는 건 설정 실수');
+assert.equal(isFileGone({ message: 'Failed to fetch' }), false);
+assert.equal(isFileGone({ message: 'jwt expired', statusCode: '400' }), false);
+assert.equal(isFileGone(undefined), false);
 
 // 이미 가입한 계정으로만 로그인 (GATE-1): 없는 이메일이면 Supabase 가 422 otp_disabled
 assert.equal(isNoAccountError({ name: 'AuthApiError', status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' }), true);
@@ -665,6 +720,93 @@ assert.equal(CONSENT_VERSION, 'guardian-1');
     withTimeout(20, (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('AbortError'))))),
     (e: Error) => e.message === 'timeout',
   );
+}
+
+// ── 폰이 아는 글과 서버의 글이 어긋났을 때 (src/sharing/goalPost.ts) ──
+{
+  const err = (code: string) => ({ message: code });
+  const offline = new TypeError('Failed to fetch');
+  type Server = { posts: string[]; found: FoundPost | null; removeFails?: unknown; findFails?: unknown };
+  const calls: string[] = [];
+  const fake = (s: Server) => ({
+    remove: async (id: string) => {
+      calls.push(`remove ${id}`);
+      if (s.removeFails) throw s.removeFails;
+      if (!s.posts.includes(id)) throw err('not_found');
+      s.posts = s.posts.filter((p) => p !== id);
+      if (s.found?.postId === id) s.found = null;
+    },
+    find: async (goalId: string) => {
+      calls.push(`find ${goalId}`);
+      if (s.findFails) throw s.findFails;
+      return s.found;
+    },
+  });
+  const post = (postId: string, status: FoundPost['status'] = 'ready'): FoundPost => ({ postId, status, visibility: '모두', teamId: null });
+
+  // 보통: 아는 글을 바로 지움
+  const plain: Server = { posts: ['p1'], found: post('p1') };
+  await deleteGoalPost(fake(plain), 'g1', 'p1');
+  assert.deepEqual(plain.posts, []);
+  assert.deepEqual(calls.splice(0), ['remove p1'], '더 묻지 않음');
+  // 녹음 바꾸기가 서버에서는 끝났는데 답을 못 받음: 폰은 p1, 서버에는 p2 → p2 를 찾아 지움 (VC-1)
+  const swapped: Server = { posts: ['p2'], found: post('p2') };
+  await deleteGoalPost(fake(swapped), 'g1', 'p1');
+  assert.deepEqual(swapped.posts, [], '공개된 새 글이 서버에 남지 않음');
+  assert.deepEqual(calls.splice(0), ['remove p1', 'find g1', 'remove p2']);
+  // 정말 없음 → 조용히 끝
+  await deleteGoalPost(fake({ posts: [], found: null }), 'g1', 'p1');
+  // 찾은 글이 그사이 지워짐 → 조용히 끝
+  await deleteGoalPost(fake({ posts: [], found: post('p2') }), 'g1', 'p1');
+  // 못 물어봄·다른 오류 → 지운 척하지 않음
+  await assert.rejects(deleteGoalPost(fake({ posts: ['p2'], found: null, findFails: offline }), 'g1', 'p1'), (e) => e === offline);
+  const denied = err('not_member');
+  calls.splice(0);
+  await assert.rejects(deleteGoalPost(fake({ posts: ['p1'], found: null, removeFails: denied }), 'g1', 'p1'), (e) => e === denied);
+  assert.deepEqual(calls.splice(0), ['remove p1'], "'not_found' 가 아니면 찾지 않음");
+  await assert.rejects(deleteGoalPost({ remove: async (id) => { throw id === 'p1' ? err('not_found') : offline; }, find: async () => post('p2') }, 'g1', 'p1'),
+    (e) => e === offline, '찾은 글을 못 지움');
+
+  // 나눔 기록 다시 잇기
+  const share = { postId: 'p1', ownerId: 'me', visibility: '친구만' as const, teamId: null, recordingUri: goal.recordingUri!, status: 'ready' as const, sharedAt: NOW };
+  const shared: Goal = { ...goal, share };
+  assert.equal(relinkMissing(shared, undefined, 'me'), shared, '못 물어봤으면 그대로');
+  assert.equal('share' in relinkMissing(shared, null, 'me'), false, '서버에 없으면 나눔 기록을 뺌');
+  assert.equal(relinkMissing(goal, null, 'me'), goal, '나눔 기록이 없던 목표는 그대로');
+  assert.equal(relinkMissing(goal, post('p2'), 'me'), goal);
+  const back = relinkMissing(shared, { ...post('p2'), visibility: '우리팀만', teamId: 't1' }, 'me');
+  assert.deepEqual(back.share, { ...share, postId: 'p2', visibility: '우리팀만', teamId: 't1', recordingUri: 'server:p2' });
+  assert.equal(goalShareState(back, 'me'), 'stale', '어떤 녹음인지 모름 → 새 녹음으로 바꾸기가 보임');
+  assert.equal(goalShareState(relinkMissing(shared, post('p2', 'uploading'), 'me'), 'me'), 'uploading', '올리다 만 글이면 이어서');
+  assert.deepEqual(parseGoals(JSON.stringify([back]))[0].share, back.share, '저장했다 다시 읽어도 그대로');
+  assert.equal(shared.share, share, '원래 목표는 안 바뀜');
+
+  // 마지막 답(finish_post)을 못 받음
+  const saw = (p: FoundPost | null) => async () => p;
+  assert.equal(await finishedAnyway(saw(post('p2')), 'g1', 'p2', offline), true, '서버에서는 다 올라감');
+  assert.equal(await finishedAnyway(saw(post('p2', 'uploading')), 'g1', 'p2', offline), false);
+  assert.equal(await finishedAnyway(saw(post('p1')), 'g1', 'p2', offline), false, '아직 옛 글이 보임');
+  assert.equal(await finishedAnyway(saw(null), 'g1', 'p2', offline), false);
+  assert.equal(await finishedAnyway(saw(post('p2')), 'g1', 'p2', err('upload_invalid')), false, '서버가 거절한 것');
+  assert.equal(await finishedAnyway(async () => { throw offline; }, 'g1', 'p2', offline), false, '물어보지도 못함');
+
+  // 하루 한도 vs 주인 잃은 파일 (E2E-9)
+  const DAILY = '나누기는 하루에 10개까지예요. 내일 다시 해 주세요';
+  assert.ok(KNOWN.has(DAILY));
+  assert.equal(sharingErrorMessage(new Error(DAILY)), DAILY, '던진 문장이 그대로 보임');
+  const tries = (...results: unknown[]) => {
+    const left = [...results];
+    return async () => { const x = left.shift(); if (x !== 'ok') throw x; return 'post'; };
+  };
+  const limited = err('rate_limited');
+  const never = async (): Promise<number> => { throw new Error('부르면 안 됨'); };
+  assert.equal(await createWithCleanup(tries('ok'), never), 'post');
+  assert.equal(await createWithCleanup(tries(limited, 'ok'), async () => 3), 'post', '파일을 정리하고 다시');
+  await assert.rejects(createWithCleanup(tries(limited, 'ok'), async () => 0), (e: Error) => e.message === DAILY, '정리할 파일이 없음 → 하루 한도');
+  await assert.rejects(createWithCleanup(tries(limited, limited), async () => 3), (e: Error) => e.message === DAILY, '정리해도 막힘 → 하루 한도');
+  await assert.rejects(createWithCleanup(tries(limited, denied), async () => 3), (e) => e === denied, '다시 했을 때의 다른 오류');
+  await assert.rejects(createWithCleanup(tries(limited), async () => { throw offline; }), (e) => e === limited, '정리를 못 해 봄 → 원래 오류');
+  await assert.rejects(createWithCleanup(tries(denied), never), (e) => e === denied);
 }
 
 console.log('나눔 테스트 통과 ✅');

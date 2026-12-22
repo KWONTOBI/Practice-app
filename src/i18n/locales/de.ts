@@ -792,7 +792,7 @@ export const de: Dict = {
   '이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.': 'In dieses Team geteilte Beiträge sind dann nur noch für ihre Verfasser sichtbar.',
   '아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가 봐요.': 'Noch kein Team. Erstelle eins oder tritt mit einem Einladungscode bei.',
   '보호자 동의: {email}': 'Einwilligung der Eltern: {email}',
-  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, Profil sowie geteilte Aufnahmen, Likes, Freunde und Teams werden vom Server gelöscht. Das lässt sich nicht rückgängig machen.\nZiele und Aufnahmen auf diesem Handy bleiben erhalten.',
+  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, Profil sowie geteilte Aufnahmen, Likes, Freunde und Teams werden vom Server gelöscht. Das lässt sich nicht rückgängig machen.\nFalls du gemeldet wurdest, bleibt dieser Eintrag 1 Jahr mit deinem Nickname und dem Titel der gemeldeten Übung gespeichert (bei unter 14-Jährigen löschen wir auch den Nickname).\nZiele und Aufnahmen auf diesem Handy bleiben erhalten.',
   // ── review fixes: logic (src/sharing·src/auth) ──
   '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)': 'Diese Aufnahmedatei kann nicht hochgeladen werden (max. 16 MB, m4a/webm)',
   '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요': 'Die Aufnahme ist zu groß (max. 16 MB). Bitte nimm etwas kürzer neu auf',
@@ -811,4 +811,7 @@ export const de: Dict = {
   '🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}': '🙈 Dieser Beitrag ist gerade für andere ausgeblendet. Kontakt: {email}',
   // 검토 수정: 통합
   '초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.': 'Der Einladungscode ändert sich auch. Mit dem alten Code kann niemand mehr beitreten.',
+  // 검토 수정: 하루 한도, 사람을 못 찾음
+  '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Du kannst bis zu 10 pro Tag teilen. Versuch es morgen noch mal',
+  '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Die Anfrage wurde zurückgezogen oder die Person ist nicht mehr zu finden',
 };

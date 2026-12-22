@@ -792,7 +792,7 @@ export const id: Dict = {
   '이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.': 'Postingan yang dibagikan ke tim ini hanya akan bisa dilihat oleh pembuatnya.',
   '아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가 봐요.': 'Belum ada tim. Yuk, buat tim atau gabung dengan kode undangan.',
   '보호자 동의: {email}': 'Persetujuan orang tua/wali: {email}',
-  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, profil, rekaman yang dibagikan, suka, teman, dan tim akan dihapus dari server dan tidak bisa dikembalikan.\nTarget & rekaman di HP ini tetap aman.',
+  '닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.': 'Nickname, profil, rekaman yang dibagikan, suka, teman, dan tim akan dihapus dari server dan tidak bisa dikembalikan.\nKalau kamu pernah dilaporkan, catatannya disimpan 1 tahun bersama nickname-mu dan judul latihannya (untuk usia di bawah 14 tahun, nickname juga dihapus).\nTarget & rekaman di HP ini tetap aman.',
   // review fixes: logic (src/sharing, src/auth)
   '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)': 'File rekaman ini tidak bisa diunggah (maks. 16 MB, m4a/webm)',
   '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요': 'Rekamannya terlalu besar (maks. 16 MB). Rekam ulang sedikit lebih pendek, ya',
@@ -811,4 +811,7 @@ export const id: Dict = {
   '🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}': '🙈 Postingan ini sedang disembunyikan dari orang lain. Kontak: {email}',
   // 검토 수정: 통합
   '초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.': 'Kode undangan juga akan berganti. Kode lama tidak bisa dipakai untuk bergabung lagi.',
+  // 검토 수정: 하루 한도, 사람을 못 찾음
+  '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Berbagi maksimal 10 kali sehari. Coba lagi besok, ya',
+  '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Permintaan itu sudah dibatalkan atau orangnya tidak bisa ditemukan lagi',
 };

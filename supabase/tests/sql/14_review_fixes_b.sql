@@ -89,10 +89,26 @@ select test.eq((select post_id || ':' || status from public.my_post_for_goal('fr
                'ready 가 없으면 초안을 돌려줌');
 select storage_mock.upload('recordings', :'d3_path', 'audio/mp4', 3000);
 select test.eq(public.finish_post(:'d3'), null::text, '바꿀 글이 없으면 null');
---    끝내기 전에 옛 글을 지워도 새 글은 공개됨 (null)
+--    끝내기 전에 옛 글을 지우면(나눔 그만하기) 바꾸기 초안도 같이 지워짐 → 그만뒀는데 새 글이 공개되는 일이 없음
 select * from public.create_post('fresh-goal', '바꿈', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 20, true) \gset d4_
-select public.delete_post(:'d3');
 select storage_mock.upload('recordings', :'d4_audio_path', 'audio/mp4', 3000);
+select test.eq(public.delete_post(:'d3'), :'d3_path', '옛 글 지우기');
+select test.throws(format('select public.finish_post(%L)', :'d4_post_id'), 'not_found', '그만둔 뒤에는 바꾸기를 끝낼 수 없음');
+select test.eq((select count(*)::int from public.my_post_for_goal('fresh-goal')), 0, '그 목표의 글이 하나도 없음');
+select test.eq((select count(*)::int from public.my_orphan_files() x where x = :'d4_audio_path'), 1, '초안의 파일은 앱이 지울 목록에 나옴');
+--    거꾸로 초안만 지우면 나눈 글은 그대로
+select * from public.create_post('fresh-goal', '또', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 20, true) \gset d5_
+select storage_mock.upload('recordings', :'d5_audio_path', 'audio/mp4', 3000);
+select public.finish_post(:'d5_post_id');
+select * from public.create_post('fresh-goal', '또또', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 20, true) \gset d6_
+select public.delete_post(:'d6_post_id');
+select test.eq((select post_id || ':' || status from public.my_post_for_goal('fresh-goal')), :'d5_post_id' || ':ready', '초안만 지우면 나눈 글은 그대로');
+--    옛 글이 먼저 없어졌어도(운영자가 지움) 새 글은 공개됨 (null)
+select * from public.create_post('fresh-goal', '바꿈', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 20, true) \gset d4_
+select storage_mock.upload('recordings', :'d4_audio_path', 'audio/mp4', 3000);
+select test.admin();
+delete from public.posts where id = :'d5_post_id';
+select test.login('ra');
 select test.eq(public.finish_post(:'d4_post_id'), null::text, '옛 글이 먼저 지워졌으면 null');
 select test.admin();
 select test.eq((select status from public.posts where id = :'d4_post_id'), 'ready', '새 글은 공개');
@@ -376,7 +392,8 @@ delete from auth.users where id = test.uid('v6_np');
 select test.eq((select count(*)::int from public.reports where reporter_id = test.uid('v6_kid') and reason = 'spam'
                 and target_user_id is null and target_nickname = 'v6_np'), 1, '신고 당시 닉네임으로 남음');
 --    탈퇴한 사람이 여럿이어도 운영자 목록에서 한 건씩 따로
-select test.eq((select count(*)::int from private.mod_open_reports where target_user_id is null and kind = 'user'), 2,
+select test.eq((select count(*)::int from private.mod_open_reports
+                where target_user_id is null and kind = 'user' and author_nickname in ('v6_adult', 'v6_np')), 2,
                '대상이 지워진 사람 신고는 따로 보임');
 --    대상이 지워진 신고는 사람 신고 중복 검사에 걸리지 않음
 select test.member('v6_new');

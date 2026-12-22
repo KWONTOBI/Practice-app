@@ -211,9 +211,9 @@
    select private.mod_add_banned_term('낱말');
    ```
    - ⬜ **언어마다 기본 욕설·혐오 표현 목록 넣기** (앱이 14개 언어: 한국어·영어·일본어·중국어·스페인어·러시아어·포르투갈어·힌디어·독일어·프랑스어·네덜란드어·이탈리아어·인도네시아어·태국어). 목록을 고르는 건 **주인·내용 작업**이에요 (Apple 1.2 "걸러 내는 방법", FILT-1)
-   - ⬜ 먼저 DB 글자 설정 확인 → `lc_ctype`이 UTF-8 로캘(예: `C.UTF-8`, `en_US.UTF-8`), `server_encoding`이 `UTF8`이어야 다른 나라 글자 비교가 맞아요
+   - ⬜ 먼저 DB 글자 설정 확인 → 첫 칸(`datctype`)이 UTF-8 로캘(예: `C.UTF-8`, `en_US.UTF-8`), 둘째 칸이 `UTF8`이어야 다른 나라 글자 비교가 맞아요
      ```sql
-     show lc_ctype; show server_encoding;
+     select datctype, pg_encoding_to_char(encoding) from pg_database where datname = current_database();
      ```
 
 ### 8-3. 호스팅에서만 확인할 수 있는 것 ⬜ (이 컨테이너 시험으로는 못 봄)
@@ -269,7 +269,7 @@
 <h3>로그인 인증번호 메일이 안 와요</h3>
 <p>스팸함을 확인해 주세요. 1분쯤 뒤에 "다시 받기"를 누를 수 있어요. 인증번호는 받을 때마다 새로 만들어지고, 잠시 뒤 만료돼요.</p>
 <h3>회원 탈퇴는 어떻게 하나요? 나눈 녹음도 지워지나요?</h3>
-<p>앱의 목표 탭 오른쪽 위 👤 → 회원 탈퇴. 나눔 준비 중 어느 단계에서도 할 수 있어요. 계정·프로필과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보가 지워지고 되돌릴 수 없어요. 녹음 파일은 앱이 먼저 지우고, 남은 파일이 있으면 운영자가 7일 안에 지워요. 폰에 있는 목표·녹음은 그대로 남아요.</p>
+<p>앱의 목표 탭 오른쪽 위 👤 → 회원 탈퇴. 나눔 준비 중 어느 단계에서도 할 수 있어요. 계정·프로필과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보가 지워지고 되돌릴 수 없어요. 녹음 파일은 앱이 먼저 지우고, 남은 파일이 있으면 운영자가 7일 안에 지워요. 신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요). 폰에 있는 목표·녹음은 그대로 남아요.</p>
 <h3>언어는 어떻게 바꾸나요?</h3>
 <p>목표 탭 오른쪽 위 ⚙️ 설정 → 언어. 처음엔 폰 언어를 따라가요.</p>
 <h3>부적절한 글이나 사람을 신고·차단하고 싶어요</h3>
@@ -303,7 +303,7 @@
 <h3>I didn't get the log-in code email</h3>
 <p>Check your spam folder. You can tap "Resend" after about a minute. Each code is new and expires shortly.</p>
 <h3>How do I delete my account? Are my shared recordings deleted too?</h3>
-<p>Goals tab → 👤 (top right) → Delete account. You can do this at any step of Sharing setup. Your account, profile, and the recordings, posts, likes and dislikes, friends and team information on the server are deleted and can't be restored. The app deletes your recording files first, and the operator deletes anything left within 7 days. Goals and recordings on your phone stay.</p>
+<p>Goals tab → 👤 (top right) → Delete account. You can do this at any step of Sharing setup. Your account, profile, and the recordings, posts, likes and dislikes, friends and team information on the server are deleted and can't be restored. The app deletes your recording files first, and the operator deletes anything left within 7 days. If you were ever reported, that record stays for 1 year with your nickname and the post title (for under-14s, the nickname is deleted too). Goals and recordings on your phone stay.</p>
 <h3>How do I change the language?</h3>
 <p>Goals tab → ⚙️ Settings → Language. By default the app follows your phone's language.</p>
 <h3>How do I report or block a post or a person?</h3>
@@ -357,7 +357,7 @@ select * from private.mod_open_reports;
 ```
 | 할 일 | SQL |
 |---|---|
-| 숨기기 | `select private.mod_hide_post('<글 id>', true);` |
+| 숨기기 (파일은 그대로 둠 — 다시 보이게 할 수 있어서. 이미 나간 재생 링크는 최대 1시간 안에 끊김) | `select private.mod_hide_post('<글 id>', true);` |
 | 문제없음 → 다시 보이기 (그 뒤로 신고만으로 자동 숨김 안 됨) | `select private.mod_hide_post('<글 id>', false);` |
 | 글 지우기 → 나온 경로의 파일을 Storage → recordings에서 지우기 | `select private.mod_delete_post('<글 id>');` |
 | 정지 7일 (30일은 `'30 days'`) | `select private.mod_suspend('<사용자 id>', now() + interval '7 days', '이유');` |
@@ -378,7 +378,7 @@ select * from private.mod_orphan_files;
    ```sql
    select * from private.mod_withdraw_consent('보호자@메일');
    ```
-3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기 (이미 받아 간 재생 링크는 최대 1시간 동안 살아 있어서, 파일을 지워야 확실히 멈춰요 — RLS-2. 숨긴 글도 마찬가지)
+3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기 (이미 받아 간 재생 링크는 최대 1시간 동안 살아 있어서, 파일을 지워야 바로 멈춰요 — RLS-2)
 4. 계정 지우기 (팀은 자동으로 다음 팀원에게 넘어감)
    ```sql
    delete from auth.users where id = '<child_id>';
@@ -399,8 +399,8 @@ select * from private.mod_orphan_files;
      on conflict (key) do update set value = excluded.value;
    ```
    (이 줄 없이 새 앱을 내면 새 앱의 가입·동의가 "앱을 최신 버전으로 업데이트해 주세요"로 막혀요)
-3. 새 앱이 퍼진 뒤 지금 버전 바꾸기: `update private.settings set value='1.2' where key='terms_version';` → 1.1 회원은 다시 동의 화면, 옛 앱은 "업데이트해 주세요" 화면 (연습 기능은 그대로)
-4. 한참 뒤 옛 버전 빼기: `update private.settings set value='1.2' where key='terms_versions_accepted';`
+3. 새 앱이 퍼진 뒤 지금 버전 바꾸기: `update private.settings set value='1.2' where key='terms_version';` → 화면은 아직 안 바뀌어요: 1.1에 동의한 회원과 옛 앱은 1.1이 목록에 있는 동안 그대로 써요 (새 앱의 새 가입은 1.2)
+4. 한참 뒤 옛 버전 빼기: `update private.settings set value='1.2' where key='terms_versions_accepted';` → 1.1 회원은 다시 동의 화면, 옛 앱은 "업데이트해 주세요" 화면 (연습 기능은 그대로). **이걸 해야 모두가 새 약관에 동의해요**
 - 보호자 동의서는 같은 순서로 `consent_version` / `consent_versions_accepted`
 - 문서(`docs/terms.html` 등)도 7일 전 공지 (8-4와 같게)
 

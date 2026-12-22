@@ -8,6 +8,9 @@
 -- 이 파일의 public 표는 모두 RLS 를 켜고 정책·권한을 주지 않아요 → 앱은 서버 함수(RPC)로만 읽고 써요.
 -- 잠금 순서(교착 방지): ⓪ auth.users 줄 KEY SHARE → ① 내 member_status 줄 → ② take_rate 권고 잠금
 --                      → ③ lock_pair 짝 잠금 → ④ teams 줄 → ⑤ posts 줄 → ⑥ 그 밖의 줄
+-- 확인한 직후에 상대 글·계정·팀이 지워지면 넣을 때 외래 키 오류(23503)가 남 → 미리 잠그지 않고(잠금 순서 그대로)
+--   그 오류를 받아 앱이 아는 말로 바꿔 알림: 글·사람이면 not_found (set_reaction·report_post·report_user·block_user·
+--   send_friend_request·respond_friend_request), 팀이면 not_team_member (create_post·update_post_audience)
 
 -- ① 표
 
@@ -120,9 +123,16 @@ create unique index if not exists posts_goal_ready on public.posts (author_id, c
   where status = 'ready';
 create unique index if not exists posts_goal_uploading on public.posts (author_id, client_goal_id)
   where status = 'uploading';
--- 피드 순서 색인. 피드 조건은 status = 'ready' 뿐이라(내 숨긴 글도 보임) 색인도 같은 조건으로
-create index if not exists posts_ready_order on public.posts (published_at desc, id desc) where status = 'ready';
-drop index if exists public.posts_feed;            -- 예전 색인 (hidden_at 조건 때문에 피드가 못 씀)
+-- 피드 색인 3개: get_feed 의 갈래마다 하나 (모두 공개 글 / 한 사람의 공개 범위별 글 / 한 팀의 글).
+--   셋 다 피드 순서(published_at desc, id desc)라 커서 자리부터 필요한 만큼만 읽음
+create index if not exists posts_public_order on public.posts (published_at desc, id desc)
+  where status = 'ready' and visibility = 'public' and hidden_at is null;
+create index if not exists posts_author_order on public.posts (author_id, visibility, published_at desc, id desc)
+  where status = 'ready';
+create index if not exists posts_team_order on public.posts (team_id, published_at desc, id desc)
+  where status = 'ready' and visibility = 'team';
+drop index if exists public.posts_feed;            -- 예전 색인들: 이제 쓰는 곳이 없음
+drop index if exists public.posts_ready_order;
 create index if not exists posts_author_created on public.posts (author_id, created_at desc);
 create index if not exists posts_team on public.posts (team_id) where team_id is not null;
 
@@ -145,7 +155,7 @@ create index if not exists reactions_dislike_author on public.reactions (user_id
   where kind = 'dislike';
 
 -- 신고 (글이 지워져도 기록은 남음: post_id 는 null, 제목은 post_title 에)
---   신고당한 사람이 탈퇴해도 기록은 남음: target_user_id 는 null, 닉네임은 target_nickname 에,
+--   신고당한 사람이 탈퇴해도 기록은 남음: target_user_id 는 null, 닉네임은 target_nickname 에(만 14세 미만·동의 철회면 null),
 --   탈퇴 시각은 target_deleted_at 에 (300 의 탈퇴 트리거가 적음). 1년 뒤 purge_all 이 지움
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
@@ -154,7 +164,7 @@ create table if not exists public.reports (
   post_id uuid references public.posts on delete set null,
   post_title text,                                   -- 신고 당시 제목 (증거용)
   target_user_id uuid references auth.users on delete set null,
-  target_nickname text,                              -- 신고 당시 닉네임 (증거용)
+  target_nickname text,                              -- 신고 당시 닉네임 (증거용. 만 14세 미만·동의 철회는 탈퇴 때 지움)
   target_deleted_at timestamptz,                     -- 신고당한 사람이 탈퇴한 시각
   reason text not null check (reason in ('spam', 'abuse', 'hate', 'sexual', 'violence',
                                          'privacy', 'copyright', 'child_safety', 'other')),
@@ -483,6 +493,9 @@ begin
   perform private.check_text(v_title, true);
   perform private.check_text(v_instrument, true);   -- 악기('기타(직접 입력)')도 피드에 보이니 같은 거르기
   for dv in select e.value from jsonb_each_text(v_details) e loop
+    if dv ~ '[[:cntrl:]]' or btrim(dv) = '' then     -- 제목처럼 줄바꿈·빈칸만은 안 됨 (앱은 보내기 전에 정리함)
+      raise exception 'invalid_input';
+    end if;
     perform private.check_text(dv, true);
   end loop;
 
@@ -499,11 +512,15 @@ begin
   for update;
   if found then
     if prev.audio_ext = p_audio_ext then
-      update public.posts x
-      set title = v_title, goal_type = p_goal_type, details = v_details, instrument = v_instrument,
-          practice_date = p_practice_date, duration_sec = p_duration_sec,
-          visibility = p_visibility, team_id = p_team_id, replaces_post_id = v_old
-      where x.id = prev.id;
+      begin
+        update public.posts x
+        set title = v_title, goal_type = p_goal_type, details = v_details, instrument = v_instrument,
+            practice_date = p_practice_date, duration_sec = p_duration_sec,
+            visibility = p_visibility, team_id = p_team_id, replaces_post_id = v_old
+        where x.id = prev.id;
+      exception when foreign_key_violation then
+        raise exception 'not_team_member';            -- 바로 그 순간 팀이 지워짐
+      end;
       return query select prev.id, prev.audio_path;
       return;
     end if;
@@ -529,11 +546,15 @@ begin
   -- 7) 넣기
   v_id := gen_random_uuid();
   v_path := me::text || '/' || v_id::text || '.' || p_audio_ext;
-  insert into public.posts (id, author_id, client_goal_id, title, goal_type, details, instrument,
-                            practice_date, visibility, team_id, audio_path, audio_ext, duration_sec,
-                            replaces_post_id)
-  values (v_id, me, p_client_goal_id, v_title, p_goal_type, v_details, v_instrument,
-          p_practice_date, p_visibility, p_team_id, v_path, p_audio_ext, p_duration_sec, v_old);
+  begin
+    insert into public.posts (id, author_id, client_goal_id, title, goal_type, details, instrument,
+                              practice_date, visibility, team_id, audio_path, audio_ext, duration_sec,
+                              replaces_post_id)
+    values (v_id, me, p_client_goal_id, v_title, p_goal_type, v_details, v_instrument,
+            p_practice_date, p_visibility, p_team_id, v_path, p_audio_ext, p_duration_sec, v_old);
+  exception when foreign_key_violation then
+    raise exception 'not_team_member';                -- 바로 그 순간 팀이 지워짐 (내 계정·옛 글은 위에서 잠가 둠)
+  end;
   return query select v_id, v_path;
 end;
 $$;
@@ -659,12 +680,18 @@ begin
   if p_visibility = 'public' and private.is_minor(me) then
     raise exception 'minor_public_not_allowed';
   end if;
-  update public.posts x set visibility = p_visibility, team_id = p_team_id where x.id = p.id;
+  begin
+    update public.posts x set visibility = p_visibility, team_id = p_team_id where x.id = p.id;
+  exception when foreign_key_violation then
+    raise exception 'not_team_member';                -- 바로 그 순간 팀이 지워짐
+  end;
 end;
 $$;
 revoke all on function public.update_post_audience(uuid, text, uuid) from public, anon, authenticated;
 
 -- 글 지우기 (정지·동의 철회 중에도 됨). 반응은 같이 지워지고 신고는 post_id 만 비움. 파일 경로를 돌려줌 → 앱이 파일 삭제
+--   공개된 글을 지우면 그 목표의 '바꾸기 초안'(올리다 만 새 녹음)도 같이 지움 → 나눔을 그만뒀는데 초안이 남아
+--   '올리는 중'으로 보이지 않게. 초안의 파일은 앱이 my_orphan_files 로 지움
 create or replace function public.delete_post(p_post_id uuid)
 returns text
 language plpgsql volatile security definer
@@ -673,11 +700,19 @@ as $$
 declare
   me uuid := private.require_user();
   v_path text;
+  v_goal text;
+  v_status text;
 begin
+  -- 쓰기 게이트와 같은 순서로 잠금만 (정지 중에도 지울 수 있어야 해서 검사는 안 함): 내 다른 기기의 바꾸기와 교착 방지
+  perform 1 from auth.users u where u.id = me for key share;
+  perform 1 from private.member_status s where s.user_id = me for update;
   delete from public.posts x where x.id = p_post_id and x.author_id = me
-  returning x.audio_path into v_path;
+  returning x.audio_path, x.client_goal_id, x.status into v_path, v_goal, v_status;
   if v_path is null then
     raise exception 'not_found';
+  end if;
+  if v_status = 'ready' then
+    delete from public.posts x where x.author_id = me and x.client_goal_id = v_goal and x.status = 'uploading';
   end if;
   return v_path;
 end;
@@ -705,6 +740,13 @@ $$;
 revoke all on function public.my_orphan_files() from public, anon, authenticated;
 
 -- 피드: 범위 all | friends | team | mine. 정렬 (published_at desc, id desc). 커서는 받은 문자열 그대로
+--   빠르게 하는 법: 전체 글을 훑지 않고, 보일 수 있는 글만 네 갈래(내 글·모두 공개·친구·팀)에서 색인으로 조금씩 모아
+--   순서대로 보는 규칙(can_view_post_as)에 물어보고, 한 쪽이 차면 멈춤. 모자라면 그다음 묶음을 더 크게 가져옴
+--   → 걸리는 시간이 전체 글 수가 아니라 내 친구·팀의 글과 보이는 글 수로 정해짐 (새 회원의 빈 피드도 빠름)
+--   - 갈래의 조건은 '물어볼 후보를 줄이는' 것일 뿐이고 마지막 결정은 늘 can_view_post_as (규칙은 그 함수 한 곳에)
+--     → 보는 규칙을 넓히면(예: 새 공개 범위) 갈래도 같이 넓혀야 함. 좁힐 때는 그 함수만 고치면 됨
+--   - 안 보이는 글 때문에 묶음이 비어도 다음 묶음으로 이어 감 → 글이 빠지거나 다음 쪽이 일찍 끝나지 않음
+--   - 네 갈래는 겹치지 않음 (글쓴이가 나인지 + 공개 범위로 나눔) → 같은 글이 두 번 나오지 않음
 create or replace function public.get_feed(p_scope text, p_team_id uuid default null,
   p_before_published text default null, p_before_id uuid default null, p_limit int default 20)
 returns table (id uuid, author_id uuid, nickname text, author_instrument text, title text, goal_type text,
@@ -719,6 +761,11 @@ declare
   me uuid := private.require_reader();
   lim int := least(greatest(coalesce(p_limit, 20), 1), 50);
   cur timestamptz;
+  cur_id uuid;
+  batch int := lim;            -- 한 번에 가져올 후보 수
+  got int;
+  c record;
+  page uuid[] := '{}';         -- 이번 쪽에 나올 글 id
 begin
   if p_scope is null or p_scope not in ('all', 'friends', 'team', 'mine') then
     raise exception 'invalid_input';
@@ -730,7 +777,101 @@ begin
       raise exception 'invalid_input';
     end;
   end if;
+  -- 커서를 늘 (시각, id) 한 쌍으로: 첫 쪽은 맨 끝 값, id 없이 시각만 왔으면 가장 작은 id (그 시각의 글은 빼고 그 앞부터)
+  if cur is null then
+    cur := 'infinity';
+    cur_id := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  else
+    cur_id := coalesce(p_before_id, '00000000-0000-0000-0000-000000000000');
+  end if;
 
+  -- 1) 이번 쪽에 나올 글 고르기
+  loop
+    got := 0;
+    for c in
+      with skip_authors as materialized (    -- 물어보나 마나 안 보이는 글쓴이: 차단(양방향)·정지·동의 철회
+        select k.blocked_id as uid from public.blocks k where k.blocker_id = me
+        union all
+        select k.blocker_id from public.blocks k where k.blocked_id = me
+        union all
+        select s.user_id from private.member_status s where s.suspended_until > now()
+        union all
+        select g.child_id from private.guardian_consents g where g.withdrawn_at is not null
+      ), skip_posts as materialized (        -- 내가 신고한 글
+        select r.post_id as pid from public.reports r where r.reporter_id = me and r.post_id is not null
+      ), my_friends as materialized (
+        select f.user_b as uid from public.friendships f where f.user_a = me
+        union all
+        select f.user_a from public.friendships f where f.user_b = me
+      ), my_teams as materialized (
+        select m.team_id as tid from public.team_members m
+        where m.user_id = me and (p_scope <> 'team' or p_team_id is null or m.team_id = p_team_id)
+      )
+      -- (가) 내 글 (숨긴 글도). 'team' 은 내가 나간 팀이라도 그 팀을 고르면 내 글은 보임
+      select x.id, x.published_at
+      from unnest(case when p_scope in ('all', 'mine') then array['public', 'friends', 'team']
+                       when p_scope = 'team' then array['team'] end) v(vis)
+      cross join lateral (
+        select p.id, p.published_at from public.posts p
+        where p.status = 'ready' and p.author_id = me and p.visibility = v.vis
+          and (p.published_at, p.id) < (cur, cur_id)
+          and (p_scope <> 'team' or p.team_id = p_team_id
+               or (p_team_id is null and p.team_id in (select t.tid from my_teams t)))
+        order by p.published_at desc, p.id desc limit batch) x
+      union all
+      -- (나) 다른 사람의 모두 공개 글
+      select x.id, x.published_at
+      from (
+        select p.id, p.published_at from public.posts p
+        where p_scope = 'all'
+          and p.status = 'ready' and p.visibility = 'public' and p.hidden_at is null and p.author_id <> me
+          and (p.published_at, p.id) < (cur, cur_id)
+          and p.author_id not in (select s.uid from skip_authors s)
+          and p.id not in (select s.pid from skip_posts s)
+        order by p.published_at desc, p.id desc limit batch) x
+      union all
+      -- (다) 친구의 글: 'all' 은 친구 공개만(모두 공개는 (나)에 있음), 'friends' 는 모두 공개도
+      select x.id, x.published_at
+      from my_friends f
+      cross join unnest(case p_scope when 'all' then array['friends']
+                                     when 'friends' then array['friends', 'public'] end) v(vis)
+      cross join lateral (
+        select p.id, p.published_at from public.posts p
+        where p.status = 'ready' and p.author_id = f.uid and p.visibility = v.vis and p.hidden_at is null
+          and (p.published_at, p.id) < (cur, cur_id)
+          and p.id not in (select s.pid from skip_posts s)
+        order by p.published_at desc, p.id desc limit batch) x
+      where f.uid not in (select s.uid from skip_authors s)
+      union all
+      -- (라) 내 팀의, 지금도 팀원인 사람의 팀 글. 'friends' 는 그중 친구 것만
+      select x.id, x.published_at
+      from my_teams t
+      cross join lateral (
+        select p.id, p.published_at from public.posts p
+        where p_scope <> 'mine'
+          and p.status = 'ready' and p.visibility = 'team' and p.team_id = t.tid and p.hidden_at is null
+          and p.author_id in (select a.user_id from public.team_members a where a.team_id = t.tid and a.user_id <> me)
+          and (p_scope <> 'friends' or p.author_id in (select f.uid from my_friends f))
+          and (p.published_at, p.id) < (cur, cur_id)
+          and p.author_id not in (select s.uid from skip_authors s)
+          and p.id not in (select s.pid from skip_posts s)
+        order by p.published_at desc, p.id desc limit batch) x
+      order by published_at desc, id desc
+      limit batch
+    loop
+      got := got + 1;
+      if (select private.can_view_post_as(p, me) from public.posts p where p.id = c.id) then
+        page := page || c.id;
+        exit when cardinality(page) >= lim;
+      end if;
+    end loop;
+    exit when cardinality(page) >= lim or got < batch;     -- 한 쪽이 찼거나 더 볼 후보가 없음
+    cur := c.published_at;                                 -- 마지막으로 본 후보 다음부터 이어서
+    cur_id := c.id;
+    batch := least(batch * 4, 1000);
+  end loop;
+
+  -- 2) 그 글들의 내용
   return query
   select p.id, p.author_id, pr.nickname, pr.instrument, p.title, p.goal_type, p.details, p.instrument,
          p.practice_date, p.visibility, p.team_id, t.name, p.audio_path, p.audio_ext, p.duration_sec,
@@ -745,22 +886,8 @@ begin
   from public.posts p
   left join public.profiles pr on pr.id = p.author_id
   left join public.teams t on t.id = p.team_id
-  where p.status = 'ready'
-    and (cur is null
-         or (p_before_id is null and p.published_at < cur)
-         or (p_before_id is not null and (p.published_at, p.id) < (cur, p_before_id)))
-    and case p_scope
-          when 'mine' then p.author_id = me                                   -- 숨김 포함
-          when 'all' then private.can_view_post_as(p, me)
-          when 'friends' then p.author_id <> me and private.are_friends(me, p.author_id)
-                              and private.can_view_post_as(p, me)
-          when 'team' then p.visibility = 'team' and p.team_id is not null
-                           and (p.team_id = p_team_id or (p_team_id is null and private.in_team(me, p.team_id)))
-                           and private.can_view_post_as(p, me)
-          else false
-        end
-  order by p.published_at desc, p.id desc
-  limit lim;
+  where p.id = any (page)
+  order by p.published_at desc, p.id desc;
 end;
 $$;
 revoke all on function public.get_feed(text, uuid, text, uuid, int) from public, anon, authenticated;
@@ -827,8 +954,12 @@ begin
       end if;
     else
       -- ON CONFLICT 는 쓰지 않음. post_author_id 는 트리거가 채움
-      insert into public.reactions (post_id, user_id, post_author_id, kind)
-      values (p_post_id, me, null, p_kind);
+      begin
+        insert into public.reactions (post_id, user_id, post_author_id, kind)
+        values (p_post_id, me, null, p_kind);
+      exception when foreign_key_violation then
+        raise exception 'not_found';    -- 바로 그 순간 글이 지워짐(글 지우기·새 녹음으로 바꾸기·탈퇴)
+      end;
     end if;
   end if;
 
@@ -905,8 +1036,12 @@ begin
     return 'already_friends';
   end if;
   if exists (select 1 from public.friend_requests r where r.from_id = other and r.to_id = me) then
-    insert into public.friendships (user_a, user_b) values (least(me, other), greatest(me, other))
-    on conflict do nothing;
+    begin
+      insert into public.friendships (user_a, user_b) values (least(me, other), greatest(me, other))
+      on conflict do nothing;
+    exception when foreign_key_violation then
+      return 'not_found';            -- 바로 그 순간 탈퇴함
+    end;
     delete from public.friend_requests r
     where (r.from_id = me and r.to_id = other) or (r.from_id = other and r.to_id = me);
     return 'accepted';
@@ -919,7 +1054,11 @@ begin
      or (select count(*) from public.friendships f where f.user_a = me or f.user_b = me) >= 500 then
     return 'limit';
   end if;
-  insert into public.friend_requests (from_id, to_id) values (me, other);
+  begin
+    insert into public.friend_requests (from_id, to_id) values (me, other);
+  exception when foreign_key_violation then
+    return 'not_found';              -- 바로 그 순간 탈퇴함
+  end;
   return 'sent';
 end;
 $$;
@@ -951,8 +1090,12 @@ begin
     raise exception 'not_found';
   end if;
   if p_accept and not private.blocked_between(me, p_from) and private.is_active(p_from) then
-    insert into public.friendships (user_a, user_b) values (least(me, p_from), greatest(me, p_from))
-    on conflict do nothing;
+    begin
+      insert into public.friendships (user_a, user_b) values (least(me, p_from), greatest(me, p_from))
+      on conflict do nothing;
+    exception when foreign_key_violation then
+      raise exception 'not_found';     -- 바로 그 순간 탈퇴함
+    end;
   end if;
   delete from public.friend_requests r
   where (r.from_id = p_from and r.to_id = me) or (p_accept and r.from_id = me and r.to_id = p_from);
@@ -1299,7 +1442,11 @@ begin
   if not exists (select 1 from auth.users u where u.id = p_user) then
     raise exception 'not_found';
   end if;
-  insert into public.blocks (blocker_id, blocked_id) values (me, p_user) on conflict do nothing;
+  begin
+    insert into public.blocks (blocker_id, blocked_id) values (me, p_user) on conflict do nothing;
+  exception when foreign_key_violation then
+    raise exception 'not_found';       -- 바로 그 순간 탈퇴함
+  end;
   delete from public.friendships f where f.user_a = least(me, p_user) and f.user_b = greatest(me, p_user);
   delete from public.friend_requests r
   where (r.from_id = me and r.to_id = p_user) or (r.from_id = p_user and r.to_id = me);
@@ -1388,10 +1535,14 @@ begin
                              and r.reason = 'child_safety' and r.post_id is distinct from p.id
                              and r.created_at > now() - interval '7 days');
   end if;
-  insert into public.reports (kind, reporter_id, post_id, post_title, target_user_id, target_nickname, reason)
-  values ('post', me, p.id, p.title, p.author_id,
-          (select pr.nickname from public.profiles pr where pr.id = p.author_id), p_reason)
-  on conflict do nothing;
+  begin
+    insert into public.reports (kind, reporter_id, post_id, post_title, target_user_id, target_nickname, reason)
+    values ('post', me, p.id, p.title, p.author_id,
+            (select pr.nickname from public.profiles pr where pr.id = p.author_id), p_reason)
+    on conflict do nothing;
+  exception when foreign_key_violation then
+    raise exception 'not_found';
+  end;
   if p.hidden_at is null and not p.review_locked then
     select count(distinct r.reporter_id) into reporters
     from public.reports r where r.post_id = p.id and r.status = 'open';
@@ -1429,8 +1580,12 @@ begin
              where r.kind = 'user' and r.reporter_id = me and r.target_user_id = p_user and r.status = 'open') then
     return;
   end if;
-  insert into public.reports (kind, reporter_id, target_user_id, target_nickname, reason)
-  values ('user', me, p_user, (select pr.nickname from public.profiles pr where pr.id = p_user), p_reason);
+  begin
+    insert into public.reports (kind, reporter_id, target_user_id, target_nickname, reason)
+    values ('user', me, p_user, (select pr.nickname from public.profiles pr where pr.id = p_user), p_reason);
+  exception when foreign_key_violation then
+    raise exception 'not_found';       -- 바로 그 순간 탈퇴함
+  end;
 end;
 $$;
 revoke all on function public.report_user(uuid, text) from public, anon, authenticated;

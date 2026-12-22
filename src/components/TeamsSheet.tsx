@@ -10,7 +10,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import {
   createTeam, deleteTeam, joinTeam, leaveTeam, listMyTeams, listTeamMembers, removeTeamMember, rotateTeamCode, type Team, type TeamMember,
 } from '../sharing/api';
-import { joinResultMessage, sharingErrorMessage } from '../sharing/errors';
+import { joinResultMessage, serverErrorCode, sharingErrorMessage } from '../sharing/errors';
 import { cleanInviteCode, cleanTeamName, formatInviteCode } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, fonts } from '../theme';
@@ -63,6 +63,9 @@ function TeamDetail({ team, notify, onChanged, onGone }: {
       return true;
     } catch (e) {
       notify(t(sharingErrorMessage(e)));
+      // 그사이 팀장이 바뀌었거나 팀에서 빠졌거나 팀이 지워짐 → 지금 팀 목록을 다시 받음
+      const code = serverErrorCode(e);
+      if (code === 'not_team_owner' || code === 'not_team_member' || code === 'not_found') onChanged();
       return false;
     } finally {
       setBusy(null);

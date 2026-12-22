@@ -29,7 +29,7 @@ export type GoalShare = {
   ownerId: string; // 나눈 사람(로그인 계정) id
   visibility: '친구만' | '우리팀만' | '모두';
   teamId: string | null;
-  recordingUri: string; // 나눌 때의 녹음 (바뀌면 '새 녹음' 상태)
+  recordingUri: string; // 나눌 때의 녹음 (바뀌면 '새 녹음' 상태). 'server:글id' = 서버의 녹음이 무엇인지 모름 (늘 '새 녹음' 상태)
   status: 'uploading' | 'ready';
   sharedAt: string; // ISO
 };

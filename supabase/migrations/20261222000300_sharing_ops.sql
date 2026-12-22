@@ -10,13 +10,21 @@ returns trigger
 language plpgsql security definer
 set search_path = ''
 as $$
+declare
+  no_name boolean;
 begin
   -- 팀장인 팀은 가장 오래된 팀원에게 넘김 (혼자면 팀 삭제)
   perform private.hand_over_teams(old.id);
   -- 이 사람을 향한 신고는 남김: 탈퇴 시각과 닉네임을 적어 둠 (target_user_id 는 FK 가 null 로 바꿈). 1년 뒤 purge_all 이 지움
+  --   만 14세 미만이거나 보호자 동의가 철회된 사람이면 닉네임도 남기지 않음 (null). 이 줄들은 아직 지워지기 전이라 확인할 수 있음
+  no_name := private.is_minor(old.id)
+             or exists (select 1 from private.guardian_consents g
+                        where g.child_id = old.id and g.withdrawn_at is not null);
   update public.reports r
   set target_deleted_at = now(),
-      target_nickname = coalesce(r.target_nickname, (select pr.nickname from public.profiles pr where pr.id = old.id))
+      target_nickname = case when no_name then null
+                             else coalesce(r.target_nickname,
+                                           (select pr.nickname from public.profiles pr where pr.id = old.id)) end
   where r.target_user_id = old.id and r.target_deleted_at is null;
   -- 남은 녹음 파일 줄의 주인 표시를 비움 (예전 프로젝트의 owner FK 때문에 삭제가 실패하지 않게. UPDATE 라서 삭제 금지 장치에 안 걸림)
   update storage.objects o set owner = null, owner_id = null
@@ -43,26 +51,35 @@ declare
   n_users int;
   n_reports int;
   n_logs int;
+  ids uuid[];
 begin
+  -- 회원 탈퇴와 겹치지 않게 (같은 줄을 서로 거꾸로 잠그는 교착 방지. 정리가 끝날 때까지 탈퇴가 잠깐 기다림)
+  perform pg_advisory_xact_lock(hashtextextended('delete_my_account', 0));
   -- 24시간 지난 '업로드 중' 초안 (올라간 파일은 운영 뷰 mod_orphan_files 에 나타남)
   delete from public.posts x where x.status = 'uploading' and x.created_at <= now() - interval '24 hours';
   get diagnostics n_drafts = row_count;
   -- 만료된 보호자 토큰
-  delete from private.guardian_tokens t where t.expires_at <= now();
+  delete from private.guardian_tokens t where t.token_hash in (
+    select x.token_hash from private.guardian_tokens x where x.expires_at <= now() for update skip locked);
   get diagnostics n_tokens = row_count;
   -- 2일 지난 횟수 기록
   delete from private.rate_events r where r.at <= now() - interval '2 days';
   get diagnostics n_rates = row_count;
   -- 나눔 가입도 프로필도 없는 계정: 보호자 임시 계정은 1일, 그 밖은 7일 지나면 삭제
   --   지금 다른 곳에서 잡고 있는 계정(예: 바로 이 순간 가입 중)은 건너뜀 → 다음 날 다시 봄
-  with c as (
+  --   두 번에 나눔: 먼저 계정 줄을 잠그고, 그다음 문장(새로 본 자료)에서 아직도 가입·프로필이 없는지 다시 확인
+  --   → 정리가 도는 사이에 막 가입을 마친 계정이 지워지지 않음
+  select array_agg(z.id) into ids from (
     select u.id from auth.users u
     where not exists (select 1 from private.member_status m where m.user_id = u.id)
       and not exists (select 1 from public.profiles p where p.id = u.id)
       and u.created_at <= now() - case when u.raw_user_meta_data ->> 'guardian_only' = 'true'
                                        then interval '1 day' else interval '7 days' end
-    for update of u skip locked)
-  delete from auth.users u using c where u.id = c.id;
+    for update of u skip locked) z;
+  delete from auth.users u
+  where u.id = any (ids)
+    and not exists (select 1 from private.member_status m where m.user_id = u.id)
+    and not exists (select 1 from public.profiles p where p.id = u.id);
   get diagnostics n_users = row_count;
   -- 신고 기록: 신고당한 사람이 탈퇴한 지 1년, 처리(actioned·dismissed)한 지 1년 지난 것
   delete from public.reports r
@@ -98,6 +115,7 @@ revoke all on function private.purge_all() from public, anon, authenticated;
 
 -- 열린 신고 목록 (오래된 순): select * from private.mod_open_reports;
 --   신고당한 사람이 탈퇴했으면 target_user_id 는 null, 닉네임은 신고 당시 것, target_deleted_at 에 탈퇴 시각 (한 건씩 따로 보임)
+--   (만 14세 미만이었거나 보호자 동의가 철회된 사람은 author_nickname 이 null)
 create or replace view private.mod_open_reports with (security_invoker = true) as
 select r.post_id,
        r.kind,

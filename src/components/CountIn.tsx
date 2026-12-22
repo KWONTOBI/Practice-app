@@ -58,7 +58,7 @@ export function CountInBar({ value, onChange, onPreview, previewing }: {
           <OptionChips options={SOUNDS.map((o) => ({ id: o.id, label: t(o.label) }))} value={value.sound} onChange={(v) => set({ sound: v })} label={t('소리')} />
         </View>
       )}
-      <View style={[s.row, { justifyContent: 'space-between' }]}>
+      <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
         <CButton small label={open ? `▲ ${t('접기')}` : `⚙️ ${t('박자·소리 설정')}`} color={colors.card} onPress={() => setOpen(!open)} />
         <CButton small label={previewing ? `■ ${t('그만')}` : `🔊 ${t('미리 듣기')}`} color={colors.yellow} onPress={onPreview} />
       </View>

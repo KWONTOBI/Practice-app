@@ -19,9 +19,10 @@ import { CButton, CText } from '../components/crayon';
 import { AccountSheet } from '../components/AccountSheet';
 import { useAuth } from '../auth/AuthProvider';
 import { useShare } from '../sharing/ShareProvider';
-import { deletePost, getMyPostStats, type MyPostStat } from '../sharing/api';
+import { deletePost, getMyPostStats, myPostForGoal, type MyPostStat } from '../sharing/api';
+import { deleteGoalPost, relinkMissing, type FoundPost } from '../sharing/goalPost';
 import { applyServerStats, canManageShare, goalShareState } from '../sharing/rules';
-import { serverErrorCode, sharingErrorMessage } from '../sharing/errors';
+import { sharingErrorMessage } from '../sharing/errors';
 import { ShareSheet } from '../components/ShareSheet';
 import { GoalForm } from '../components/GoalForm';
 import { GoalCard } from '../components/GoalCard';
@@ -296,12 +297,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   // 서버 응답을 기다린 뒤에 지울 때는 그때의 최신 화면 상태로 지워야 해서 ref 로 들고 있음
   const dropGoalRef = useRef(dropGoal);
   useEffect(() => { dropGoalRef.current = dropGoal; });
-  // 1.1 나눔: 나눈 글을 먼저 지우고(이미 없으면 그냥 통과), 성공하면 폰에서도 지움. 실패하면 목표는 남겨 둠
+  // 1.1 나눔: 나눈 글을 먼저 지우고(서버에 정말 없으면 그냥 통과), 성공하면 폰에서도 지움. 실패하면 목표는 남겨 둠
   const removeWithPost = async (id: string, postId: string) => {
     try {
-      await deletePost(postId);
+      await deleteGoalPost({ remove: deletePost, find: myPostForGoal }, id, postId);
     } catch (e) {
-      if (serverErrorCode(e) !== 'not_found') return showDialog(t(sharingErrorMessage(e)));
+      return showDialog(t(sharingErrorMessage(e)));
     }
     dropGoalRef.current(id);
   };
@@ -341,33 +342,47 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const shareGoal = shareId ? goals.find((g) => g.id === shareId) ?? null : null;
 
   // 1.1 나눔: 목표 탭이 보이고 나눔 준비가 끝났으면, 내가 나눈 글들의 서버 상태를 불러와 반영
-  // (범위·팀이 다른 곳에서 바뀌었으면 따라가고, 서버에서 지워진 글이면 share 를 뺌)
+  // (범위·팀이 다른 곳에서 바뀌었으면 따라감. 폰이 아는 글이 없으면 이 목표로 서버에 있는 글을 찾아 다시 잇고, 정말 없으면 share 를 뺌)
   const userId = auth.userId;
   const gateReady = sharing.gate === 'ready';
-  const ownedKey = useMemo(() => (SHARING_ENABLED && userId
-    ? goals.filter((g) => g.share?.ownerId === userId).map((g) => g.share!.postId).sort().join(',')
-    : ''), [goals, userId]);
+  // [목표 id, 글 id] 묶음들을 글자로 (바뀌었을 때만 다시 물어보게)
+  const ownedKey = useMemo(() => {
+    const owned = SHARING_ENABLED && userId ? goals.flatMap((g) => (g.share?.ownerId === userId ? [[g.id, g.share.postId]] : [])) : [];
+    return owned.length > 0 ? JSON.stringify(owned.sort()) : '';
+  }, [goals, userId]);
   useEffect(() => {
     if (!SHARING_ENABLED || !active || !loaded || !gateReady || !userId || !ownedKey) return;
     let cancelled = false;
-    const asked = ownedKey.split(',');
-    getMyPostStats(asked).then((stats) => {
+    const asked = JSON.parse(ownedKey) as [string, string][];
+    void (async () => {
+      const stats = await getMyPostStats(asked.map(([, postId]) => postId));
       if (cancelled) return;
       setPostStats({ userId, stats });
-      const askedSet = new Set(asked);
+      // 서버에 없다는 글: 이 목표로 다른 글이 있는지 하나씩 물어봄 (한 번에 20개까지. 기록이 바뀌면 나머지를 이어서 물어봄)
+      const found = new Map<string, FoundPost | null>(); // 글 id → 찾은 글 (못 물어봤으면 넣지 않음)
+      for (const [goalId, postId] of asked.filter(([, p]) => !stats[p]).slice(0, 20)) {
+        try {
+          found.set(postId, await myPostForGoal(goalId));
+        } catch {
+          break; // 인터넷이 안 되면 다음에 다시
+        }
+        if (cancelled) return;
+      }
+      const askedSet = new Set(asked.map(([, postId]) => postId));
       setGoals((prev) => {
         let changed = false;
         const next = prev.map((g) => {
           // 물어본 글만 반영 (그사이 새로 만든 글을 '서버에 없음'으로 오해해서 지우지 않게)
           if (!g.share || g.share.ownerId !== userId || !askedSet.has(g.share.postId)) return g;
           const st = stats[g.share.postId];
-          const ng = applyServerStats(g, st && { visibility: st.visibility, teamId: st.teamId, status: st.status });
+          const ng = st ? applyServerStats(g, { visibility: st.visibility, teamId: st.teamId, status: st.status })
+            : relinkMissing(g, found.get(g.share.postId), userId);
           if (ng !== g) changed = true;
           return ng;
         });
         return changed ? next : prev;
       });
-    }).catch(() => {}); // 인터넷이 안 되면 다음에 다시
+    })().catch(() => {}); // 인터넷이 안 되면 다음에 다시
     return () => { cancelled = true; };
   }, [active, loaded, gateReady, userId, ownedKey, syncTick]);
   const likeCountOf = (g: Goal): number | null => {
@@ -452,7 +467,8 @@ const s = StyleSheet.create({
   inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
   // alignSelf: 글자 길이만큼만 기울여야 넓은 화면에서 아래 줄과 겹치지 않음
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },
-  topRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginBottom: 2 },
+  // 긴 닉네임이면 다음 줄로 넘어감 (연습 기록 버튼이 화면 밖으로 밀려나지 않게)
+  topRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 2 },
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
   section: { fontSize: 24, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.inkSoft, marginTop: 20, fontSize: 20, lineHeight: 26 },

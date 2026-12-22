@@ -47,6 +47,8 @@ create table if not exists private.member_status (
   created_at timestamptz not null default now()
 );
 alter table private.member_status enable row level security;
+create index if not exists member_status_suspended on private.member_status (suspended_until)
+  where suspended_until is not null;                  -- 피드가 정지된 사람을 빨리 찾게
 
 -- 보호자 동의 토큰: 보호자가 인증하면 30분·1회용 토큰을 만들어 아이 가입 때 씀. 토큰 원문은 저장 안 함
 create table if not exists private.guardian_tokens (
@@ -73,6 +75,8 @@ create table if not exists private.guardian_consents (
 );
 alter table private.guardian_consents enable row level security;
 create index if not exists guardian_consents_email_hash on private.guardian_consents (guardian_email_hash);
+create index if not exists guardian_consents_withdrawn on private.guardian_consents (child_id)
+  where withdrawn_at is not null;                     -- 피드가 동의 철회된 사람을 빨리 찾게
 
 -- 횟수 제한 기록 (2일 지나면 정리)
 create table if not exists private.rate_events (
@@ -318,7 +322,11 @@ begin
   if n >= p_max then
     return false;
   end if;
-  insert into private.rate_events (user_id, action) values (p_user, p_action);
+  begin
+    insert into private.rate_events (user_id, action) values (p_user, p_action);
+  exception when foreign_key_violation then
+    raise exception 'not_signed_in';   -- 바로 그 순간 다른 기기에서 탈퇴함
+  end;
   return true;
 end;
 $$;
@@ -373,33 +381,69 @@ where char_length(private.norm_text(b.term)) between 2 and 30
 on conflict do nothing;
 delete from private.banned_terms b where b.term <> private.norm_text(b.term);
 
--- 글자 거르기: 금칙어는 항상, 링크·이메일·전화번호는 p_strict 일 때만 (\b 는 PG 에서 백스페이스라 \y 사용)
---   먼저 NFKC 로 맞춰서 전각 숫자(０１０)·따로 쓴 자모로 피해 가지 못하게 함.
---   안 보이는 글자·글 방향 바꾸는 글자(U+202E 등)는 어느 칸이든 거절
+-- 글자 거르기: 금칙어·안 보이는 글자는 항상, 링크·이메일·전화번호는 p_strict 일 때만 (\b 는 PG 에서 백스페이스라 \y 사용)
+--   먼저 NFKC 로 맞춰서 전각 숫자(０１０)·따로 쓴 자모로 피해 가지 못하게 함
+--   - 안 보이는 글자(폭 없는 글자·글 방향 바꾸기·한글 채움 문자·점자 빈칸·꼬리표 글자·빈 음표 머리·물건 자리 글자 등)는 어느 칸이든 거절
+--   - 그림글자 모양 고르기(U+FE0F 등)는 다른 글자 바로 뒤에 하나만 (♥️ 는 되고, 그것만 있거나 여러 개면 거절)
+--   - 무언가 적었는데 보이는 글자가 하나도 없으면(특수 빈칸만 등) invalid_input. 진짜 빈칸(space)만이면 부르는 쪽이 검사
 create or replace function private.check_text(p text, p_strict boolean)
 returns void
 language plpgsql stable security definer
 set search_path = ''
 as $$
 declare
+  utf8 constant boolean := pg_catalog.getdatabaseencoding() = 'UTF8';
   s text := coalesce(p, '');
   n text;
+  -- 전화번호 숫자 사이에 끼우는 것: 빈칸·기호·그림글자·줄 모양 글자(ㅡ ー 一)
+  sep constant text := '[\u0001-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00BF\u1173\u2000-\u206F\u2190-\u2BFF'
+                       '\u3000-\u303F\u30FB\u30FC\u4E00\U0001F000-\U0001FAFF]*';
 begin
-  if pg_catalog.getdatabaseencoding() = 'UTF8' then
+  if utf8 then
     s := normalize(s, NFKC);
   end if;
-  if s ~ '[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]' then
+  if s ~ ('[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800'
+          '\u3164\uFEFF\uFFA0\uFFF0-\uFFFC\U00013430-\U00013442\U0001BCA0-\U0001BCA3\U0001D159\U0001D173-\U0001D17A'
+          '\U000E0000-\U000E00FF\U000E01F0-\U000E0FFF]')
+     or s ~ '(^|[\s\uFE00-\uFE0F\U000E0100-\U000E01EF])[\uFE00-\uFE0F\U000E0100-\U000E01EF]' then
     raise exception 'text_not_allowed';
+  end if;
+  if btrim(p) <> '' and s !~ ('[^\s\u0001-\u0020\u007F-\u00A0\u0300-\u036F\u1680\u1AB0-\u1AFF\u1DC0-\u1DFF\u2000-\u200A'
+                              '\u2028\u2029\u202F\u205F\u20D0-\u20FF\u3000\uE000-\uF8FF\uFE20-\uFE2F]') then
+    raise exception 'invalid_input';
   end if;
   n := private.norm_text(s);
   if exists (select 1 from private.banned_terms b where position(b.term in n) > 0) then
     raise exception 'text_not_allowed';
   end if;
-  if p_strict and (
-       s ~ '(?i)(https?://|www\.|[a-z0-9-]+\.(com|net|org|kr|io|ly|me|gg|xyz|link)\y)'
+  if p_strict then
+    if utf8 then
+      -- 다른 나라 숫자(٠١٠ 등)·동그라미 숫자(⓿❶➀➊⓵) → 0-9, 고리점(。) → 점. NFKC 가 안 바꿔 줌. 배열은 각 나라 숫자 0 의 코드
+      s := translate(s,
+        (select string_agg(chr(z + d), '' order by z, d) || '⓿❶❷❸❹❺❻❼❽❾➀➁➂➃➄➅➆➇➈➊➋➌➍➎➏➐➑➒⓵⓶⓷⓸⓹⓺⓻⓼⓽' || chr(12290)
+         from unnest(array[1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664, 3792,
+                           3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216,
+                           43264, 43472, 43504, 43600, 44016]) z, generate_series(0, 9) d),
+        repeat('0123456789', 36) || repeat('123456789', 3) || '.');
+      -- 숫자에 덧붙인 모양 글자(0️⃣ 의 뒤 두 글자, 취소선 등)는 빼고 봄
+      s := regexp_replace(s, '[\u0300-\u036F\u20D0-\u20FF\uFE00-\uFE0F\U000E0100-\U000E01EF]', '', 'g');
+    end if;
+    -- 주소: 끝(com 등) 바로 뒤가 영문·숫자만 아니면 됨 → 'naver.com에서' 처럼 조사·다른 글자가 붙어도 걸림
+    --   (\y 는 한글·가나·키릴 글자도 낱말로 봐서 안 됨. 'No.1.commence', 'Mt.Melodía' 는 괜찮음)
+    if s ~ '(?i)(https?://|www\.|[a-z0-9-]+\.(com|net|org|kr|io|ly|me|gg|xyz|link)(?![a-z0-9À-ɏ]))'
        or s ~* '[^\s@]+@[^\s@]+\.[a-z]{2,}'
-       or s ~ '01[016789][- .]?[0-9]{3,4}[- .]?[0-9]{4}') then
-    raise exception 'text_not_allowed';
+       -- 휴대폰 번호 (이어 쓴 것도, 사이에 기호를 몇 개 끼운 것도). 모두 바로 앞이 숫자면 아님
+       --   → 'BWV 1010 1011 1012', '2019-2018-2017', ISBN '9780193727274' 은 괜찮음
+       or s ~ ('(^|[^0-9])01[016789]' || sep || '[0-9]{3,4}' || sep || '[0-9]{4}')
+       -- 두 자리씩 띄운 것 (010-12-34-56-78)
+       or s ~ ('(^|[^0-9])010(' || rtrim(sep, '*') || '+[0-9]{2}){4}(?![0-9])')
+       -- 나라 번호 82: 앞에 + 나 00 이 있으면 어떤 휴대폰 번호든, 없으면 010 번호만
+       --   ('82 16 120 2026', 'BPM 82-10-100-1000' 같은 빠르기·날짜는 괜찮음)
+       or s ~ ('(\+|(^|[^0-9])00)' || sep || '82' || sep || '(0' || sep || ')?1' || sep || '[016789]'
+               || sep || '[0-9]{3,4}' || sep || '[0-9]{4}')
+       or s ~ ('(^|[^0-9])82' || sep || '(0' || sep || ')?10' || sep || '[0-9]{4}' || sep || '[0-9]{4}') then
+      raise exception 'text_not_allowed';
+    end if;
   end if;
 end;
 $$;
@@ -539,8 +583,11 @@ begin
     begin
       insert into private.member_status (user_id, minor_until, terms_version)
       values (me, null, p_terms_version);
-    exception when unique_violation then
-      raise exception 'already_registered';      -- 같은 사람이 동시에 두 번 누른 경우
+    exception
+      when unique_violation then
+        raise exception 'already_registered';    -- 같은 사람이 동시에 두 번 누른 경우
+      when foreign_key_violation then
+        raise exception 'not_signed_in';         -- 바로 그 순간 계정이 지워짐 (탈퇴·매일 정리)
     end;
     return;
   end if;
@@ -551,24 +598,29 @@ begin
   select * into tok from private.guardian_tokens t
   where t.token_hash = extensions.digest(convert_to(p_consent_token, 'UTF8'), 'sha256')
   for update;
-  if not found or tok.expires_at <= now() or tok.guardian_id = me then
+  if not found or tok.expires_at <= now() then
     raise exception 'consent_invalid';
   end if;
-  if private.email_hash(my_email) = tok.guardian_email_hash then
-    raise exception 'guardian_same_email';       -- 스스로 보호자 노릇 방지
+  if tok.guardian_id = me or private.email_hash(my_email) = tok.guardian_email_hash then
+    raise exception 'guardian_same_email';       -- 스스로 보호자 노릇 방지 (아이가 보호자 이메일로 로그인한 경우도)
   end if;
 
   begin
     insert into private.member_status (user_id, minor_until, terms_version)
     values (me, tok.minor_until, p_terms_version);
-  exception when unique_violation then
-    raise exception 'already_registered';
+  exception
+    when unique_violation then
+      raise exception 'already_registered';
+    when foreign_key_violation then
+      raise exception 'not_signed_in';
   end;
   insert into private.guardian_consents (child_id, guardian_email_hash, guardian_email_masked, consent_version)
   values (me, tok.guardian_email_hash, tok.guardian_email_masked, tok.consent_version);
   delete from private.guardian_tokens t where t.token_hash = tok.token_hash;
 
   -- 보호자 확인용 임시 계정은 바로 지움 (그 사람이 회원·프로필이 없을 때만)
+  --   계정 줄을 먼저 잠그고 나서 확인: 보호자도 바로 이 순간 가입 중이면 끝나길 기다렸다가 회원인 것을 보고 안 지움
+  perform 1 from auth.users u where u.id = tok.guardian_id for update;
   delete from auth.users u
   where u.id = tok.guardian_id
     and u.id <> me
@@ -643,7 +695,9 @@ begin
     raise exception 'rate_limited';
   end if;
   -- 시간이 지난 토큰은 여기서 같이 지움 (매일 청소를 기다리지 않게. 보호자 이메일 흔적을 오래 두지 않기)
-  delete from private.guardian_tokens t where t.expires_at <= now();
+  --   지금 다른 곳에서 쓰는 중인 토큰은 건너뜀 (그 가입이 보호자 계정 줄을 기다릴 수 있어서: 교착 방지)
+  delete from private.guardian_tokens t where t.token_hash in (
+    select x.token_hash from private.guardian_tokens x where x.expires_at <= now() for update skip locked);
   tok := encode(extensions.gen_random_bytes(24), 'hex');
   insert into private.guardian_tokens (token_hash, guardian_id, guardian_email_hash, guardian_email_masked,
                                        minor_until, consent_version, expires_at)

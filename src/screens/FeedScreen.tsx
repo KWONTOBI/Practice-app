@@ -21,10 +21,10 @@ import type { Msg } from '../i18n/messages';
 import {
   blockUser, changeAudience, cleanupMyFiles, deletePost, getAudioUrl, getFeed, getReactionStats, reportPost, setReaction,
 } from '../sharing/api';
-import { sharingErrorMessage } from '../sharing/errors';
+import { personErrorMessage, serverErrorCode, sharingErrorMessage } from '../sharing/errors';
 import {
-  CONTACT_EMAIL, MAX_DURATION_SEC, mergePosts, optimistic, reactionPlan, statsAfter, toServerVisibility,
-  type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ShareVisibility,
+  CONTACT_EMAIL, MAX_DURATION_SEC, mergePosts, optimistic, reactionPlan, statsWithChanges, toServerVisibility,
+  type FeedCursor, type FeedPost, type FeedScope, type ReactionChange, type ReportReason, type ShareVisibility,
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, MAX_CONTENT_WIDTH } from '../theme';
@@ -163,12 +163,28 @@ export function FeedScreen({ active }: { active: boolean }) {
   const rateRef = useRef(1); // 늦게 끝나는 일(주소 받기)에서도 지금 속도를 쓰려고
   const playSeq = useRef(0); // 재생 시도 번호 (다른 글을 누르면 예전 시도의 늦은 답은 버림)
   const retried = useRef(false); // 이번 시도에서 새 주소로 다시 해 봤나
+  // 이 번호의 시도에서 오는 재생 오류는 무시: 새 주소를 받는 중이거나 이미 멈춤 (웹은 실패 하나를 두 번 알려 줌)
+  const quietSeq = useRef(-1);
   const srcUrl = useRef<string | null>(null); // 지금 재생기에 넣은 주소
 
   const stopPlaying = () => {
-    playSeq.current++;
+    quietSeq.current = ++playSeq.current;
     player.pause();
     setPlaying(null);
+  };
+
+  /** 목록에서 글 빼기 (신고·차단·나눔 그만하기). 재생 중인 글이면 멈춤 */
+  const removePosts = (drop: (p: FeedPost) => boolean) => {
+    const gone = posts.filter(drop).map((p) => p.id);
+    if (playing && gone.includes(playing.id)) stopPlaying();
+    setFeed((f) => (f ? { ...f, posts: f.posts.filter((p) => !drop(p)) } : f));
+  };
+
+  /** 그 사이 지워졌거나 이제 볼 수 없는 글(not_found)이면 목록에서 뺌. 뺐으면 true */
+  const dropIfGone = (e: unknown, postId: string): boolean => {
+    if (serverErrorCode(e) !== 'not_found') return false;
+    removePosts((p) => p.id === postId);
+    return true;
   };
 
   /** 앞으로 들을 실제 시간(초) = 남은 길이 ÷ 속도. 길이를 모르면 가장 긴 녹음(15분)으로 봄 */
@@ -219,28 +235,33 @@ export function FeedScreen({ active }: { active: boolean }) {
       if (playSeq.current !== my) return;
       setPlaying(null);
       showDialog(t(sharingErrorMessage(e)));
+      dropIfGone(e, post.id);
     }
   };
 
   // 재생 오류: 주소가 만료됐을 수 있으니 새 주소로 한 번만 다시 (듣던 자리에서). 또 실패하면 안내
   const onPlayError = useEffectEvent(() => {
-    if (!playing) return;
     const my = playSeq.current;
+    if (!playing || quietSeq.current === my) return;
     if (retried.current) {
       stopPlaying();
       showDialog(t('이 녹음을 재생하지 못했어요'));
       return;
     }
     retried.current = true;
+    quietSeq.current = my; // 새 주소를 넣을 때까지, 같은 실패를 또 알려 줘도 무시
     // 새 주소로 바꾸기 전에 듣던 자리를 기억
     const pos = player.currentTime > 0 ? player.currentTime : status.currentTime;
     getAudioUrl(playing.path, { fresh: true, needSec: needSecFrom(pos, status.duration) }).then((url) => {
       if (playSeq.current !== my) return;
+      quietSeq.current = -1; // 이제부터 나는 오류는 새 주소의 오류
       return loadAt(url, pos, my);
-    }).catch(() => {
+    }).catch((e: unknown) => {
       if (playSeq.current !== my) return;
       stopPlaying();
-      showDialog(t('이 녹음을 재생하지 못했어요'));
+      // 그사이 지워졌거나 볼 수 없게 된 글이면 그렇게 알려 주고 목록에서 뺌
+      showDialog(t(serverErrorCode(e) === 'not_found' ? sharingErrorMessage(e) : msg('이 녹음을 재생하지 못했어요')));
+      dropIfGone(e, playing.id);
     });
   });
   useEffect(() => {
@@ -273,6 +294,7 @@ export function FeedScreen({ active }: { active: boolean }) {
     } catch (e) {
       if (playSeq.current !== my) return;
       showDialog(t(sharingErrorMessage(e)));
+      dropIfGone(e, post.id);
     }
   };
 
@@ -294,19 +316,15 @@ export function FeedScreen({ active }: { active: boolean }) {
     player.setPlaybackRate(r, 'high');
   };
 
-  /** 목록에서 글 빼기 (신고·차단·나눔 그만하기). 재생 중인 글이면 멈춤 */
-  const removePosts = (drop: (p: FeedPost) => boolean) => {
-    const gone = posts.filter(drop).map((p) => p.id);
-    if (playing && gone.includes(playing.id)) stopPlaying();
-    setFeed((f) => (f ? { ...f, posts: f.posts.filter((p) => !drop(p)) } : f));
-  };
-
   // ── 좋아요·싫어요 ──
   // 내 통계(누른 좋아요 수·쓸 수 있는 싫어요)는 먼저 화면에 반영하고, 겹쳐 보낸 요청이 다 끝난 뒤 한 번만 서버 값으로 맞춤
   // → 늦게 온 예전 답이나 실패한 요청이 다른 요청의 결과를 덮지 않음
+  // 실패한 요청은 그 자리에서 통계에서도 뺌 → 인터넷이 끊겨 서버 값을 못 받아도 안 된 좋아요가 남지 않음
   const reactSeq = useRef(0); // 마지막으로 보낸 요청 번호
   const reactPending = useRef(0); // 아직 답이 안 온 요청 수
   const reactOverlap = useRef(false); // 요청이 겹쳤나 (겹쳤으면 마지막에 서버에서 다시 받음)
+  // 지금 겹쳐 있는 요청들: 첫 요청 전의 통계(base)와 그 뒤에 바뀐 것들
+  const reactBatch = useRef<{ base: ReactionStats | null; changes: ReactionChange[] }>({ base: null, changes: [] });
 
   /** 서버에서 내 통계를 다시 받음. 그 사이 새 요청을 보냈으면 버림 (그 요청이 끝날 때 다시 맞춤) */
   const resyncStats = () => {
@@ -316,16 +334,13 @@ export function FeedScreen({ active }: { active: boolean }) {
     }).catch(() => {}); // 못 받으면 지금 값 그대로 (다음 새로고침 때 맞춰짐)
   };
 
-  /** 답이 늦어 못 받음: 서버에는 반영됐을 수 있으니 그 글의 지금 상태를 다시 받음. 못 받으면 false */
-  const refetchPost = async (post: FeedPost, sc: FeedScope, team: string | null): Promise<boolean> => {
+  /** 답이 늦어 못 받음: 서버에는 반영됐을 수 있으니 그 글의 지금 상태를 다시 받아 돌려줌. 못 받으면 null */
+  const refetchPost = async (post: FeedPost, sc: FeedScope, team: string | null): Promise<FeedPost | null> => {
     try {
       const res = await getFeed(sc, { teamId: team, before: { publishedAt: post.publishedAt, id: MAX_UUID }, limit: 5 });
-      const found = res.posts.find((p) => p.id === post.id);
-      if (!found) return false;
-      updatePost(post.id, (p) => ({ ...p, likeCount: found.likeCount, myReaction: found.myReaction }));
-      return true;
+      return res.posts.find((p) => p.id === post.id) ?? null;
     } catch {
-      return false;
+      return null;
     }
   };
 
@@ -342,12 +357,16 @@ export function FeedScreen({ active }: { active: boolean }) {
         return;
       }
     }
-    // 서버 답을 기다리지 않고 먼저 화면에 → 서버 값으로 바꿈 → 실패하면 글은 되돌리고 통계는 서버에서 다시 받음
-    const old = { likeCount: post.likeCount, myReaction: post.myReaction };
+    // 서버 답을 기다리지 않고 먼저 화면에 → 서버 값으로 바꿈 → 실패하면 글과 통계를 되돌리고 통계는 서버에서 다시 받아 봄
     const sc = scope;
     const team = teamId;
     updatePost(post.id, (p) => optimistic(p, next));
-    if (before) setStats(statsAfter(before, post.myReaction, next));
+    if (reactPending.current === 0) reactBatch.current = { base: before, changes: [] };
+    const batch = reactBatch.current;
+    const change: ReactionChange = { from: post.myReaction, to: next };
+    batch.changes.push(change);
+    const showStats = () => { if (batch.base) setStats(statsWithChanges(batch.base, batch.changes)); };
+    showStats();
     setPostBusy(post.id, true);
     reactSeq.current++;
     if (reactPending.current > 0) reactOverlap.current = true;
@@ -359,9 +378,13 @@ export function FeedScreen({ active }: { active: boolean }) {
       fresh = r.stats;
     } catch (e) {
       showDialog(t(sharingErrorMessage(e)));
+      dropIfGone(e, post.id);
       // 시간 초과면 서버에 반영됐을 수 있음 → 그 글을 다시 받아 봄. 아니면(또는 못 받으면) 예전 값으로
       const timeout = e instanceof Error && e.message === 'timeout';
-      if (!(timeout && await refetchPost(post, sc, team))) updatePost(post.id, (p) => ({ ...p, ...old }));
+      const real = (timeout ? await refetchPost(post, sc, team) : null) ?? post;
+      updatePost(post.id, (p) => ({ ...p, likeCount: real.likeCount, myReaction: real.myReaction }));
+      change.to = real.myReaction;
+      showStats();
     } finally {
       reactPending.current--;
       if (reactPending.current === 0) {
@@ -383,7 +406,8 @@ export function FeedScreen({ active }: { active: boolean }) {
       void refresh(); // 친구 관계·받은 요청 수가 바뀜
       showDialog(t('차단했어요'));
     } catch (e) {
-      showDialog(t(sharingErrorMessage(e)));
+      showDialog(t(personErrorMessage(e)));
+      if (serverErrorCode(e) === 'not_found') removePosts((p) => p.authorId === authorId); // 그사이 탈퇴한 사람
     }
   };
   const confirmBlock = (post: FeedPost) => {
@@ -406,6 +430,7 @@ export function FeedScreen({ active }: { active: boolean }) {
       ]);
     } catch (e) {
       showDialog(t(sharingErrorMessage(e)));
+      dropIfGone(e, post.id);
     } finally {
       setPostBusy(post.id, false);
     }
@@ -424,6 +449,7 @@ export function FeedScreen({ active }: { active: boolean }) {
       return true;
     } catch (e) {
       showDialog(t(sharingErrorMessage(e)));
+      dropIfGone(e, post.id);
       return false;
     } finally {
       setPostBusy(post.id, false);
@@ -442,7 +468,7 @@ export function FeedScreen({ active }: { active: boolean }) {
               await deletePost(post.id);
               removePosts((p) => p.id === post.id);
             } catch (e) {
-              showDialog(t(sharingErrorMessage(e)));
+              if (!dropIfGone(e, post.id)) showDialog(t(sharingErrorMessage(e))); // 이미 없는 글이면 그만한 것과 같음
             } finally {
               setPostBusy(post.id, false);
             }
@@ -496,6 +522,14 @@ export function FeedScreen({ active }: { active: boolean }) {
 
   const stats = share.stats;
   const incoming = share.incomingRequests;
+  const errorRow = (
+    <View style={s.errorRow} accessibilityLiveRegion="polite">
+      <CText style={s.errorText}>{t('📡 인터넷 연결을 확인해 주세요')}</CText>
+      <CButton small label={t('다시')} color={colors.sky} onPress={retry} />
+    </View>
+  );
+  // 새로고침(첫 쪽)에 실패했는데 예전 글이 남아 있으면 오류 줄을 맨 위에 (맨 아래면 글에 밀려 안 보임)
+  const errorOnTop = view?.error === 'first' && posts.length > 0;
   const header = (
     <View>
       <View style={s.topRow}>
@@ -519,17 +553,12 @@ export function FeedScreen({ active }: { active: boolean }) {
         <OptionChips options={[{ id: ALL_TEAMS, label: t('전체') }, ...teams.map((tm) => ({ id: tm.id, label: `🎺 ${tm.name}` }))]}
           value={teamId ?? ALL_TEAMS} onChange={setTeamPick} />
       )}
+      {errorOnTop && errorRow}
       <View style={{ height: 8 }} />
     </View>
   );
 
-  const errorRow = (
-    <View style={s.errorRow}>
-      <CText style={s.errorText}>{t('📡 인터넷 연결을 확인해 주세요')}</CText>
-      <CButton small label={t('다시')} color={colors.sky} onPress={retry} />
-    </View>
-  );
-  const footer = view?.error ? errorRow : view?.next ? (
+  const footer = view?.error && !errorOnTop ? errorRow : view?.next ? (
     <View style={s.footer}>
       {moreLoading ? <ActivityIndicator color={colors.ink} /> : <CButton small label={t('더 보기')} color={colors.card} onPress={() => void loadMore()} />}
     </View>

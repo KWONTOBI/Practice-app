@@ -74,6 +74,8 @@ assert.equal(cleanTitle('가'.repeat(100))!.length, TITLE_MAX, '너무 길면 �
   assert.deepEqual(one({ share }).share, share, '정상 기록은 그대로');
   assert.deepEqual(one({ share: { ...share, visibility: '우리팀만', teamId: 't1', status: 'uploading' } }).share,
     { ...share, visibility: '우리팀만', teamId: 't1', status: 'uploading' });
+  assert.equal(one({ share: { ...share, recordingUri: 'server:p1' } }).share?.recordingUri, 'server:p1', '서버 글로 다시 이은 기록도 남음');
+  assert.equal(one({ share: { ...share, recordingUri: '' } }).share, undefined, '녹음 칸이 비면 기록을 버림');
   assert.deepEqual(Object.keys(one({ share: { ...share, extra: 1 } }).share!).sort(), Object.keys(share).sort(), '모르는 칸은 버림');
   assert.equal(one({ share: { ...share, visibility: '나만' } }).share, undefined, "'나만'은 나눔이 아님");
   assert.equal(one({ share: { ...share, status: 'done' } }).share, undefined);

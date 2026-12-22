@@ -63,6 +63,14 @@ export function serverErrorCode(err: unknown): ServerErrorCode | null {
   return m !== null && (SERVER_ERROR_CODES as readonly string[]).includes(m) ? (m as ServerErrorCode) : null;
 }
 
+/** 저장소(storage)가 "그 파일이 없어요(또는 볼 수 없어요)"라고 함. 버킷 자체가 없는 설정 실수는 아님 */
+export function isFileGone(err: unknown): boolean {
+  const e = (typeof err === 'object' && err !== null ? err : {}) as { code?: unknown; statusCode?: unknown };
+  const m = (messageOf(err) ?? '').toLowerCase();
+  if (m.includes('bucket')) return false;
+  return e.code === 'NoSuchKey' || e.statusCode === '404' || m === 'object not found';
+}
+
 /** "이 이메일로 가입한 계정이 없어요" (이미 가입한 계정으로만 로그인할 때, Supabase: 422 otp_disabled 'Signups not allowed for otp') */
 export function isNoAccountError(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
@@ -120,6 +128,12 @@ export function sharingErrorMessage(err: unknown): Msg {
   if (m !== null && KNOWN.has(m)) return m as Msg;
   // ④ 그 밖 (로그인·인터넷 등)
   return authErrorMessage(err);
+}
+
+/** 사람에 대한 일(친구 요청 답하기·차단·신고)에서 생긴 오류: 'not_found' 는 연습이 아니라 사람·요청이 없다는 뜻 */
+export function personErrorMessage(err: unknown): Msg {
+  if (serverErrorCode(err) === 'not_found') return msg('취소된 요청이거나 지금은 찾을 수 없는 사람이에요');
+  return sharingErrorMessage(err);
 }
 
 // ── 친구 요청 결과 (에러 아님) ─────────────────────────────────
