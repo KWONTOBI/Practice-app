@@ -23,8 +23,8 @@ export const SUBDIVISIONS: { id: Subdivision; label: string; sub: Msg }[] = [
   { id: 1, label: '♩', sub: msg('4분음표') },
   { id: 2, label: '♪♪', sub: msg('8분음표') },
   { id: 4, label: '♬♬', sub: msg('16분음표') },
-  { id: 3, label: '3連', sub: msg('셋잇단') },
-  { id: 6, label: '6連', sub: msg('육연음') },
+  { id: 3, label: '♪♪♪', sub: msg('3연음') },
+  { id: 6, label: '♬♬♬', sub: msg('6연음') },
 ];
 export const TIME_SIGNATURES = [2, 3, 4, 5, 6, 7];
 export const SOUNDS: { id: MetroSound; label: Msg }[] = [

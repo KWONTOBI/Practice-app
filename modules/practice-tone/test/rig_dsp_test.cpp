@@ -84,6 +84,20 @@ static std::vector<std::string> models() {
   return out;
 }
 
+/// 예시 모델이 모두 열리는지 (2채널 입력 모델만 빼고). 아이폰처럼 정적 라이브러리로 연결해도 모델 종류 등록이 남아 있어야 함
+static void testAllLoad() {
+  int loaded = 0;
+  for (const auto& path : models()) {
+    std::string err;
+    auto st = NamStage::load(path, false, kRate, err);
+    const auto name = std::filesystem::path(path).filename().string();
+    CHECK(st || err == "channels", "%s 못 엶: %s", name.c_str(), err.c_str());
+    if (st) loaded++;
+  }
+  CHECK(loaded >= 8, "열린 모델 수 %d", loaded);
+  std::printf("ok  예시 모델 %d개 열림 (SlimmableContainer·LSTM 포함, 정적 라이브러리 연결)\n", loaded);
+}
+
 static void testFullMatchesDirect() {
   const auto x = guitar(48000, 1);
   for (const auto& path : models()) {
@@ -251,6 +265,7 @@ static void bench() {
 
 int main(int argc, char** argv) {
   modelsDir = argc > 1 ? argv[1] : "example_models";
+  testAllLoad();
   testFullMatchesDirect();
   testLite();
   testHalfBand();

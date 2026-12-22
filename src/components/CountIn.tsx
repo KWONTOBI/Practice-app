@@ -1,4 +1,4 @@
-// 녹음 메트로놈 설정 막대: BPM, 카운트인(1·2마디), 박자표, 한 박 쪼개기(셋잇단·6연음 등), 소리, 녹음 중에도 울리기, 음량
+// 녹음 메트로놈 설정 막대: BPM, 카운트인(1·2마디), 박자표, 한 박 쪼개기(3연음·6연음 등), 소리, 녹음 중에도 울리기, 음량
 // + 녹음 전 화면 가운데 큰 숫자
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -18,7 +18,7 @@ export function CountInBar({ value, onChange, onPreview, previewing }: {
   const sub = SUBDIVISIONS.find((d) => d.id === value.subdivision);
   const summary = [
     `${value.beatsPerBar}/4`,
-    sub ? `${sub.label} ${t(sub.sub)}` : '',
+    sub ? `${sub.label} ${t(sub.sub)}`.trim() : '',
     t('{n}마디 세고 녹음', { n: value.bars }),
     value.click ? `🔊 ${t('녹음 중에도 울림')}` : `🔇 ${t('녹음 중엔 조용')}`,
   ].filter(Boolean).join(' · ');
@@ -42,7 +42,7 @@ export function CountInBar({ value, onChange, onPreview, previewing }: {
           <OptionChips options={TIME_SIGNATURES.map((n) => ({ id: n, label: `${n}/4` }))} value={value.beatsPerBar}
             onChange={(v) => set({ beatsPerBar: v })} label={t('박자표')} />
           <Label>{t('한 박 쪼개기')}</Label>
-          <OptionChips options={SUBDIVISIONS.map((d) => ({ id: d.id, label: `${d.label} ${t(d.sub)}` }))} value={value.subdivision}
+          <OptionChips options={SUBDIVISIONS.map((d) => ({ id: d.id, label: `${d.label} ${t(d.sub)}`.trim() }))} value={value.subdivision}
             onChange={(v) => set({ subdivision: v })} label={t('한 박 쪼개기')} />
           <Label>{t('녹음 전에 세기')}</Label>
           <OptionChips options={COUNT_BARS.map((n) => ({ id: n, label: t('{n}마디', { n }) }))} value={value.bars}

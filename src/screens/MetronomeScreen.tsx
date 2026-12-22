@@ -1,4 +1,4 @@
-// 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·셋잇단·육연음)·소리 4종·첫 박 강조
+// 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·3연음·6연음)·소리 4종·첫 박 강조
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
@@ -63,7 +63,7 @@ export function MetronomeScreen({ settings, onChange, engine }: {
         <OptionChips options={TIME_SIGNATURES.map((n) => ({ id: n, label: `${n}/4` }))} value={settings.beatsPerBar}
           onChange={(v) => set({ beatsPerBar: v })} label={t('박자표')} />
         <Label>{t('한 박 쪼개기')}</Label>
-        <OptionChips options={SUBDIVISIONS.map((d) => ({ id: d.id, label: `${d.label} ${t(d.sub)}` }))} value={settings.subdivision}
+        <OptionChips options={SUBDIVISIONS.map((d) => ({ id: d.id, label: `${d.label} ${t(d.sub)}`.trim() }))} value={settings.subdivision}
           onChange={(v) => set({ subdivision: v })} label={t('한 박 쪼개기')} />
         <Label>{t('소리')}</Label>
         <OptionChips options={SOUNDS.map((o) => ({ id: o.id, label: t(o.label) }))} value={settings.sound} onChange={(v) => set({ sound: v })} label={t('소리')} />

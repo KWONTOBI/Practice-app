@@ -3,11 +3,19 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <utility>
 
+#include "NAM/container.h"
+#include "NAM/convnet.h"
 #include "NAM/dsp.h"
 #include "NAM/get_dsp.h"
+#include "NAM/linear.h"
+#include "NAM/lstm.h"
+#include "NAM/model_config.h"
+#include "NAM/sequential.h"
 #include "NAM/slimmable.h"
+#include "NAM/wavenet/model.h"
 
 namespace ptone {
 
@@ -71,9 +79,34 @@ void HalfBand::up(const float* in, float* out, int n) {
 // ---------- NamStage ----------
 NamStage::~NamStage() = default;
 
+namespace {
+/// NAM 모델 종류(WaveNet·LSTM·SlimmableContainer …)를 꼭 등록.
+/// NAM은 각 .cpp 안의 static 변수로 스스로 등록하는데, 아이폰 빌드(정적 라이브러리)는 아무도 부르지 않는
+/// .cpp 조각을 통째로 빼 버려서 등록도 같이 사라짐 → "No config parser registered for architecture: SlimmableContainer"
+/// (2026-12-22 아이폰에서 발견). 여기서 함수 이름을 직접 불러 조각이 꼭 들어가게 하고, 빠졌으면 직접 등록함.
+void ensureArchitectures() {
+  static std::once_flag once;
+  std::call_once(once, [] {
+    struct Arch {
+      const char* name;
+      nam::ConfigParserFunction parse;
+    };
+    const Arch all[] = {
+        {"WaveNet", nam::wavenet::create_config},      {"LSTM", nam::lstm::create_config},
+        {"ConvNet", nam::convnet::create_config},      {"Linear", nam::linear::create_config},
+        {"SlimmableContainer", nam::container::create_config}, {"Sequential", nam::sequential::create_config},
+    };
+    auto& reg = nam::ConfigParserRegistry::instance();
+    for (const auto& a : all)
+      if (!reg.has(a.name)) reg.registerParser(a.name, a.parse);
+  });
+}
+}  // namespace
+
 std::unique_ptr<NamStage> NamStage::load(const std::string& path, bool lite, double engineRate, std::string& err) {
   std::unique_ptr<NamStage> s(new NamStage());
   try {
+    ensureArchitectures();
     nam::DspLoadOptions opts;
     opts.prewarm = false;
     s->dsp_ = nam::get_dsp(std::filesystem::path(path), opts);

@@ -1,5 +1,5 @@
 // 녹음 메트로놈: 녹음 전 카운트인(예비 마디) + 녹음하는 동안에도 울리기(켜기/끄기).
-// 박자표(2/4~7/4)·한 박 쪼개기(8분·셋잇단·16분·6연음)·소리·크기는 메트로놈 탭과 같은 계산(metronome.ts)을 씀.
+// 박자표(2/4~7/4)·한 박 쪼개기(8분·3연음·16분·6연음)·소리·크기는 메트로놈 탭과 같은 계산(metronome.ts)을 씀.
 // 화면·소리와 분리해서 테스트하기 쉽게 만듦.
 import {
   clickTimes, renderLoop, SOUNDS, SUBDIVISIONS, synthClick, TIME_SIGNATURES, RENDER_RATE,

@@ -136,19 +136,21 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     setReport((p) => ({ ...p, irOk: uri ? ok : undefined }));
   };
 
-  const setSlot = (slot: Slot, id: string | null, lite: boolean) => {
+  // turnOn: 보관함에서 새 파일을 골랐을 때는 '녹음할 때 Rig 소리로 녹음'도 켬
+  // (사용자: NAM을 골랐는데 녹음은 쌩소리 → 기본값이 꺼져 있어서였음)
+  const setSlot = (slot: Slot, id: string | null, lite: boolean, turnOn = false) => {
     const key = slot === 0 ? 'namA' : 'namB';
-    onChange({ ...rig, [key]: { id, lite } });
+    onChange({ ...rig, [key]: { id, lite }, ...(turnOn ? { on: true } : {}) });
     reloadNam(slot, id, lite);
   };
-  const setIr = (id: string | null) => {
-    onChange({ ...rig, irId: id });
+  const setIr = (id: string | null, turnOn = false) => {
+    onChange({ ...rig, irId: id, ...(turnOn ? { on: true } : {}) });
     reloadIr(id);
   };
   const onPick = (it: LibItem) => {
     if (!picking) return;
-    if (it.kind === 'nam' && picking.slot !== undefined) setSlot(picking.slot, it.id, (picking.slot === 0 ? rig.namA : rig.namB).lite);
-    if (it.kind === 'ir') setIr(it.id);
+    if (it.kind === 'nam' && picking.slot !== undefined) setSlot(picking.slot, it.id, (picking.slot === 0 ? rig.namA : rig.namB).lite, true);
+    if (it.kind === 'ir') setIr(it.id, true);
     setPicking(null);
   };
 

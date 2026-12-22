@@ -19,6 +19,11 @@ for src in $(find "$ios/third_party/NAM" -name '*.cpp' | sort); do
   [ -f "$obj" ] || c++ "${flags[@]}" -c "$src" -o "$obj"
 done
 objs=("$build"/NAM_*.o)
+# 아이폰처럼 정적 라이브러리(.a)로 묶어서 연결: 아무도 부르지 않는 조각은 빠짐
+# (예전엔 .o를 통째로 넣어서, 아이폰에서만 생기던 "No config parser registered for architecture" 문제를 못 잡았음)
+rm -f "$build/libnam.a"
+ar rcs "$build/libnam.a" "${objs[@]}"
+objs=("$build/libnam.a")
 
 c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
 c++ "${flags[@]}" -Wall -Wextra -o "$out/rig_dsp_test" "$here/rig_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
