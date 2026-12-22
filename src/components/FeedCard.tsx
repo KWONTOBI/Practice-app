@@ -9,7 +9,7 @@ import { availableDislikes, type Reaction, type ReactionStats } from '../feedbac
 import { describeGoal } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
 import {
-  allowedChoices, fromServerVisibility, REPORT_REASONS, type FeedPost, type ReportReason, type ShareVisibility,
+  allowedChoices, CONTACT_EMAIL, fromServerVisibility, REPORT_REASONS, type FeedPost, type ReportReason, type ShareVisibility,
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, crayonPalette, wobbly } from '../theme';
@@ -184,7 +184,8 @@ export function FeedCard(p: {
           <CText style={s.counts}>
             {t('👍 {likes} · 👎 {dislikes} (👎는 나만 보여요)', { likes: post.likeCount, dislikes: post.dislikeCount ?? 0 })}
           </CText>
-          {post.hidden && <CText style={s.note}>{t('🙈 신고가 여러 번 들어와 잠시 숨겨졌어요. 운영자가 24시간 안에 확인할게요.')}</CText>}
+          {/* 숨겨진 이유는 여러 가지라 (신고·운영자·정지) 이유를 적지 않음 */}
+          {post.hidden && <CText style={s.note}>{t('🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}', { email: CONTACT_EMAIL })}</CText>}
         </>
       ) : null}
 

@@ -177,21 +177,44 @@
    2. `supabase/migrations/20261222000100_sharing_base.sql`
    3. `supabase/migrations/20261222000200_sharing_social.sql`
    4. `supabase/migrations/20261222000300_sharing_ops.sql`
+   - 파일마다 혼자서도 권한이 맞게 되어 있어서, 나중에 **한 파일만 다시 실행해도** 앱이 멈추지 않아요 (여러 번 실행해도 안전)
+   - ⚠️ **1.0 때 이미 000을 실행한 서버**: 그때의 000은 낡았어요. 100이 프로필 보기 정책은 고쳐 주지만, `delete_my_account`의 옛 오류 문장(`'not signed in'`)은 **고친 000을 다시 실행해야만** 고쳐져요 → 위 1번부터 그대로 실행하세요
 2. ⬜ Database → Extensions에서 **pg_cron** 켜기 → 300 파일을 **한 번 더** 실행 (매일 자동 정리 등록)
+   - 매일 정리가 하는 일: 올리다 만 글(24시간), 시간이 지난 보호자 토큰, 횟수 기록(2일), 가입 안 마친 계정, **신고 기록(1년)**, **로그인 기록(90일)**
+   - ⚠️ 로그인 기록 정리는 이 매일 정리(pg_cron) 안에서만 돌아요. `auth.audit_log_entries` 표가 없거나 지울 권한이 없으면 **아무 말 없이 건너뛰어요** → 8-3에서 확인
 3. ⬜ (선택) **신고 알림**: Extensions에서 **pg_net** 켜기 → Vault 화면(Add new secret)에 이름 `report_webhook_url`, 값은 Discord 채널 웹훅 주소 → 앱에서 시험 신고 1번 → Discord에 "새 신고"가 오는지
    - ⚠️ 웹훅 주소는 비밀번호와 같아요. 코드·깃·채팅에 적지 말고 Vault 화면에만
-4. ⬜ Storage → 버킷 `recordings` 확인: Public **꺼짐**, 파일 한도 20MB, 허용 형식 `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm`
+4. ⬜ Storage → 버킷 `recordings` 확인: Public **꺼짐**, 파일 한도 **16MB (16777216 바이트)**, 허용 형식 `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm`
 5. ⬜ Authentication 설정
    - Rate Limits: **이메일 발송 한도 올리기** (보호자 흐름은 메일이 2통: 보호자 + 아이). Gmail 하루 약 500통 한도도 함께 생각 (4번 표)
    - 이메일 인증번호(Email OTP) 만료: **600초(10분) 이하**
    - **익명 로그인(Anonymous sign-ins) 꺼짐**
+   - ⬜ **Sign In / Providers → Email**: **Confirm email 켜짐**, **Secure email change 켜짐** (꺼져 있으면 남의 부모 이메일로 확인 없이 계정을 만들어 보호자 동의를 흉내 낼 수 있어요 — SQL로는 못 막음, RLS-1)
+     - 확인: 터미널에서 아래를 실행 → 결과에 `"mailer_autoconfirm":false`가 있어야 해요. `<프로젝트 주소>`·`<anon 키>`는 대시보드 Settings → API에서 보고 **터미널에만** 붙여넣기 (문서·깃·채팅에 적지 않기)
+       ```bash
+       curl -s https://<프로젝트 주소>.supabase.co/auth/v1/settings -H "apikey: <anon 키>"
+       ```
+     - (선택) SQL Editor: 하루 넘게 이메일 확인이 안 된 계정이 0개인지
+       ```sql
+       select count(*) from auth.users where email_confirmed_at is null and created_at < now() - interval '1 day';
+       ```
+   - ⬜ **Audit Logs → "Write audit logs to the database" 끄기** (로그인 기록에 이메일이 그대로 남아서, 계정을 지워도 남아요 — LOG-1). 끈 뒤 **이미 쌓인 기록을 한 번 지우기**:
+     ```sql
+     delete from auth.audit_log_entries;
+     ```
+     권한 오류가 나면 `select has_table_privilege('postgres','auth.audit_log_entries','DELETE');` 결과를 적어 두고 (false면 매일 정리도 이 기록을 못 지워요) Supabase에 문의
 6. ⬜ **메일 템플릿 2개**(Magic link, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
    - 시험 ①: 한 번도 안 쓴 이메일로 보호자 흐름 → 메일에 노란 "보호자 동의" 상자(동의 내용 요약)가 보이는지
    - 시험 ②: 보통 로그인 메일에는 노란 상자가 없고, 맨 아래 "자녀의 가입 동의를 위해…" 한 줄만 있는지
-7. ⬜ 금칙어 더 넣기 (처음엔 '운영자', '관리자'만): 낱말마다 한 줄, 소문자, 2~30자
+7. ⬜ 금칙어 더 넣기 (처음엔 '운영자', '관리자'만): 낱말마다 한 줄, 2~30자 (모양 맞추기·소문자는 함수가 알아서)
    ```sql
    select private.mod_add_banned_term('낱말');
    ```
+   - ⬜ **언어마다 기본 욕설·혐오 표현 목록 넣기** (앱이 14개 언어: 한국어·영어·일본어·중국어·스페인어·러시아어·포르투갈어·힌디어·독일어·프랑스어·네덜란드어·이탈리아어·인도네시아어·태국어). 목록을 고르는 건 **주인·내용 작업**이에요 (Apple 1.2 "걸러 내는 방법", FILT-1)
+   - ⬜ 먼저 DB 글자 설정 확인 → `lc_ctype`이 UTF-8 로캘(예: `C.UTF-8`, `en_US.UTF-8`), `server_encoding`이 `UTF8`이어야 다른 나라 글자 비교가 맞아요
+     ```sql
+     show lc_ctype; show server_encoding;
+     ```
 
 ### 8-3. 호스팅에서만 확인할 수 있는 것 ⬜ (이 컨테이너 시험으로는 못 봄)
 - ⬜ 계정 둘로 저장소 정책: 남의 폴더에 못 올리는지, 고른 범위(친구·팀·모두)의 사람만 들을 수 있는지
@@ -204,6 +227,20 @@
 - ⬜ 요금제에서 pg_cron·pg_net·Vault를 쓸 수 있는지, 무료 요금제의 저장 용량·전송량 한도
 - ⬜ 익명 로그인 토큰(JWT)의 `is_anonymous` 이름
 - ⬜ 크롬(윈도우)에서 `audio/mp4`로 녹음해 나눈 것이 아이폰에서 재생되는지
+- ⬜ **300 다시 실행**(8-2 2번)이 `must be owner` 오류 없이 끝나는지, 그리고 매일 정리가 등록됐는지 (HOSTED-1)
+  ```sql
+  select jobname from cron.job;   -- pp-purge-daily 가 있어야 해요
+  ```
+- ⬜ 앱 쪽 역할의 **시간 제한**(statement_timeout) 확인 — 호스팅은 보통 몇 초(authenticated 8초)라서 너무 느린 요청은 끊겨요 (피드는 글 3만 개에서 1초 안에 끝나게 맞춰 둠)
+  ```sql
+  select rolname, rolconfig from pg_roles where rolname in ('anon','authenticated');
+  ```
+- ⬜ 계정 줄 잠금에 필요한 권한 (쓰기·신고·팀장 넘기기가 `auth.users` 줄을 잠깐 잠금) → `true`여야 해요
+  ```sql
+  select has_table_privilege('postgres','auth.users','UPDATE');
+  ```
+- ⬜ 로그인 기록 정리가 도는지: 다음 날 `select private.purge_all();`을 한 번 실행해 결과의 `audit_logs`가 `null`이 **아닌지** (null이면 표가 없거나 지울 권한이 없어 건너뛴 것)
+- ⬜ (선택, 리눅스 컨테이너에서) 성능 확인: `PGTEST_PERF=1 bash supabase/tests/run.sh` — 글 3만 개 피드 시간
 
 ### 8-4. 출시 7일 전: 문서 공개 (D-7) ⬜
 > 개인정보처리방침 10번·약관 15번 약속: "시행 7일 전에 알려 드립니다". 출시가 늦어져도 괜찮지만(나눔이 꺼져 있으면 서버로 가는 정보가 없음), **출시가 시행일보다 빠르면 안 돼요.**
@@ -212,7 +249,7 @@
 2. ⬜ 이전 버전 보관: `docs/privacy.html` → `docs/privacy-1.0.html`, `docs/terms.html` → `docs/terms-1.0.html` 로 이름 바꾸기 (새 문서 맨 아래 "이전 방침/약관" 링크가 이 이름을 가리킴)
 3. ⬜ 초안을 진짜 이름으로: `docs/privacy-1.1.html` → `docs/privacy.html`, `docs/terms-1.1.html` → `docs/terms.html` (앱의 링크 주소는 그대로라 앱을 고칠 필요 없음)
 4. ⬜ 두 파일에서 맨 위 📝 "초안" 카드 지우기, "[1.1 출시일 — 출시 7일 전에 날짜 적기]"·"[1.1 release date — fill in 7 days before release]" 자리에 날짜 적기
-5. ⬜ `docs/guardian.html`의 시행일 자리 2곳에도 같은 날짜 적기
+5. ⬜ `docs/guardian.html`도: 한국어·영어 맨 위 📝 "초안" 카드 **2개 지우기** (DOC-1), 시행일 자리 2곳에 같은 날짜 적기. 링크는 `privacy.html`·`terms.html` 그대로 (3번 뒤에는 이 이름이 1.1 문서)
 6. ⬜ `docs/index.html` 고치기 (아래 붙여넣을 HTML)
 7. ⬜ 커밋·푸시 → 1~2분 뒤 https://kwontobi.github.io/Practice-app/privacy.html · terms.html · guardian.html 이 열리는지 확인
 
@@ -240,7 +277,7 @@
 <h3>내 글이 숨겨졌다고 나와요</h3>
 <p>서로 다른 3명이 신고한 글은 자동으로 숨겨져요 (만 14세 미만의 글은 "어린이 안전 위협" 신고 1번에 숨겨져요). 운영자가 24시간 안에 확인해서 문제가 없으면 다시 보이게 하고, 그 뒤로는 신고만으로 다시 숨겨지지 않아요. 생각이 다르면 아래 이메일로 알려 주세요.</p>
 <h3>보호자 동의를 철회하고 싶어요</h3>
-<p>동의할 때 쓴 보호자 이메일로 아래 주소에 "보호자 동의 철회"라고 보내 주세요. 확인하면 자녀의 나눔을 바로 멈추고, 7일 안에 자녀의 계정과 녹음을 지워요. 폰의 목표·녹음은 그대로예요. 자세한 내용: <a href="guardian.html">보호자 동의 안내</a></p>
+<p>동의할 때 쓴 보호자 이메일로 아래 주소에 "보호자 동의 철회"라고 보내 주세요. 확인하면 자녀의 나눔을 바로 멈추고(자녀가 그사이 만 14세가 지났어도 같아요), 7일 안에 자녀의 계정과 녹음을 지워요. 폰의 목표·녹음은 그대로예요. 자세한 내용: <a href="guardian.html">보호자 동의 안내</a></p>
 <h3>나이를 잘못 골랐어요</h3>
 <p>아이가 다시 고르지 못하게 앱에서는 나이를 바꿀 수 없어요. 아래 이메일로 알려 주시면 확인한 뒤 방법을 안내해 드려요. 만 14세 미만인데 14세 이상으로 가입했다면 보호자께서 알려 주세요. 계정을 지우거나 보호자 동의를 받도록 도와드려요.</p>
 ```
@@ -274,7 +311,7 @@
 <h3>My post says it is hidden</h3>
 <p>A post reported by 3 different people is hidden automatically (a post by a child under 14 is hidden after one "Threat to child safety" report). We review it within 24 hours and show it again if there is no problem; after that, reports alone won't hide it again. If you disagree, email us.</p>
 <h3>I want to withdraw guardian consent</h3>
-<p>From the guardian email you used to consent, send "Withdraw guardian consent" to the address below. Once we confirm, we stop your child's sharing right away and delete the child's account and recordings within 7 days. Goals and recordings on the phone stay. Details: <a href="guardian.html">Guardian Consent</a></p>
+<p>From the guardian email you used to consent, send "Withdraw guardian consent" to the address below. Once we confirm, we stop your child's sharing right away (even if the child has turned 14 since) and delete the child's account and recordings within 7 days. Goals and recordings on the phone stay. Details: <a href="guardian.html">Guardian Consent</a></p>
 <h3>I chose the wrong age</h3>
 <p>So that children can't change it, the age can't be changed in the app. Email us and we'll help. If a child under 14 signed up as 14 or older, a guardian should let us know; we'll delete the account or help get guardian consent.</p>
 ```
@@ -341,11 +378,30 @@ select * from private.mod_orphan_files;
    ```sql
    select * from private.mod_withdraw_consent('보호자@메일');
    ```
-3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기
+3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기 (이미 받아 간 재생 링크는 최대 1시간 동안 살아 있어서, 파일을 지워야 확실히 멈춰요 — RLS-2. 숨긴 글도 마찬가지)
 4. 계정 지우기 (팀은 자동으로 다음 팀원에게 넘어감)
    ```sql
    delete from auth.users where id = '<child_id>';
    ```
 5. 보호자에게 끝났다고 답장
 
-- ❓ **나이 정정 문의를 어떻게 처리할지 정하기**: 가입 전에는 나이가 폰에만 있어서 운영자가 못 바꿔요. 가입 뒤에는 `private.member_status.minor_until`을 고칠 수 있지만, 본인·보호자 확인 방법이 필요해요
+- 철회는 자녀가 만 14세가 지나도 계속 나눔을 막아요 (WD-1). **계정을 아직 안 지웠는데, 이제 만 14세가 지난 본인이 계속 쓰고 싶다고 하면**: 본인 이메일에서 온 요청인지 확인한 뒤 철회 기록을 지우기 (만 14세 미만이면 하지 말 것 — 보호자 동의가 다시 필요)
+  ```sql
+  select minor_until from private.member_status where user_id = '<child_id>';   -- 오늘보다 앞선 날짜인지 확인
+  delete from private.guardian_consents where child_id = '<child_id>';
+  ```
+
+**약관·보호자 동의서 버전을 올릴 때 (예: 1.1 → 1.2)** — 순서가 바뀌면 옛 앱 사용자가 갇혀요. 자세히: `supabase/SHARING.md` §A.1
+1. 새 버전을 아는 앱을 먼저 만들어 심사·배포 준비 (`TERMS_VERSION`)
+2. **앱을 내기 전에** 서버가 두 버전을 다 받게 하기
+   ```sql
+   insert into private.settings (key, value) values ('terms_versions_accepted', '1.1,1.2')
+     on conflict (key) do update set value = excluded.value;
+   ```
+   (이 줄 없이 새 앱을 내면 새 앱의 가입·동의가 "앱을 최신 버전으로 업데이트해 주세요"로 막혀요)
+3. 새 앱이 퍼진 뒤 지금 버전 바꾸기: `update private.settings set value='1.2' where key='terms_version';` → 1.1 회원은 다시 동의 화면, 옛 앱은 "업데이트해 주세요" 화면 (연습 기능은 그대로)
+4. 한참 뒤 옛 버전 빼기: `update private.settings set value='1.2' where key='terms_versions_accepted';`
+- 보호자 동의서는 같은 순서로 `consent_version` / `consent_versions_accepted`
+- 문서(`docs/terms.html` 등)도 7일 전 공지 (8-4와 같게)
+
+- ❓ **나이 정정 문의를 어떻게 처리할지 정하기**: 앱에서는 나이를 다시 고를 수 없어요(보호자 화면에서도 잠김). 가입 전에는 나이가 폰에만 있어서 운영자가 못 바꿔요. 가입 뒤에는 `private.member_status.minor_until`을 고칠 수 있지만, 본인·보호자 확인 방법이 필요해요

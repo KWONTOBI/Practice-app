@@ -10,14 +10,18 @@ import type { Msg } from '../i18n/messages.ts';
 export const TERMS_VERSION = '1.1'; // = private.settings terms_version
 export const CONSENT_VERSION = 'guardian-1'; // = consent_version
 export const BUCKET = 'recordings';
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // = 20971520
-export const MAX_DURATION_SEC = 900;
+export const MAX_UPLOAD_BYTES = 16 * 1024 * 1024; // = 16777216 (서버 버킷·finish_post 와 같음)
+export const MAX_DURATION_SEC = 900; // 15분 (넘으면 폰에서 거절)
+export const MAX_GOAL_AGE_DAYS = 365; // 이보다 오래된 목표는 못 나눔 (서버는 UTC 기준 366일 → 하루 여유)
 export const DETAIL_VALUE_MAX = 100;
 export const INSTRUMENT_SERVER_MAX = 20;
 export const FEED_PAGE = 20;
 export const FEED_MAX_LIMIT = 50; // 서버 get_feed 가 한 번에 주는 최대 개수
+// 재생 주소: 기본 30분짜리. 받아 둔 주소는 "앞으로 들을 시간 + 1분" 넘게 남았을 때만 다시 씀 (urlUsable).
+// 앞으로 들을 시간을 모르면 15분(가장 긴 녹음, 1배속)으로 봄. 느리게 듣거나 오래 멈췄다 들으면 그만큼 새 주소를 받음
 export const SIGNED_URL_SEC = 1800;
-export const URL_REUSE_MS = 10 * 60 * 1000; // 10분 + 녹음 15분 < 30분
+export const MAX_SIGNED_URL_SEC = 3600; // 0.5배속으로 15분 녹음을 들어도 끊기지 않게, 필요하면 1시간까지
+export const URL_MARGIN_SEC = 60;
 export const RPC_TIMEOUT_MS = 15000; // 업로드에는 타임아웃 없음
 export const CONSENT_TOKEN_MS = 30 * 60 * 1000;
 export const LOCAL_AGE_KEY = 'practice-app/share-age/v1';
@@ -81,6 +85,20 @@ export function minorUntil(birthYm: string): string | null {
   return `${y}-${pad2(mo)}-01`;
 }
 
+/** minorUntil 의 반대: 제한이 풀리는 날 → 태어난 해·달 'YYYY-MM' (14년 1개월 앞). '2027-01-01' → '2012-12'. 이상하면 null
+ *  폰에 저장한 만 14세 미만 답을 보호자 화면에 그대로 보여 줄 때 씀 (아이가 나이를 다시 못 고르게) */
+export function birthYmFromMinorUntil(minorUntilDate: string): string | null {
+  if (!DATE_RE.test(minorUntilDate)) return null;
+  let y = Number(minorUntilDate.slice(0, 4)) - 14;
+  let mo = Number(minorUntilDate.slice(5, 7)) - 1;
+  if (mo < 1 || mo > 11) {
+    if (mo !== 0) return null; // 13월 같은 이상한 달
+    mo = 12;
+    y -= 1;
+  }
+  return `${y}-${pad2(mo)}`;
+}
+
 /** 오늘 만 14세 미만인가 (today < minorUntil) */
 export function isMinorOn(minorUntilDate: string | null, today: string): boolean {
   return minorUntilDate !== null && today < minorUntilDate;
@@ -121,6 +139,21 @@ export function parseStoredToken(raw: string | null, now: string): StoredToken |
   const at = Date.parse(now);
   if (!Number.isFinite(exp) || !Number.isFinite(at) || exp <= at) return null;
   return { token: v.token, expiresAt: v.expiresAt };
+}
+
+/**
+ * 나눔 약속(가입) 때 서버에 보낼 보호자 토큰.
+ * - 만 14세 미만 답: 폰에서 시간이 지나 보여도 저장된 토큰을 그대로 보냄 (서버가 판단). 토큰이 아예 없으면 가입하지 않음
+ *   → 절대 토큰 없이(null) 가입하지 않음 (서버는 토큰이 없으면 어른으로 만듦)
+ * - 만 14세 이상 답: 아직 유효한 토큰만, 없으면 null
+ * - 나이 답이 없음: 가입하지 않음 (나이 단계부터)
+ */
+export function registerToken(
+  localAge: LocalAge | null, token: StoredToken | null, today: string, nowMs: number,
+): { token: string | null } | { error: 'consent_invalid' | 'age_missing' } {
+  if (!localAge) return { error: 'age_missing' };
+  if (isMinorOn(localAge.minorUntil, today)) return token ? { token: token.token } : { error: 'consent_invalid' };
+  return { token: token && Date.parse(token.expiresAt) > nowMs ? token.token : null };
 }
 
 // ── 녹음 파일 형식 ─────────────────────────────────────────
@@ -174,6 +207,7 @@ export type CreatePostArgs = {
   p_team_id: string | null;
   p_audio_ext: 'm4a' | 'webm';
   p_duration_sec: number | null;
+  p_replace: boolean; // 이미 나눈 글을 새 녹음으로 바꾸기 (서버가 새 글을 다 올린 뒤 옛 글을 지움)
 };
 
 /** 상세 정보: 종류에 맞는 칸만, 값마다 앞뒤 공백 정리·100자 자르기, 빈 값은 뺌. 없으면 {} */
@@ -188,8 +222,23 @@ function serverDetails(type: string, d: GoalDetails | undefined): GoalDetails {
   return out;
 }
 
-/** 목표 → create_post 인자. 보낼 수 없으면 안내 문구(Msg) */
-export function postArgs(goal: Goal, choice: ShareVisibility, teamId: string | null, kind: AudioKind): CreatePostArgs | Msg {
+/** 'YYYY-MM-DD' 에서 n일 전 (UTC로 셈: 날짜만 다룸) */
+function daysBefore(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) - n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 이 날짜의 목표를 나눌 수 있나: 오늘(폰 날짜)보다 365일 넘게 오래되면 안 됨. 날짜가 이상하면 false */
+export function canShareGoalDate(date: string, today: string): boolean {
+  if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return false;
+  if (!DATE_RE.test(today) || Number.isNaN(Date.parse(today))) return true; // 오늘을 모르면 서버가 판단
+  return date >= daysBefore(today, MAX_GOAL_AGE_DAYS);
+}
+
+/** 목표 → create_post 인자. 보낼 수 없으면 안내 문구(Msg). today = 폰의 오늘 (dayKey) */
+export function postArgs(
+  goal: Goal, choice: ShareVisibility, teamId: string | null, kind: AudioKind, today: string, replace = false,
+): CreatePostArgs | Msg {
   if (!goal.recordingUri) return msg('녹음을 찾을 수 없어요. 다시 녹음해 주세요');
   const visibility = toServerVisibility(choice);
   if (!visibility) return msg('입력한 내용을 다시 확인해 주세요');
@@ -197,7 +246,11 @@ export function postArgs(goal: Goal, choice: ShareVisibility, teamId: string | n
   const title = tidy(goal.title, TITLE_SERVER_MAX);
   const instrument = tidy(goal.instrument, INSTRUMENT_SERVER_MAX);
   if (!title || !instrument || !CLIENT_GOAL_ID_RE.test(goal.id)) return msg('입력한 내용을 다시 확인해 주세요');
+  if (!DATE_RE.test(goal.date) || Number.isNaN(Date.parse(goal.date))) return msg('입력한 내용을 다시 확인해 주세요');
+  if (!canShareGoalDate(goal.date, today)) return msg('1년보다 오래된 목표는 나눌 수 없어요');
   const sec = typeof goal.recordingSec === 'number' && Number.isFinite(goal.recordingSec) ? Math.round(goal.recordingSec) : null;
+  // 15분이 넘는 녹음은 거절. 길이를 모르는 옛 녹음(1.0)·이상한 값(0초 이하)만 null 로 보냄
+  if (sec !== null && sec > MAX_DURATION_SEC) return msg('녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요');
   // 서버는 종류를 교재·앨범·곡·릭·기타 다섯 개만 받음 → 직접 입력한 종류(예: 스케일)는 '기타'로 보냄
   const type = (GOAL_TYPES as readonly string[]).includes(goal.type) ? goal.type : '기타';
   return {
@@ -210,7 +263,8 @@ export function postArgs(goal: Goal, choice: ShareVisibility, teamId: string | n
     p_visibility: visibility,
     p_team_id: visibility === 'team' ? teamId : null,
     p_audio_ext: kind.ext,
-    p_duration_sec: sec !== null && sec >= 1 && sec <= MAX_DURATION_SEC ? sec : null,
+    p_duration_sec: sec !== null && sec >= 1 ? sec : null,
+    p_replace: replace,
   };
 }
 
@@ -285,8 +339,25 @@ export function parseSharingStatus(row: unknown): SharingStatus | null {
 }
 
 export type GateStep =
-  | 'server_off' | 'loading' | 'error' | 'age' | 'guardian' | 'login' | 'register' | 'terms'
+  | 'server_off' | 'loading' | 'update_app' | 'error' | 'age' | 'guardian' | 'login' | 'register' | 'terms'
   | 'profile' | 'suspended' | 'consent_withdrawn' | 'ready';
+
+/** 버전 비교 ('1.10' > '1.9'). 점(.)으로 나눠 앞에서부터: 둘 다 숫자면 숫자로, 아니면 글자로. 빈 칸은 '0'. 음수·0·양수 */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.trim().split('.');
+  const pb = b.trim().split('.');
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? '0';
+    const y = pb[i] ?? '0';
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const d = Number(x) - Number(y);
+      if (d !== 0) return d > 0 ? 1 : -1;
+    } else if (x !== y) {
+      return x > y ? 1 : -1;
+    }
+  }
+  return 0;
+}
 
 /** 정지가 아직 안 끝났나. 'infinity'(영구)처럼 날짜로 못 읽으면 정지로 봄 */
 function stillSuspended(until: string | null, now: string): boolean {
@@ -297,13 +368,18 @@ function stillSuspended(until: string | null, now: string): boolean {
   return !Number.isFinite(at) || end > at;
 }
 
-/** 지금 나눔 준비가 어느 단계인지 (§B.3 게이트 순서) */
+/**
+ * 지금 나눔 준비가 어느 단계인지 (§B.3 게이트 순서)
+ * - appOutdated: 서버가 'app_outdated'(이 앱의 약관·동의 버전을 더 안 받음)라고 한 적이 있음 → 앱 업데이트 안내
+ * - 로그인했고 서버가 '가입함'이라고 하면 폰의 나이 답·토큰과 상관없이 회원 단계로 감 (가입한 아이가 다시 로그인하는 경우)
+ */
 export function sharingGate(i: {
-  configured: boolean; authReady: boolean; signedIn: boolean; status: SharingStatus | null;
+  configured: boolean; authReady: boolean; appOutdated: boolean; signedIn: boolean; status: SharingStatus | null;
   statusError: boolean; localAge: LocalAge | null; consentToken: string | null; today: string; now: string;
 }): GateStep {
   if (!i.configured) return 'server_off';
   if (!i.authReady) return 'loading';
+  if (i.appOutdated) return 'update_app';
   if (!i.signedIn || i.status?.registered === false) {
     if (!i.localAge) return 'age';
     if (isMinorOn(i.localAge.minorUntil, i.today) && !i.consentToken) return 'guardian';
@@ -314,7 +390,8 @@ export function sharingGate(i: {
   if (!i.status) return 'loading';
   if (stillSuspended(i.status.suspendedUntil, i.now)) return 'suspended';
   if (!i.status.consentOk) return 'consent_withdrawn';
-  if (!i.status.termsOk) return 'terms';
+  // 서버 약관이 이 앱보다 새것이면 이 앱으로는 동의할 수 없음 → 업데이트
+  if (!i.status.termsOk) return compareVersions(i.status.currentTerms, TERMS_VERSION) > 0 ? 'update_app' : 'terms';
   if (!i.status.hasProfile) return 'profile';
   return 'ready';
 }
@@ -478,9 +555,21 @@ export function applyServerStats(
   return { ...goal, share: { ...share, visibility, teamId: s.teamId, status } };
 }
 
-/** 받아 둔 재생 주소를 다시 써도 되나 (10분 안) */
-export function urlFresh(e: { url: string; at: number } | undefined, now: number): boolean {
-  return !!e && now - e.at < URL_REUSE_MS;
+/** 받아 둔 재생 주소: expiresAt = 끝나는 시각(ms) */
+export type CachedUrl = { url: string; expiresAt: number };
+
+/** 앞으로 들을 시간(초). 이상한 값이면 15분 (가장 긴 녹음, 1배속) */
+const needOf = (needSec: number | undefined) =>
+  typeof needSec === 'number' && Number.isFinite(needSec) && needSec >= 0 ? needSec : MAX_DURATION_SEC;
+
+/** 받아 둔 재생 주소를 다시 써도 되나: 앞으로 들을 시간(needSec) + 1분보다 더 남았을 때만 */
+export function urlUsable(e: CachedUrl | undefined, nowMs: number, needSec?: number): boolean {
+  return !!e && e.expiresAt - nowMs >= (needOf(needSec) + URL_MARGIN_SEC) * 1000;
+}
+
+/** 새로 받을 재생 주소의 길이(초): 기본 30분, 앞으로 들을 시간이 길면 그만큼 (1시간까지) */
+export function signedUrlSec(needSec?: number): number {
+  return Math.min(MAX_SIGNED_URL_SEC, Math.max(SIGNED_URL_SEC, Math.ceil(needOf(needSec)) + 2 * URL_MARGIN_SEC));
 }
 
 // ── 신고 ──────────────────────────────────────────────────

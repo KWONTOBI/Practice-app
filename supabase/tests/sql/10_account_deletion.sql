@@ -51,10 +51,16 @@ select test.eq((select owner_id from public.teams where id = :'tx_t'), test.uid(
 select test.eq((select count(*)::int from public.team_members where team_id = :'tx_t'), 2, '남은 팀원 2명');
 select test.ok(not exists (select 1 from public.teams where id = :'tsolo_t'), '혼자 팀 삭제');
 select test.eq((select owner_id from public.teams where id = :'tw_t'), test.uid('dw'), '남의 팀 그대로');
--- 신고: dx 가 한 신고는 reporter_id null 로 남고, dx 를 향한 신고는 사라짐
+-- 신고: dx 가 한 신고는 reporter_id null 로 남고, dx 를 향한 신고도 남음 (대상 null + 닉네임·탈퇴 시각, 1년 뒤 정리)
 select test.eq((select count(*)::int from public.reports where reporter_id is null and post_id = :'yp2_p'), 1, 'dx 가 한 글 신고 남음 (신고자 null)');
 select test.eq((select count(*)::int from public.reports where reporter_id is null and target_user_id = test.uid('dz')), 1, 'dx 가 한 사람 신고 남음');
-select test.ok(not exists (select 1 from public.reports where target_user_id = test.uid('dx')), 'dx 를 향한 신고는 사라짐');
+select test.ok(not exists (select 1 from public.reports where target_user_id = test.uid('dx')), 'dx id 는 신고에 안 남음');
+select test.eq((select count(*)::int from public.reports r
+                where r.reporter_id = test.uid('dy') and r.target_user_id is null and r.target_nickname = 'dx'
+                  and r.target_deleted_at is not null and r.post_id is null and r.post_title is not null), 1,
+               'dx 를 향한 신고는 남음 (닉네임·제목·탈퇴 시각)');
+select test.ok(exists (select 1 from private.mod_open_reports where target_user_id is null and author_nickname = 'dx'
+                         and target_deleted_at is not null and reporters = 1), '운영자 목록에도 남음');
 -- 파일 줄: 주인 표시 null (파일 자체는 운영자가 지움 → mod_orphan_files 에 나옴)
 select test.eq((select count(*)::int from storage.objects where name like test.uid('dx')::text || '/%'), 3, 'dx 파일 줄 3개 남음');
 select test.ok(not exists (select 1 from storage.objects where owner = test.uid('dx') or owner_id = test.uid('dx')::text), '파일 주인 표시 null');

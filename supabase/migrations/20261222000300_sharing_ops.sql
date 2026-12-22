@@ -13,6 +13,11 @@ as $$
 begin
   -- 팀장인 팀은 가장 오래된 팀원에게 넘김 (혼자면 팀 삭제)
   perform private.hand_over_teams(old.id);
+  -- 이 사람을 향한 신고는 남김: 탈퇴 시각과 닉네임을 적어 둠 (target_user_id 는 FK 가 null 로 바꿈). 1년 뒤 purge_all 이 지움
+  update public.reports r
+  set target_deleted_at = now(),
+      target_nickname = coalesce(r.target_nickname, (select pr.nickname from public.profiles pr where pr.id = old.id))
+  where r.target_user_id = old.id and r.target_deleted_at is null;
   -- 남은 녹음 파일 줄의 주인 표시를 비움 (예전 프로젝트의 owner FK 때문에 삭제가 실패하지 않게. UPDATE 라서 삭제 금지 장치에 안 걸림)
   update storage.objects o set owner = null, owner_id = null
   where o.bucket_id = 'recordings' and (o.owner = old.id or o.owner_id = old.id::text);
@@ -21,8 +26,8 @@ end;
 $$;
 revoke all on function private.on_auth_user_delete() from public, anon, authenticated;
 
-drop trigger if exists on_auth_user_delete on auth.users;
-create trigger on_auth_user_delete before delete on auth.users
+-- create or replace trigger: auth.users 주인이 아니어도 TRIGGER 권한만으로 됨 (호스팅 Supabase 에서 drop trigger 가 막힐 때 대비)
+create or replace trigger on_auth_user_delete before delete on auth.users
   for each row execute function private.on_auth_user_delete();
 
 -- ② 자동 정리 (매일): 지운 개수를 돌려줌
@@ -36,6 +41,8 @@ declare
   n_tokens int;
   n_rates int;
   n_users int;
+  n_reports int;
+  n_logs int;
 begin
   -- 24시간 지난 '업로드 중' 초안 (올라간 파일은 운영 뷰 mod_orphan_files 에 나타남)
   delete from public.posts x where x.status = 'uploading' and x.created_at <= now() - interval '24 hours';
@@ -47,14 +54,42 @@ begin
   delete from private.rate_events r where r.at <= now() - interval '2 days';
   get diagnostics n_rates = row_count;
   -- 나눔 가입도 프로필도 없는 계정: 보호자 임시 계정은 1일, 그 밖은 7일 지나면 삭제
-  delete from auth.users u
-  where not exists (select 1 from private.member_status m where m.user_id = u.id)
-    and not exists (select 1 from public.profiles p where p.id = u.id)
-    and u.created_at <= now() - case when u.raw_user_meta_data ->> 'guardian_only' = 'true'
-                                     then interval '1 day' else interval '7 days' end;
+  --   지금 다른 곳에서 잡고 있는 계정(예: 바로 이 순간 가입 중)은 건너뜀 → 다음 날 다시 봄
+  with c as (
+    select u.id from auth.users u
+    where not exists (select 1 from private.member_status m where m.user_id = u.id)
+      and not exists (select 1 from public.profiles p where p.id = u.id)
+      and u.created_at <= now() - case when u.raw_user_meta_data ->> 'guardian_only' = 'true'
+                                       then interval '1 day' else interval '7 days' end
+    for update of u skip locked)
+  delete from auth.users u using c where u.id = c.id;
   get diagnostics n_users = row_count;
+  -- 신고 기록: 신고당한 사람이 탈퇴한 지 1년, 처리(actioned·dismissed)한 지 1년 지난 것
+  delete from public.reports r
+  where (r.target_user_id is null and coalesce(r.target_deleted_at, r.created_at) <= now() - interval '1 year')
+     or (r.status <> 'open' and coalesce(r.resolved_at, r.created_at) <= now() - interval '1 year');
+  get diagnostics n_reports = row_count;
+  -- 로그인 기록(auth.audit_log_entries, 이메일이 들어 있음): 90일 지난 것 + 지운 계정의 것
+  --   표가 없거나 지울 권한이 없으면(호스팅 Supabase 제한 등) 건너뛰고 null (나머지 정리는 그대로)
+  begin
+    if pg_catalog.to_regclass('auth.audit_log_entries') is not null then
+      execute $q$
+        delete from auth.audit_log_entries a
+        where a.created_at <= now() - interval '90 days'
+           or (a.payload ->> 'actor_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+               and not exists (select 1 from auth.users u
+                               where u.id = case when a.payload ->> 'actor_id'
+                                                      ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                                 then (a.payload ->> 'actor_id')::uuid end))
+      $q$;
+      get diagnostics n_logs = row_count;
+    end if;
+  exception when others then
+    n_logs := null;
+  end;
   return jsonb_build_object('drafts', n_drafts, 'guardian_tokens', n_tokens,
-                            'rate_events', n_rates, 'users', n_users);
+                            'rate_events', n_rates, 'users', n_users,
+                            'reports', n_reports, 'audit_logs', n_logs);
 end;
 $$;
 revoke all on function private.purge_all() from public, anon, authenticated;
@@ -62,23 +97,26 @@ revoke all on function private.purge_all() from public, anon, authenticated;
 -- ③ 운영자용 (SQL Editor 에서 postgres 로 실행. 앱은 못 부름)
 
 -- 열린 신고 목록 (오래된 순): select * from private.mod_open_reports;
+--   신고당한 사람이 탈퇴했으면 target_user_id 는 null, 닉네임은 신고 당시 것, target_deleted_at 에 탈퇴 시각 (한 건씩 따로 보임)
 create or replace view private.mod_open_reports with (security_invoker = true) as
 select r.post_id,
        r.kind,
        r.target_user_id,
-       pr.nickname as author_nickname,
+       coalesce(pr.nickname, max(r.target_nickname)) as author_nickname,
        max(r.post_title) as title,
        p.audio_path,
        count(distinct r.reporter_id) as reporters,
        array_agg(distinct r.reason order by r.reason) as reasons,
        min(r.created_at) as oldest_report_at,
-       private.is_minor(r.target_user_id) as author_is_minor
+       private.is_minor(r.target_user_id) as author_is_minor,
+       max(r.target_deleted_at) as target_deleted_at
 from public.reports r
 left join public.posts p on p.id = r.post_id
 left join public.profiles pr on pr.id = r.target_user_id
 where r.status = 'open'
 group by r.post_id, r.kind, r.target_user_id, pr.nickname, p.audio_path,
-         case when r.post_id is null then r.post_title end
+         case when r.post_id is null then r.post_title end,
+         case when r.target_user_id is null then r.id end
 order by min(r.created_at);
 
 -- 숨기기(true) / 숨김 풀기(false, 다시 자동 숨김 안 되게 review_locked)
@@ -167,14 +205,14 @@ end;
 $$;
 revoke all on function private.mod_withdraw_consent(text) from public, anon, authenticated;
 
--- 금칙어 추가 (검사와 같은 방식으로 글자·숫자만 남긴 소문자로 저장)
+-- 금칙어 추가 (검사와 같은 private.norm_text 로 다듬어 저장. 모든 나라 글자 가능: 예 'сука', 'バカ')
 create or replace function private.mod_add_banned_term(p_term text)
 returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
-  v text := lower(regexp_replace(coalesce(p_term, ''), '[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]', '', 'g'));
+  v text := private.norm_text(p_term);
 begin
   if char_length(v) not between 2 and 30 then
     raise exception 'invalid_input';
@@ -241,14 +279,15 @@ revoke all on all sequences in schema private from public, anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 revoke all on all functions in schema private from public, anon, authenticated;
 
--- 앱(로그인한 사람)이 부를 수 있는 서버 함수: 딱 이 32개
+-- 앱(로그인한 사람)이 부를 수 있는 서버 함수: 딱 이 33개
 grant execute on function
   public.register_member(text, text),
   public.accept_terms(text),
   public.create_guardian_consent(text, text),
   public.my_sharing_status(),
-  public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int),
+  public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int, boolean),
   public.finish_post(uuid),
+  public.my_post_for_goal(text),
   public.update_post_audience(uuid, text, uuid),
   public.delete_post(uuid),
   public.my_orphan_files(),

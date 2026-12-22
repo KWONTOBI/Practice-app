@@ -66,10 +66,12 @@ function CheckRow({ checked, onChange, label, disabled }: { checked: boolean; on
 
 /**
  * 보호자 화면.
- * - birthYm: 아이가 나이 단계에서 적은 'YYYY-MM'. 앱이 다시 켜져 잃었으면 null → 보호자가 다시 적음
+ * - birthYm: 폰에 저장한 만 14세 미만 답의 'YYYY-MM' (부모가 저장된 답에서 다시 계산해 줌).
+ *   값이 있으면 고칠 수 없게 보여 주기만 함 (아이가 나이를 다시 고르지 못하게. 잘못 골랐으면 문의 메일로).
+ *   null 은 저장된 답이 없을 때뿐 → 그때만 보호자가 적음
  * - onDone(token): 동의가 끝나 토큰을 받은 순간 바로 부름 (부모가 30분 저장). 그 뒤 이 화면은 "끝났어요" 안내를 보여 줌
  * - onCancel: 보호자 화면 닫기 — [취소], 또는 끝난 뒤 [자녀에게 돌려주기]
- * - onNotMinor: 보호자가 알려 준 나이가 만 14세 이상일 때 (보호자 말이 우선 → 부모가 나이 답을 '14세 이상'으로 바꿈)
+ * - onNotMinor: 보호자 인증번호 확인 뒤 서버가 not_minor(만 14세 이상)라고 했을 때만 부름 (폰에서 먼저 판단하지 않음)
  */
 export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }: {
   birthYm: string | null; onDone: (token: string) => void; onCancel: () => void; onNotMinor: () => void; notify: Notify;
@@ -107,7 +109,7 @@ export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }:
     return r.ym;
   };
 
-  /** 보호자가 알려 준 나이가 만 14세 이상: 동의 없이 가입하면 됨 */
+  /** 서버가 확인한 나이가 만 14세 이상: 동의 없이 가입하면 됨 */
   const notMinor = () => {
     onNotMinor();
     notify(t('보호자가 알려 준 나이로는 만 14세 이상이에요. 보호자 동의 없이 가입할 수 있어요.'));
@@ -115,10 +117,8 @@ export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }:
 
   const send = async (target: string | null) => {
     if (!client) return notify(t('아직 서버가 연결되지 않았어요'));
-    const ym = childYm();
-    if (!ym) return;
-    // 메일을 보내기 전에 폰에서 먼저 확인 (서버도 같은 계산으로 not_minor 를 돌려줌)
-    if (!isMinorYm(ym, dayKey(new Date()))) return notMinor();
+    // 나이는 폰에서 먼저 판단하지 않음: 인증번호 확인 뒤 서버의 not_minor 만 따름 (아이가 나이를 바꿔 동의를 건너뛰지 못하게)
+    if (!childYm()) return;
     if (!target) return notify(t('이메일 주소를 다시 확인해 주세요'), t('예: practice@example.com'));
     setBusy(true);
     try {
@@ -186,7 +186,14 @@ export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }:
       </View>
 
       {birthYm ? (
-        <CText bold style={s.p}>{t('자녀가 알려 준 태어난 해·달: {ym}', { ym: birthYm })}</CText>
+        <View>
+          <CText bold style={s.p}>{t('자녀가 알려 준 태어난 해·달: {ym}', { ym: birthYm })}</CText>
+          {/* 앱에서는 나이를 다시 고를 수 없음 → 잘못 골랐으면 문의 메일로 */}
+          <Pressable onPress={() => { Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => {}); }} accessibilityRole="link"
+            accessibilityLabel={t('나이를 잘못 골랐나요? 문의: {email}', { email: CONTACT_EMAIL })} style={s.contact}>
+            <CText style={s.contactText}>{t('나이를 잘못 골랐나요? 문의: {email}', { email: CONTACT_EMAIL })}</CText>
+          </Pressable>
+        </View>
       ) : (
         <View>
           <Label>{t('자녀의 태어난 해와 달을 적어 주세요')}</Label>
@@ -235,4 +242,6 @@ const s = StyleSheet.create({
   check: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 6 },
   box: { fontSize: 22 },
   checkText: { flex: 1, fontSize: 17, lineHeight: 21 },
+  contact: { minHeight: 44, justifyContent: 'center', marginBottom: 10 },
+  contactText: { fontSize: 16, color: colors.blue, textDecorationLine: 'underline' },
 });

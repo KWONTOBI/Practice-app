@@ -32,11 +32,11 @@ select test.eq(public.my_sharing_status() ->> 'current_terms', '1.1', 'current_t
 select test.throws($$insert into public.profiles (id, nickname, instrument) values (auth.uid(), 'unreg', '드럼')$$,
                    'not_registered', '가입 전 프로필');
 
--- 2) 14세 이상 가입: 성공, 두 번째 already_registered, 틀린 버전 terms_outdated
+-- 2) 14세 이상 가입: 성공, 두 번째 already_registered, 모르는 버전 app_outdated (앱 업데이트 필요)
 select test.user('adult1');
 select test.login('adult1');
-select test.throws($$select public.register_member('1.0')$$, 'terms_outdated', '틀린 약관 버전');
-select test.throws($$select public.register_member(null)$$, 'terms_outdated', '약관 버전 null');
+select test.throws($$select public.register_member('1.0')$$, 'app_outdated', '틀린 약관 버전');
+select test.throws($$select public.register_member(null)$$, 'app_outdated', '약관 버전 null');
 select public.register_member('1.1');
 select test.throws($$select public.register_member('1.1')$$, 'already_registered', '두 번째 가입');
 select test.eq((public.my_sharing_status() ->> 'registered')::boolean, true, 'registered=true');
@@ -70,7 +70,7 @@ insert into auth.users (id, email, raw_user_meta_data)
 values (test.uid('guard1'), 'guard1@example.com', '{"guardian_only": true}');
 select test.login('guard1');
 select test.throws($$select public.create_guardian_consent(to_char(current_date - interval '10 years', 'YYYY-MM'), 'guardian-0')$$,
-                   'invalid_input', '틀린 동의 버전');
+                   'app_outdated', '틀린 동의 버전');
 select test.throws($$select public.create_guardian_consent('2016-13', 'guardian-1')$$, 'invalid_input', '틀린 생년월');
 select test.throws($$select public.create_guardian_consent('1899-05', 'guardian-1')$$, 'invalid_input', '1900년 이전');
 select test.throws($$select public.create_guardian_consent(to_char(current_date + interval '2 months', 'YYYY-MM'), 'guardian-1')$$,
@@ -201,9 +201,15 @@ select test.throws($$select public.get_feed('all')$$, 'consent_withdrawn', '철�
 select test.eq((public.my_sharing_status() ->> 'consent_ok')::boolean, false, '철회 후 consent_ok=false');
 -- 그래도 내 글은 지울 수 있음
 select test.ok(public.delete_post(:'kidw_p') like test.uid('kidw')::text || '/%', '철회 후 내 글 지우기');
--- 제한이 풀린 날 이후에는 동의 없이도 됨
+-- 제한이 풀린 날이 지나도 철회된 동의는 계속 막음 (보호자가 철회하면 바로 멈춤)
 select test.admin();
 update private.member_status set minor_until = current_date where user_id = test.uid('kidw');
+select test.login('kidw');
+select test.throws($$select public.get_feed('mine')$$, 'consent_withdrawn', '제한 풀린 뒤에도 철회면 읽기 막힘');
+select test.eq((public.my_sharing_status() ->> 'consent_ok')::boolean, false, '제한 풀린 뒤에도 철회면 consent_ok=false');
+-- 철회 기록이 없으면 제한이 풀린 날 이후에는 동의 없이도 됨
+select test.admin();
+delete from private.guardian_consents where child_id = test.uid('kidw');
 select test.login('kidw');
 select test.eq((select count(*)::int from public.get_feed('mine')), 0, '제한 풀린 뒤 읽기');
 
@@ -244,13 +250,13 @@ select test.login('terms1');
 select test.throws($$select public.create_team('우리팀')$$, 'terms_outdated', '낡은 약관: 쓰기');
 select test.throws($$select public.get_feed('all')$$, 'terms_outdated', '낡은 약관: 읽기');
 select test.eq((public.my_sharing_status() ->> 'terms_ok')::boolean, false, 'terms_ok=false');
-select test.throws($$select public.accept_terms('1.1')$$, 'terms_outdated', '옛 버전으로 동의');
+select test.throws($$select public.accept_terms('1.1')$$, 'app_outdated', '옛 버전으로 동의');
 select public.accept_terms('1.2');
 select test.eq((public.my_sharing_status() ->> 'terms_ok')::boolean, true, '다시 동의 후 terms_ok');
 select test.ok((select count(*) from public.create_team('우리팀')) = 1, '다시 동의 후 쓰기');
 -- 새 가입도 새 버전만
 select test.user('terms2');
 select test.login('terms2');
-select test.throws($$select public.register_member('1.1')$$, 'terms_outdated', '옛 버전으로 가입');
+select test.throws($$select public.register_member('1.1')$$, 'app_outdated', '옛 버전으로 가입');
 select public.register_member('1.2');
 rollback;

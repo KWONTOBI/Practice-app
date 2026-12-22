@@ -1,5 +1,6 @@
 // 1.1 나눔 준비 단계 화면 (함께 탭·나눔 시트·내 계정 창이 같이 씀). 준비가 끝나면(ready) children 을 그대로 보여 줌.
 // 단계: 나이 → (만 14세 미만이면) 보호자 동의 → 로그인 → 나눔 약속 → 닉네임·주 악기 → 끝
+// 보호자 단계에서도 [이미 가입했어요 → 로그인]으로 이미 있는 계정에만 로그인할 수 있음 (새 계정은 안 만듦)
 // 창 위에 창을 띄우지 않고 그 자리에서 바뀜 (아이폰에서 창이 겹치면 안 열릴 때가 있음). 스크롤은 부르는 쪽이 맡음.
 // 로그인·프로필·로그아웃/탈퇴 부품도 여기 있음 (AccountSheet 가 그대로 다시 내보냄 — 두 파일이 서로 부르지 않게).
 // 약속 문서: supabase/SHARING.md §C.4, §C.5 "나눔 준비"
@@ -15,8 +16,8 @@ import { INSTRUMENTS, OTHER_INSTRUMENT } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
 import { LEGAL_URLS } from '../onboarding';
 import { dayKey } from '../practice';
-import { sharingErrorMessage } from '../sharing/errors';
-import { CONTACT_EMAIL, minorUntil } from '../sharing/rules';
+import { isNoAccountError, sharingErrorMessage } from '../sharing/errors';
+import { birthYmFromMinorUntil, CONTACT_EMAIL, minorUntil } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors } from '../theme';
 import { CButton, CInput, Chips, CText, Label } from './crayon';
@@ -39,6 +40,8 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
   // 나이 단계에서 적은 태어난 해·달: 보호자 화면에 보여 주려고 이 화면에만 들고 있음 (저장 안 함)
   const [birthYm, setBirthYm] = useState<string | null>(null);
   const [guardianOpen, setGuardianOpen] = useState(false);
+  // 보호자 단계의 [이미 가입했어요 → 로그인]을 눌렀나
+  const [memberLogin, setMemberLogin] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!SHARING_ENABLED) return null;
@@ -65,19 +68,27 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
     <ContactLine text={t('나이를 잘못 골랐나요? 문의: {email}', { email: CONTACT_EMAIL })} />
   );
 
+  // 보호자 화면에 보여 줄 태어난 해·달: 폰에 저장한 만 14세 미만 답에서 다시 계산 (창을 다시 열거나 앱을 다시 켜도 같음).
+  // 저장된 답이 있으면 보호자 화면에서 고칠 수 없음 → 아이가 나이를 바꿔 동의를 건너뛰지 못하게
+  const storedMinorUntil = share.localAge?.minorUntil ?? null;
+  const lockedYm = (storedMinorUntil ? birthYmFromMinorUntil(storedMinorUntil) : null) ?? birthYm;
+
   let body: ReactNode;
   // 보호자 화면은 동의가 끝나 단계가 '로그인'으로 넘어가도 [자녀에게 돌려주기]를 누를 때까지 그대로 둠
   if (guardianOpen && (gate === 'guardian' || gate === 'login' || gate === 'register')) {
     body = (
-      <GuardianPanel birthYm={birthYm} notify={notify}
+      <GuardianPanel birthYm={lockedYm} notify={notify}
         onDone={(token) => { void share.setConsentToken(token); }}
         onCancel={() => setGuardianOpen(false)}
         onNotMinor={() => {
-          // 보호자 말이 우선: 만 14세 이상으로 저장
+          // 보호자 인증번호 확인 뒤 서버가 '만 14세 이상'이라고 했을 때만 불림 → 그 답으로 저장
           void share.saveLocalAge({ minorUntil: null, savedAt: new Date().toISOString() });
           setGuardianOpen(false);
         }} />
     );
+  } else if (gate === 'guardian' && memberLogin && !signedIn) {
+    // 이미 가입한 아이(또는 같은 폰을 쓰는 가족)가 다시 로그인: 새 계정은 만들지 않음. 로그인 뒤 다음 단계는 게이트가 정함
+    body = <LoginSteps notify={notify} member onBack={() => setMemberLogin(false)} />;
   } else if (gate === 'server_off') {
     body = <NotConfigured />;
   } else if (gate === 'loading') {
@@ -85,6 +96,15 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
       <View style={s.center}>
         <ActivityIndicator color={colors.ink} />
         <CText style={p}>{t('준비 중…')}</CText>
+      </View>
+    );
+  } else if (gate === 'update_app') {
+    // 서버의 약관·보호자 동의 버전이 이 앱보다 새것 → 이 앱으로는 동의할 수 없음 (로그아웃·탈퇴는 아래에서 그대로)
+    body = (
+      <View>
+        <CText bold style={h2} accessibilityRole="header">📲 {t('앱을 최신 버전으로 업데이트해 주세요')}</CText>
+        <CText style={p}>{t('나눔 약속이 바뀌어서 이 버전의 앱으로는 나눔을 쓸 수 없어요. 목표·녹음·튜너 같은 연습 기능은 그대로 쓸 수 있어요.')}</CText>
+        <ContactLine text={t('문의: {email}', { email: CONTACT_EMAIL })} />
       </View>
     );
   } else if (gate === 'error') {
@@ -106,6 +126,11 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
           {onLater && <CButton label={t('나중에 할게요')} onPress={onLater} color={colors.card} />}
         </View>
         <CText style={[p, s.gap]}>{t('동의하지 않아도 목표·녹음·튜너·메트로놈·플레이어는 그대로 쓸 수 있어요.')}</CText>
+        {/* 이미 가입한 아이가 로그아웃했거나 기기를 바꿨을 때: 보호자 동의를 다시 하지 않고 로그인 (탈퇴도 할 수 있게) */}
+        {!signedIn && (
+          <CButton small label={t('이미 가입했어요 → 로그인')} onPress={() => setMemberLogin(true)} color={colors.card}
+            style={[s.gap, { alignSelf: 'flex-start' }]} />
+        )}
         {contact}
       </View>
     );
@@ -131,8 +156,10 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
           <CButton small label={t('이용약관')} onPress={() => { Linking.openURL(LEGAL_URLS.terms).catch(() => {}); }} color={colors.card} />
           <CButton small label={t('개인정보처리방침')} onPress={() => { Linking.openURL(LEGAL_URLS.privacy).catch(() => {}); }} color={colors.card} />
         </View>
+        {/* 버튼을 누르면 무엇에 동의하는지 바로 위에 적음 (약관 동의 기록이 남으니까) */}
+        <CText style={[s.item, s.gap]}>{t('[약속할게요]를 누르면 이용약관(불쾌한 콘텐츠·괴롭힘 무관용)과 개인정보처리방침에 동의하는 거예요.')}</CText>
         <CButton label={busy ? t('준비 중…') : t('약속할게요')} onPress={() => run(again ? share.acceptTerms : share.register)} disabled={busy}
-          color={colors.green} style={s.gap} />
+          color={colors.green} style={s.gapSmall} />
       </View>
     );
   } else if (gate === 'profile') {
@@ -235,7 +262,12 @@ export function NotConfigured() {
   );
 }
 
-export function LoginSteps({ notify }: { notify: Notify }) {
+/**
+ * 이메일 → 숫자 6자리로 로그인.
+ * - member: 이미 가입한 계정만 (새 계정을 만들지 않음. 보호자 단계에서 씀). 없는 이메일이면 안내
+ * - onBack: [취소]를 보여 주고 누르면 부름
+ */
+export function LoginSteps({ notify, member, onBack }: { notify: Notify; member?: boolean; onBack?: () => void }) {
   const auth = useAuth();
   const { t } = useI18n();
   const [email, setEmail] = useState('');
@@ -257,13 +289,14 @@ export function LoginSteps({ notify }: { notify: Notify }) {
     if (!target) return notify(t('이메일 주소를 다시 확인해 주세요'), t('예: practice@example.com'));
     setBusy(true);
     try {
-      await auth.sendCode(target);
+      await auth.sendCode(target, member ? { createUser: false } : undefined);
       setSentTo(target);
       setSentAt(Date.now());
       setNow(Date.now());
       setCode('');
     } catch (e) {
-      notify(t('인증번호를 보내지 못했어요'), t(authErrorMessage(e)));
+      if (member && isNoAccountError(e)) notify(t('이 이메일로 가입한 계정이 없어요'));
+      else notify(t('인증번호를 보내지 못했어요'), t(authErrorMessage(e)));
     } finally {
       setBusy(false);
     }
@@ -281,15 +314,24 @@ export function LoginSteps({ notify }: { notify: Notify }) {
     }
   };
 
+  const back = onBack && (
+    <CButton small label={t('취소')} onPress={onBack} disabled={busy} color={colors.card} style={[s.gap, { alignSelf: 'flex-start' }]} />
+  );
+
   if (!sentTo) {
     return (
       <View>
         <CText bold style={s.h2}>📧 {t('이메일로 로그인')}</CText>
-        <CText style={s.p}>{t('비밀번호 없이, 메일로 오는 숫자 6자리로 들어가요. 처음이면 자동으로 가입돼요.')}</CText>
+        <CText style={s.p}>
+          {member
+            ? t('이미 가입한 이메일로만 들어갈 수 있어요. 메일로 오는 숫자 6자리를 적어 주세요.')
+            : t('비밀번호 없이, 메일로 오는 숫자 6자리로 들어가요. 처음이면 자동으로 가입돼요.')}
+        </CText>
         <CInput placeholder={t('이메일 주소')} value={email} onChangeText={setEmail} accessibilityLabel={t('이메일 주소')}
           keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress"
           inputMode="email" returnKeyType="send" onSubmitEditing={() => send(cleanEmail(email))} editable={!busy} />
         <CButton label={busy ? t('보내는 중…') : t('인증번호 받기')} onPress={() => send(cleanEmail(email))} disabled={busy} />
+        {back}
       </View>
     );
   }
@@ -308,6 +350,7 @@ export function LoginSteps({ notify }: { notify: Notify }) {
         <CButton small label={t('이메일 바꾸기')} onPress={() => { setSentTo(null); setSentAt(null); setCode(''); }} disabled={busy}
           color={colors.card} />
       </View>
+      {back}
     </View>
   );
 }
@@ -400,6 +443,7 @@ const s = StyleSheet.create({
   code: { fontSize: 28, letterSpacing: 6, textAlign: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   gap: { marginTop: 14 },
+  gapSmall: { marginTop: 8 },
   center: { alignItems: 'center', gap: 8, paddingVertical: 24 },
   contact: { minHeight: 44, justifyContent: 'center', marginTop: 8 },
   contactText: { fontSize: 16, color: colors.blue, textDecorationLine: 'underline' },

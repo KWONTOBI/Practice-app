@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDialog } from '../dialog';
 import { useI18n } from '../i18n/I18nProvider';
 import {
-  createTeam, deleteTeam, joinTeam, leaveTeam, listTeamMembers, removeTeamMember, rotateTeamCode, type Team, type TeamMember,
+  createTeam, deleteTeam, joinTeam, leaveTeam, listMyTeams, listTeamMembers, removeTeamMember, rotateTeamCode, type Team, type TeamMember,
 } from '../sharing/api';
 import { joinResultMessage, sharingErrorMessage } from '../sharing/errors';
 import { cleanInviteCode, cleanTeamName, formatInviteCode } from '../sharing/rules';
@@ -97,7 +97,8 @@ function TeamDetail({ team, notify, onChanged, onGone }: {
     ]);
   };
   const confirmKick = (m: TeamMember) => {
-    notify(t('{nickname}님을 팀에서 내보낼까요?', { nickname: m.nickname }), undefined, [
+    // 서버가 내보낼 때 초대 코드를 바꿈 (SR-08) → 미리 알려 주고, 끝나면 onChanged 로 새 코드를 다시 받음
+    notify(t('{nickname}님을 팀에서 내보낼까요?', { nickname: m.nickname }), t('초대 코드도 새로 바뀌어요. 예전 코드로는 더 이상 들어올 수 없어요.'), [
       { text: t('취소'), style: 'cancel' },
       { text: t('내보내기'), style: 'destructive', onPress: () => {
         void run(m.userId, () => removeTeamMember(team.id, m.userId)).then((ok) => {
@@ -194,13 +195,27 @@ export function TeamsSheet({ visible, onClose }: { visible: boolean; onClose: ()
   const create = async () => {
     if (!teamName || busy) return;
     setBusy('create');
+    // 만들기 전의 내 팀: 시간이 지나 답을 못 받았을 때 새로 생긴 팀을 찾으려고
+    const before = new Set(teams.map((x) => x.id));
     try {
       const r = await createTeam(teamName);
       setName('');
       await refresh();
       setOpenId(r.teamId); // 새 팀을 펼쳐서 초대 코드를 바로 보여 줌
     } catch (e) {
+      // 답만 늦었고 서버에는 팀이 생겼을 수 있음 → 같은 이름의 내가 팀장인 새 팀이 있으면 만든 것으로 봄
+      if (e instanceof Error && e.message === 'timeout') {
+        const made = (await listMyTeams().catch(() => [] as Team[]))
+          .find((x) => x.role === 'owner' && x.name === teamName && !before.has(x.id));
+        if (made) {
+          setName('');
+          await refresh();
+          setOpenId(made.id);
+          return;
+        }
+      }
       showDialog(t(sharingErrorMessage(e)));
+      void refresh(); // 실패해도 서버의 지금 팀 목록을 다시 받음
     } finally {
       setBusy(null);
     }

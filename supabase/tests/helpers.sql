@@ -188,6 +188,27 @@ begin
 end;
 $$;
 
+-- 이미 나눈 글과 같은 목표로 '녹음 바꾸기' 초안을 만들고 파일까지 올림 (finish_post 는 안 부름). 끝나면 관리자
+create or replace function test.replace_draft(old_post uuid, ext text default 'm4a') returns uuid
+language plpgsql
+as $$
+declare
+  o public.posts%rowtype;
+  r record;
+begin
+  perform test.admin();
+  select * into o from public.posts where id = old_post;
+  perform set_config('request.jwt.claims', json_build_object('sub', o.author_id, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select * into r from public.create_post(o.client_goal_id, '새 녹음', '곡', '{}'::jsonb, '드럼', current_date,
+                                          'friends', null, ext, 60, true);
+  perform storage_mock.upload('recordings', r.audio_path,
+                              case when ext = 'webm' then 'audio/webm' else 'audio/mp4' end, 2000);
+  perform test.admin();
+  return r.post_id;
+end;
+$$;
+
 -- 팀 하나를 관리자가 바로 만듦 (팀장 + 팀원들). 끝나면 관리자
 create or replace function test.team(owner text, members text[] default '{}') returns uuid
 language plpgsql

@@ -1,11 +1,13 @@
 -- 1.1 나눔 ② 사람 사이: 친구, 차단, 팀, 글, 반응(좋아요·싫어요), 신고, 녹음 저장소(버킷·정책),
 --               피드·글·친구·팀·안전 서버 함수
 -- 실행 순서: 000 → 100 → 이 파일(200) → 300. 여러 번 실행해도 안전해요.
+-- 이 파일만 다시 실행해도 괜찮아요: 맨 끝에서 이 파일 서버 함수(+저장소 정책이 부르는 private 함수 2개)의
+-- 실행 권한을 다시 줘요. 전체 허용 목록 정리는 파일 300 끝에서 한 번 더.
 -- 설계 문서: supabase/SHARING.md (§A)
 --
 -- 이 파일의 public 표는 모두 RLS 를 켜고 정책·권한을 주지 않아요 → 앱은 서버 함수(RPC)로만 읽고 써요.
--- 잠금 순서(교착 방지): ① 내 member_status 줄 → ② take_rate 권고 잠금 → ③ lock_pair 짝 잠금
---                      → ④ teams 줄 → ⑤ posts 줄 → ⑥ 그 밖의 줄
+-- 잠금 순서(교착 방지): ⓪ auth.users 줄 KEY SHARE → ① 내 member_status 줄 → ② take_rate 권고 잠금
+--                      → ③ lock_pair 짝 잠금 → ④ teams 줄 → ⑤ posts 줄 → ⑥ 그 밖의 줄
 
 -- ① 표
 
@@ -93,15 +95,34 @@ create table if not exists public.posts (
   review_locked boolean not null default false,
   created_at timestamptz not null default now(),
   published_at timestamptz,
+  -- 녹음 바꾸기 초안: 올리기가 끝나면(finish_post) 같은 목표의 이 ready 글을 지움. 그때까지 옛 글은 그대로 보임
+  --   FK 를 걸지 않음 (옛 글이 먼저 지워져도 됨. 글 지우기·탈퇴와 잠금이 엉키지 않게)
+  replaces_post_id uuid,
   -- 'team ⇔ team_id not null' 로 쓰면 안 됨 (팀이 지워지면 team_id 가 null 이 되어야 해서)
   check (visibility = 'team' or team_id is null),
   check (status = 'uploading' or (audio_mime is not null and audio_bytes is not null and published_at is not null)),
-  unique (author_id, client_goal_id)
+  constraint posts_replaces_draft_only check (replaces_post_id is null or status = 'uploading')
 );
 alter table public.posts enable row level security;
 revoke all on table public.posts from anon, authenticated;
-create index if not exists posts_feed on public.posts (published_at desc, id desc)
-  where status = 'ready' and hidden_at is null;
+-- 예전에 만든 표 맞추기: 목표 하나에 글 하나(unique) → ready 하나 + 올리는 중 초안 하나 (아래 색인 2개)
+alter table public.posts add column if not exists replaces_post_id uuid;
+alter table public.posts drop constraint if exists posts_author_id_client_goal_id_key;
+do $$
+begin
+  if not exists (select 1 from pg_constraint c
+                 where c.conrelid = 'public.posts'::regclass and c.conname = 'posts_replaces_draft_only') then
+    alter table public.posts add constraint posts_replaces_draft_only
+      check (replaces_post_id is null or status = 'uploading');
+  end if;
+end $$;
+create unique index if not exists posts_goal_ready on public.posts (author_id, client_goal_id)
+  where status = 'ready';
+create unique index if not exists posts_goal_uploading on public.posts (author_id, client_goal_id)
+  where status = 'uploading';
+-- 피드 순서 색인. 피드 조건은 status = 'ready' 뿐이라(내 숨긴 글도 보임) 색인도 같은 조건으로
+create index if not exists posts_ready_order on public.posts (published_at desc, id desc) where status = 'ready';
+drop index if exists public.posts_feed;            -- 예전 색인 (hidden_at 조건 때문에 피드가 못 씀)
 create index if not exists posts_author_created on public.posts (author_id, created_at desc);
 create index if not exists posts_team on public.posts (team_id) where team_id is not null;
 
@@ -124,13 +145,17 @@ create index if not exists reactions_dislike_author on public.reactions (user_id
   where kind = 'dislike';
 
 -- 신고 (글이 지워져도 기록은 남음: post_id 는 null, 제목은 post_title 에)
+--   신고당한 사람이 탈퇴해도 기록은 남음: target_user_id 는 null, 닉네임은 target_nickname 에,
+--   탈퇴 시각은 target_deleted_at 에 (300 의 탈퇴 트리거가 적음). 1년 뒤 purge_all 이 지움
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
   kind text not null check (kind in ('post', 'user')),
   reporter_id uuid references auth.users on delete set null,
   post_id uuid references public.posts on delete set null,
   post_title text,                                   -- 신고 당시 제목 (증거용)
-  target_user_id uuid not null references auth.users on delete cascade,
+  target_user_id uuid references auth.users on delete set null,
+  target_nickname text,                              -- 신고 당시 닉네임 (증거용)
+  target_deleted_at timestamptz,                     -- 신고당한 사람이 탈퇴한 시각
   reason text not null check (reason in ('spam', 'abuse', 'hate', 'sexual', 'violence',
                                          'privacy', 'copyright', 'child_safety', 'other')),
   status text not null default 'open' check (status in ('open', 'actioned', 'dismissed')),
@@ -140,6 +165,31 @@ create table if not exists public.reports (
 alter table public.reports enable row level security;
 revoke all on table public.reports from anon, authenticated;
 revoke all on sequence public.reports_id_seq from anon, authenticated;
+-- 예전에 만든 표 맞추기 (탈퇴하면 신고가 같이 지워지던 것 → 남김)
+alter table public.reports add column if not exists target_nickname text;
+alter table public.reports add column if not exists target_deleted_at timestamptz;
+alter table public.reports alter column target_user_id drop not null;
+do $$
+declare
+  c record;
+begin
+  -- target_user_id 의 FK 가 'on delete set null' 이 아니면 바꿈 (이미 맞으면 손대지 않음: auth.users 잠금을 줄이려고)
+  for c in select k.conname from pg_constraint k
+           where k.conrelid = 'public.reports'::regclass and k.contype = 'f' and k.confdeltype <> 'n'
+             and k.conkey = array[(select a.attnum from pg_attribute a
+                                   where a.attrelid = 'public.reports'::regclass
+                                     and a.attname = 'target_user_id')]::smallint[] loop
+    execute format('alter table public.reports drop constraint %I', c.conname);
+  end loop;
+  if not exists (select 1 from pg_constraint k
+                 where k.conrelid = 'public.reports'::regclass and k.contype = 'f'
+                   and k.conkey = array[(select a.attnum from pg_attribute a
+                                         where a.attrelid = 'public.reports'::regclass
+                                           and a.attname = 'target_user_id')]::smallint[]) then
+    alter table public.reports add constraint reports_target_user_id_fkey
+      foreign key (target_user_id) references auth.users on delete set null;
+  end if;
+end $$;
 create unique index if not exists reports_one_per_post on public.reports (reporter_id, post_id)
   where post_id is not null;                         -- 같은 사람이 같은 글을 두 번 신고하지 못함
 create index if not exists reports_open_post on public.reports (post_id) where status = 'open';
@@ -225,6 +275,8 @@ $$;
 revoke all on function private.can_attach_audio(text) from public, anon, authenticated;
 
 -- 팀장이 떠날 때: 가장 먼저 들어온 팀원(같으면 user_id 순)에게 넘김. 남은 사람이 없으면 팀 삭제
+--   다음 팀장의 auth.users 줄을 KEY SHARE 로 잡음: 그 사람이 같은 순간 탈퇴 중이면 끝날 때까지 기다렸다가
+--   (지워졌으면) 다음 사람을 고름 → owner_id FK 에러 없음. 한 문장으로 여러 명을 지울 때도 같음
 create or replace function private.hand_over_team(p_team uuid, p_user uuid)
 returns void
 language plpgsql volatile security definer
@@ -239,9 +291,11 @@ begin
     return;
   end if;
   select m.user_id into next_owner from public.team_members m
+  join auth.users u on u.id = m.user_id
   where m.team_id = p_team and m.user_id <> p_user
   order by m.joined_at, m.user_id
-  limit 1;
+  limit 1
+  for key share of u;
   if next_owner is null then
     delete from public.teams x where x.id = p_team;   -- 팀 글의 team_id 는 FK 로 null (쓴 사람만 봄)
   else
@@ -347,9 +401,9 @@ drop trigger if exists reactions_guard on public.reactions;
 create trigger reactions_guard before insert or update on public.reactions
   for each row execute function private.reactions_guard();
 
--- ④ 녹음 저장소: 비공개 버킷, 20MB, 소리 파일만
+-- ④ 녹음 저장소: 비공개 버킷, 16MiB(16777216 바이트, 15분 × 128kbps ≈ 14.4MB), 소리 파일만
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('recordings', 'recordings', false, 20971520,
+values ('recordings', 'recordings', false, 16777216,
         array['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/webm'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
@@ -374,9 +428,15 @@ create policy recordings_delete on storage.objects for delete to authenticated
 -- ⑤ 글 서버 함수
 
 -- 글 만들기 1단계: '업로드 중' 초안을 만들고 녹음을 올릴 경로를 돌려줌
+--   같은 목표에 이미 나눈(ready) 글이 있으면: p_replace 가 아니면 already_shared.
+--   p_replace 면 검사·횟수·200개 확인을 다 통과한 뒤에 옛 글 옆에 '바꾸기 초안'을 만듦 (옛 글은 그대로 보임).
+--   옛 글은 finish_post 가 새 글을 공개하는 순간 같은 트랜잭션에서 지움 → 중간에 실패해도 옛 글이 남음
+--   예전 10개 인자 함수는 지움 (둘 다 있으면 PostgREST 가 어느 것을 부를지 못 고름)
+drop function if exists public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int);
 create or replace function public.create_post(
   p_client_goal_id text, p_title text, p_goal_type text, p_details jsonb, p_instrument text,
-  p_practice_date date, p_visibility text, p_team_id uuid, p_audio_ext text, p_duration_sec int)
+  p_practice_date date, p_visibility text, p_team_id uuid, p_audio_ext text, p_duration_sec int,
+  p_replace boolean default false)
 returns table (post_id uuid, audio_path text)
 language plpgsql volatile security definer
 set search_path = ''
@@ -389,6 +449,7 @@ declare
   v_details jsonb := coalesce(p_details, '{}'::jsonb);
   v_id uuid;
   v_path text;
+  v_old uuid;
   prev public.posts%rowtype;
   dv text;
 begin
@@ -401,7 +462,7 @@ begin
      or v_title is null or char_length(v_title) not between 1 and 60 or v_title ~ '[[:cntrl:]]'
      or p_goal_type is null or p_goal_type not in ('교재', '앨범', '곡', '릭', '기타')
      or not private.valid_details(p_goal_type, v_details)
-     or v_instrument is null or char_length(v_instrument) not between 1 and 20
+     or v_instrument is null or char_length(v_instrument) not between 1 and 20 or v_instrument ~ '[[:cntrl:]]'
      or p_practice_date is null
      or p_practice_date not between current_date - 366 and current_date + 1
      or p_audio_ext is null or p_audio_ext not in ('m4a', 'webm')
@@ -420,55 +481,78 @@ begin
     raise exception 'minor_public_not_allowed';
   end if;
   perform private.check_text(v_title, true);
+  perform private.check_text(v_instrument, true);   -- 악기('기타(직접 입력)')도 피드에 보이니 같은 거르기
   for dv in select e.value from jsonb_each_text(v_details) e loop
     perform private.check_text(dv, true);
   end loop;
 
-  -- 3) 같은 목표를 다시 나누는 중이면
+  -- 3) 같은 목표의 글: 이미 나눈 글(ready)이 있으면 바꾸기일 때만 계속
+  select x.id into v_old from public.posts x
+  where x.author_id = me and x.client_goal_id = p_client_goal_id and x.status = 'ready'
+  for update;
+  if v_old is not null and not coalesce(p_replace, false) then
+    raise exception 'already_shared';
+  end if;
+  --    올리다 만 초안이 있으면: 파일 형식이 같으면 다시 씀(횟수 안 씀), 다르면 지우고 새로
   select * into prev from public.posts x
-  where x.author_id = me and x.client_goal_id = p_client_goal_id
+  where x.author_id = me and x.client_goal_id = p_client_goal_id and x.status = 'uploading'
   for update;
   if found then
-    if prev.status = 'ready' then
-      raise exception 'already_shared';
-    end if;
     if prev.audio_ext = p_audio_ext then
-      -- 초안 재사용: 내용은 새 값으로 (횟수 안 씀)
       update public.posts x
       set title = v_title, goal_type = p_goal_type, details = v_details, instrument = v_instrument,
           practice_date = p_practice_date, duration_sec = p_duration_sec,
-          visibility = p_visibility, team_id = p_team_id
+          visibility = p_visibility, team_id = p_team_id, replaces_post_id = v_old
       where x.id = prev.id;
       return query select prev.id, prev.audio_path;
       return;
     end if;
-    delete from public.posts x where x.id = prev.id;   -- 파일 형식이 바뀌면 새 초안
+    delete from public.posts x where x.id = prev.id;
   end if;
 
-  -- 4) 하루 10개
+  -- 4) 글이 없는 내 파일(올리다 만 초안 등)이 20개 이상이면 막음 → 앱이 my_orphan_files 로 지우고 다시 시도
+  --    (o.name like '내id/%' 로 써야 저장소의 (bucket_id, name) 색인을 씀)
+  if (select count(*) from (select 1 from storage.objects o
+                            where o.bucket_id = 'recordings' and o.name like me::text || '/%'
+                              and not exists (select 1 from public.posts p where p.audio_path = o.name)
+                            limit 20) z) >= 20 then
+    raise exception 'rate_limited';
+  end if;
+  -- 5) 하루 10개
   if not private.take_rate(me, 'post', 10, interval '1 day') then
     raise exception 'rate_limited';
   end if;
-  -- 5) 글 200개까지
-  if (select count(*) from public.posts x where x.author_id = me) >= 200 then
+  -- 6) 글 200개까지 (바꿀 옛 글은 곧 지워지니 세지 않음)
+  if (select count(*) from public.posts x where x.author_id = me and x.id is distinct from v_old) >= 200 then
     raise exception 'too_many_posts';
   end if;
-  -- 6) 넣기
+  -- 7) 넣기
   v_id := gen_random_uuid();
   v_path := me::text || '/' || v_id::text || '.' || p_audio_ext;
   insert into public.posts (id, author_id, client_goal_id, title, goal_type, details, instrument,
-                            practice_date, visibility, team_id, audio_path, audio_ext, duration_sec)
+                            practice_date, visibility, team_id, audio_path, audio_ext, duration_sec,
+                            replaces_post_id)
   values (v_id, me, p_client_goal_id, v_title, p_goal_type, v_details, v_instrument,
-          p_practice_date, p_visibility, p_team_id, v_path, p_audio_ext, p_duration_sec);
+          p_practice_date, p_visibility, p_team_id, v_path, p_audio_ext, p_duration_sec, v_old);
   return query select v_id, v_path;
 end;
 $$;
-revoke all on function public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int)
+revoke all on function public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int, boolean)
   from public, anon, authenticated;
 
 -- 글 만들기 3단계: 올라간 파일을 확인하고 공개(ready)
+--   바꾸기 초안이면 같은 트랜잭션에서 옛 글을 지우고 옛 녹음 경로를 돌려줌 (앱이 그 파일을 지움). 아니면 null
+--   예전에는 돌려주는 값이 없었음(void) → 모양이 바뀌면 create or replace 가 안 되니 그때만 지우고 다시 만듦
+do $$
+begin
+  if to_regprocedure('public.finish_post(uuid)') is not null
+     and (select p.prorettype from pg_proc p where p.oid = to_regprocedure('public.finish_post(uuid)'))
+         <> 'text'::regtype then
+    drop function public.finish_post(uuid);
+  end if;
+end $$;
 create or replace function public.finish_post(p_post_id uuid)
-returns void
+returns text
 language plpgsql volatile security definer
 set search_path = ''
 as $$
@@ -478,13 +562,27 @@ declare
   md jsonb;
   v_size bigint;
   v_mime text;
+  v_old_path text;
 begin
   select * into p from public.posts x where x.id = p_post_id for update;
   if not found or p.author_id <> me then
     raise exception 'not_found';
   end if;
   if p.status = 'ready' then
-    return;
+    return null;
+  end if;
+  -- 바꾸기: 옛 글을 지움 (반응은 같이 지워지고, 신고 기록은 제목과 함께 남음). 이미 지워졌으면 그냥 넘어감
+  --   아래 파일 검사에서 에러가 나면 트랜잭션 전체가 취소되어 옛 글은 그대로 남음
+  if p.replaces_post_id is not null then
+    delete from public.posts x
+    where x.id = p.replaces_post_id and x.author_id = me and x.status = 'ready'
+      and x.client_goal_id = p.client_goal_id
+    returning x.audio_path into v_old_path;
+  end if;
+  if exists (select 1 from public.posts x
+             where x.author_id = me and x.client_goal_id = p.client_goal_id
+               and x.status = 'ready' and x.id <> p.id) then
+    raise exception 'already_shared';
   end if;
   select o.metadata into md from storage.objects o
   where o.bucket_id = 'recordings' and o.name = p.audio_path;
@@ -496,17 +594,43 @@ begin
     raise exception 'upload_invalid';
   end if;
   v_size := (md ->> 'size')::bigint;
-  if v_size < 1 or v_size > 20971520
+  if v_size < 1 or v_size > 16777216                 -- 16MiB (버킷 한도와 같음)
      or (p.audio_ext = 'm4a' and v_mime not in ('audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac'))
      or (p.audio_ext = 'webm' and v_mime <> 'audio/webm') then
     raise exception 'upload_invalid';
   end if;
   update public.posts x
-  set status = 'ready', published_at = now(), audio_mime = v_mime, audio_bytes = v_size
+  set status = 'ready', published_at = now(), audio_mime = v_mime, audio_bytes = v_size,
+      replaces_post_id = null
   where x.id = p.id;
+  return v_old_path;
 end;
 $$;
 revoke all on function public.finish_post(uuid) from public, anon, authenticated;
+
+-- 이 목표로 나눈 내 글 (앱이 목표와 글의 연결을 잃었을 때 다시 찾음. 예: 한 기기에서 두 계정을 쓴 뒤)
+--   ready 를 먼저, 없으면 올리는 중 초안. 없으면 0줄
+create or replace function public.my_post_for_goal(p_client_goal_id text)
+returns table (post_id uuid, status text, visibility text, team_id uuid)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  me uuid := private.require_user();
+begin
+  if p_client_goal_id is null or p_client_goal_id !~ '^[A-Za-z0-9_-]{1,64}$' then
+    return;
+  end if;
+  return query
+    select x.id, x.status, x.visibility, x.team_id
+    from public.posts x
+    where x.author_id = me and x.client_goal_id = p_client_goal_id
+    order by (x.status = 'ready') desc, x.created_at desc
+    limit 1;
+end;
+$$;
+revoke all on function public.my_post_for_goal(text) from public, anon, authenticated;
 
 -- 공개 범위 바꾸기 (글쓴이만)
 create or replace function public.update_post_audience(p_post_id uuid, p_visibility text, p_team_id uuid)
@@ -790,7 +914,8 @@ begin
   if exists (select 1 from public.friend_requests r where r.from_id = me and r.to_id = other) then
     return 'already_sent';
   end if;
-  if (select count(*) from public.friend_requests r where r.from_id = me) >= 50
+  -- 보낸 요청 50개: 지금 활동 중인 상대만 셈 (정지·동의 철회된 상대에게 보낸 요청은 목록에 안 보여 취소할 수 없어서)
+  if (select count(*) from public.friend_requests r where r.from_id = me and private.is_active(r.to_id)) >= 50
      or (select count(*) from public.friendships f where f.user_a = me or f.user_b = me) >= 500 then
     return 'limit';
   end if;
@@ -800,7 +925,7 @@ end;
 $$;
 revoke all on function public.send_friend_request(text) from public, anon, authenticated;
 
--- 받은 요청 수락(R) / 거절(U)
+-- 받은 요청 수락(R) / 거절(U). 보낸 사람이 지금 활동 중이 아니면(정지·동의 철회) 수락해도 친구가 되지 않고 요청만 지움
 create or replace function public.respond_friend_request(p_from uuid, p_accept boolean)
 returns void
 language plpgsql volatile security definer
@@ -825,7 +950,7 @@ begin
   if not exists (select 1 from public.friend_requests r where r.from_id = p_from and r.to_id = me) then
     raise exception 'not_found';
   end if;
-  if p_accept and not private.blocked_between(me, p_from) then
+  if p_accept and not private.blocked_between(me, p_from) and private.is_active(p_from) then
     insert into public.friendships (user_a, user_b) values (least(me, p_from), greatest(me, p_from))
     on conflict do nothing;
   end if;
@@ -871,7 +996,7 @@ end;
 $$;
 revoke all on function public.remove_friend(uuid) from public, anon, authenticated;
 
--- 친구·받은 요청·보낸 요청 목록 (차단 관계 제외)
+-- 친구·받은 요청·보낸 요청 목록 (차단 관계 제외, 정지·동의 철회된 사람 제외)
 create or replace function public.list_friends()
 returns table (user_id uuid, nickname text, instrument text, state text, since timestamptz)
 language plpgsql stable security definer
@@ -893,7 +1018,7 @@ begin
     select r.to_id, 'outgoing'::text, r.created_at from public.friend_requests r where r.from_id = me
   ) f
   join public.profiles pr on pr.id = f.uid
-  where not private.blocked_between(me, f.uid)
+  where not private.blocked_between(me, f.uid) and private.is_active(f.uid)
   order by f.st, lower(pr.nickname);
 end;
 $$;
@@ -966,6 +1091,10 @@ begin
   if not found then
     return jsonb_build_object('status', 'invalid', 'team_id', null, 'team_name', null);
   end if;
+  -- 팀장이 나를 차단했으면 없는 코드와 똑같이 (차단 사실을 알리지 않음)
+  if exists (select 1 from public.blocks k where k.blocker_id = t.owner_id and k.blocked_id = me) then
+    return jsonb_build_object('status', 'invalid', 'team_id', null, 'team_name', null);
+  end if;
   if exists (select 1 from public.team_members m where m.team_id = t.id and m.user_id = me) then
     return jsonb_build_object('status', 'already', 'team_id', t.id, 'team_name', t.name);
   end if;
@@ -1004,7 +1133,7 @@ end;
 $$;
 revoke all on function public.leave_team(uuid) from public, anon, authenticated;
 
--- 팀원 내보내기 (팀장만)
+-- 팀원 내보내기 (팀장만). 내보내면 초대 코드도 새로 바꿈 → 내보낸 사람이 아는 코드로 다시 못 들어옴
 create or replace function public.remove_team_member(p_team_id uuid, p_user_id uuid)
 returns void
 language plpgsql volatile security definer
@@ -1013,6 +1142,7 @@ as $$
 declare
   me uuid := private.require_user();
   t public.teams%rowtype;
+  tries int := 0;
 begin
   select * into t from public.teams x where x.id = p_team_id for update;
   if not found or t.owner_id <> me then
@@ -1022,6 +1152,20 @@ begin
     raise exception 'invalid_input';
   end if;
   delete from public.team_members m where m.team_id = p_team_id and m.user_id = p_user_id;
+  if not found then
+    return;
+  end if;
+  loop
+    tries := tries + 1;
+    begin
+      update public.teams x set invite_code = private.new_invite_code() where x.id = p_team_id;
+      exit;
+    exception when unique_violation then
+      if tries >= 20 then
+        raise;
+      end if;
+    end;
+  end loop;
 end;
 $$;
 revoke all on function public.remove_team_member(uuid, uuid) from public, anon, authenticated;
@@ -1078,7 +1222,7 @@ end;
 $$;
 revoke all on function public.delete_team(uuid) from public, anon, authenticated;
 
--- 내 팀 목록 (초대 코드는 팀장에게만)
+-- 내 팀 목록 (초대 코드는 팀장에게만). 인원은 활동 중인 사람 + 나
 create or replace function public.list_my_teams()
 returns table (team_id uuid, name text, role text, member_count int, invite_code text, joined_at timestamptz)
 language plpgsql stable security definer
@@ -1091,7 +1235,8 @@ begin
   return query
   select t.id, t.name,
          case when t.owner_id = me then 'owner' else 'member' end,
-         (select count(*)::int from public.team_members m2 where m2.team_id = t.id),
+         (select count(*)::int from public.team_members m2
+          where m2.team_id = t.id and (m2.user_id = me or private.is_active(m2.user_id))),
          case when t.owner_id = me then t.invite_code end,
          m.joined_at
   from public.team_members m
@@ -1102,7 +1247,8 @@ end;
 $$;
 revoke all on function public.list_my_teams() from public, anon, authenticated;
 
--- 팀원 목록 (팀원만 볼 수 있음, 차단 관계 제외)
+-- 팀원 목록 (팀원만 볼 수 있음, 차단 관계 제외, 정지·동의 철회된 사람 제외(나는 늘 보임))
+--   팀장은 자기가 차단한 팀원도 봄 (내보낼 수 있게). 팀장을 차단한 팀원은 팀장에게도 안 보임 (차단 사실을 알리지 않음)
 create or replace function public.list_team_members(p_team_id uuid)
 returns table (user_id uuid, nickname text, instrument text, role text, joined_at timestamptz)
 language plpgsql stable security definer
@@ -1122,7 +1268,11 @@ begin
   from public.team_members m
   join public.teams t on t.id = m.team_id
   left join public.profiles pr on pr.id = m.user_id
-  where m.team_id = p_team_id and not private.blocked_between(me, m.user_id)
+  where m.team_id = p_team_id
+    and not exists (select 1 from public.blocks k where k.blocker_id = m.user_id and k.blocked_id = me)
+    and (t.owner_id = me
+         or not exists (select 1 from public.blocks k where k.blocker_id = me and k.blocked_id = m.user_id))
+    and (m.user_id = me or private.is_active(m.user_id))
   order by m.joined_at, m.user_id;
 end;
 $$;
@@ -1130,7 +1280,7 @@ revoke all on function public.list_team_members(uuid) from public, anon, authent
 
 -- ⑧ 안전: 차단·신고
 
--- 차단: 친구·양방향 요청·양방향 반응을 지움 (팀 소속은 그대로). 상대에게 알리지 않음
+-- 차단: 친구·양방향 요청·내가 그 사람 글에 남긴 반응을 지움 (팀 소속은 그대로). 상대에게 알리지 않음
 create or replace function public.block_user(p_user uuid)
 returns void
 language plpgsql volatile security definer
@@ -1153,8 +1303,10 @@ begin
   delete from public.friendships f where f.user_a = least(me, p_user) and f.user_b = greatest(me, p_user);
   delete from public.friend_requests r
   where (r.from_id = me and r.to_id = p_user) or (r.from_id = p_user and r.to_id = me);
+  -- 내가 그 사람 글에 남긴 반응만 지움. 그 사람이 내 글에 남긴 반응은 그대로 둠
+  --   (지우면 차단→내 글 통계→차단 풀기로 누가 싫어요를 눌렀는지 알아낼 수 있어서). 새 반응은 서로 못 남김(reactions_guard)
   delete from public.reactions r
-  where (r.user_id = me and r.post_author_id = p_user) or (r.user_id = p_user and r.post_author_id = me);
+  where r.user_id = me and r.post_author_id = p_user;
 end;
 $$;
 revoke all on function public.block_user(uuid) from public, anon, authenticated;
@@ -1201,6 +1353,7 @@ declare
   me uuid := private.require_reader();
   p public.posts%rowtype;
   reporters int;
+  instant boolean := false;
 begin
   if p_reason is null or p_reason not in ('spam', 'abuse', 'hate', 'sexual', 'violence',
                                           'privacy', 'copyright', 'child_safety', 'other') then
@@ -1209,6 +1362,9 @@ begin
   if not private.take_rate(me, 'report', 20, interval '1 day') then
     raise exception 'rate_limited';
   end if;
+  -- 글쓴이의 auth.users 줄을 글 줄보다 먼저 KEY SHARE (글쓴이 탈퇴와 순서를 맞춰 교착 방지)
+  perform 1 from public.posts x join auth.users u on u.id = x.author_id
+  where x.id = p_post_id for key share of u;
   select * into p from public.posts x where x.id = p_post_id for update;
   if not found then
     raise exception 'not_found';
@@ -1222,14 +1378,24 @@ begin
   if not private.can_view_post_as(p, me) then
     raise exception 'not_found';
   end if;
-  insert into public.reports (kind, reporter_id, post_id, post_title, target_user_id, reason)
-  values ('post', me, p.id, p.title, p.author_id, p_reason)
+  -- 어린이 안전 + 글쓴이가 만 14세 미만: 이 신고자가 7일 안에 이 글쓴이를 어린이 안전으로 처음 신고할 때만 바로 숨김
+  --   (한 사람이 아이 글을 하나씩 다 숨기지 못하게. 그 밖에는 보통 규칙: 서로 다른 신고자 수)
+  --   이번 신고를 넣기 전에 셈 (사람 신고도 셈)
+  if p.hidden_at is null and not p.review_locked
+     and p_reason = 'child_safety' and private.is_minor(p.author_id) then
+    instant := not exists (select 1 from public.reports r
+                           where r.reporter_id = me and r.target_user_id = p.author_id
+                             and r.reason = 'child_safety' and r.post_id is distinct from p.id
+                             and r.created_at > now() - interval '7 days');
+  end if;
+  insert into public.reports (kind, reporter_id, post_id, post_title, target_user_id, target_nickname, reason)
+  values ('post', me, p.id, p.title, p.author_id,
+          (select pr.nickname from public.profiles pr where pr.id = p.author_id), p_reason)
   on conflict do nothing;
   if p.hidden_at is null and not p.review_locked then
     select count(distinct r.reporter_id) into reporters
     from public.reports r where r.post_id = p.id and r.status = 'open';
-    if reporters >= coalesce(private.setting('report_hide_threshold')::int, 3)
-       or (p_reason = 'child_safety' and private.is_minor(p.author_id)) then
+    if reporters >= coalesce(private.setting('report_hide_threshold')::int, 3) or instant then
       update public.posts x set hidden_at = now(), hidden_reason = 'reports' where x.id = p.id;
     end if;
   end if;
@@ -1263,8 +1429,43 @@ begin
              where r.kind = 'user' and r.reporter_id = me and r.target_user_id = p_user and r.status = 'open') then
     return;
   end if;
-  insert into public.reports (kind, reporter_id, target_user_id, reason)
-  values ('user', me, p_user, p_reason);
+  insert into public.reports (kind, reporter_id, target_user_id, target_nickname, reason)
+  values ('user', me, p_user, (select pr.nickname from public.profiles pr where pr.id = p_user), p_reason);
 end;
 $$;
 revoke all on function public.report_user(uuid, text) from public, anon, authenticated;
+
+-- ⑨ 이 파일 서버 함수의 실행 권한 (위에서 함수마다 권한을 뺐으니, 이 파일만 다시 실행해도 앱이 멈추지 않게 다시 줌)
+--    전체 허용 목록 정리는 파일 300 끝에서 한 번 더
+grant execute on function
+  public.create_post(text, text, text, jsonb, text, date, text, uuid, text, int, boolean),
+  public.finish_post(uuid),
+  public.my_post_for_goal(text),
+  public.update_post_audience(uuid, text, uuid),
+  public.delete_post(uuid),
+  public.my_orphan_files(),
+  public.get_feed(text, uuid, text, uuid, int),
+  public.my_post_stats(uuid[]),
+  public.set_reaction(uuid, text),
+  public.my_reaction_stats(),
+  public.send_friend_request(text),
+  public.respond_friend_request(uuid, boolean),
+  public.cancel_friend_request(uuid),
+  public.remove_friend(uuid),
+  public.list_friends(),
+  public.create_team(text),
+  public.join_team(text),
+  public.leave_team(uuid),
+  public.remove_team_member(uuid, uuid),
+  public.rotate_team_code(uuid),
+  public.delete_team(uuid),
+  public.list_my_teams(),
+  public.list_team_members(uuid),
+  public.block_user(uuid),
+  public.unblock_user(uuid),
+  public.list_blocked(),
+  public.report_post(uuid, text),
+  public.report_user(uuid, text)
+to authenticated;
+-- 저장소 정책이 부르는 private 함수 2개 (정책은 부르는 사람 권한으로 실행돼서 필요)
+grant execute on function private.can_view_audio(text), private.can_attach_audio(text) to authenticated;

@@ -10,13 +10,17 @@
 <!-- 보호자 동의 전문 (버전 guardian-1).
      앱의 보호자 화면(GuardianPanel)과 인증번호 메일(supabase/templates/otp-email.html)이 이 주소로 연결됨.
      "1. 동의 내용"의 한국어 문장은 앱 화면 문장(src/i18n/messages.ts)과 글자 그대로 같아야 함.
-     내용을 바꾸면 버전을 guardian-2로 올리고 서버 설정 consent_version·앱 CONSENT_VERSION도 함께 바꾸기. -->
+     내용을 바꾸면 버전을 guardian-2로 올리고 서버 설정 consent_version·앱 CONSENT_VERSION도 함께 바꾸기
+     (순서: supabase/SHARING.md §A.1, store/CHECKLIST.md 8-6 "약관·보호자 동의서 버전을 올릴 때").
+     출시 7일 전(store/CHECKLIST.md 8-4): 한국어·영어 맨 위 📝 "초안" 카드 2개 지우기, 시행일 자리 2곳에 날짜 적기.
+     링크는 privacy.html·terms.html 그대로 둠 (그때는 이 이름이 1.1 문서). -->
 <main>
 <nav><a href="index.html">🏠 Practice and peace</a><a href="privacy.html">개인정보처리방침 · Privacy</a><a href="terms.html">이용약관 · Terms</a></nav>
 <h1>👨‍👩‍👧 보호자 동의 안내</h1>
 <p class="lang"><a href="#ko">한국어</a><a href="#en">English</a></p>
 
 <section id="ko">
+<div class="card"><p>📝 <b>초안 · Draft</b> — 1.1(나눔) 출시 때 시행할 새 안내예요. 아직 시행 전이에요. This is a draft for version 1.1 and is not in effect yet.</p></div>
 <p class="muted">버전 guardian-1 · 시행일: [1.1 출시일 — 출시 7일 전에 날짜 적기]</p>
 <div class="card">
 <p>안녕하세요. 자녀가 Practice and peace의 나눔(연습 녹음 공유) 기능을 쓰려고 해요. 아래 내용을 읽고 동의해 주세요.</p>
@@ -48,17 +52,17 @@
 <ol>
 <li>자녀가 앱에서 태어난 해와 달을 고르면, 만 14세 미만일 때 보호자 동의 화면이 나와요. <b>동의 전에는 자녀의 정보를 서버로 보내지 않아요.</b> 태어난 해·달은 계산에만 쓰고, 저장하는 것은 "제한이 풀리는 날"뿐이에요.</li>
 <li>보호자가 같은 폰에서 위 내용을 읽고, 보호자 이메일로 받은 숫자 6자리 인증번호를 적어요. 보호자는 만 14세 이상이어야 하고, 보호자 이메일은 자녀의 이메일과 달라야 해요.</li>
-<li>두 가지를 체크하고 [동의하기]를 누르면, 30분 동안 한 번만 쓸 수 있는 동의 확인값이 폰에 저장돼요.</li>
+<li>두 가지를 체크하고 [동의하기]를 누르면, 30분 동안 한 번만 쓸 수 있는 동의 확인값이 폰에 저장돼요. 서버에는 이 값의 해시값만 남고, 만료 후 하루 안에 자동으로 지워요.</li>
 <li>30분 안에 자녀가 자기 이메일로 로그인하고 나눔 약속에 동의하면 가입이 끝나요. 시간이 지나면 동의를 처음부터 다시 해야 해요.</li>
 </ol>
 <p><b>남기는 동의 기록</b>: 동의한 시각, 방법(앱 안에서 보호자 이메일 인증번호 확인), 동의 내용 버전(guardian-1), 보호자 이메일의 가린 형태(예: k***@g***.com)와 해시값. 보호자 이메일 원문은 이 기록에 남기지 않아요.</p>
-<p><b>보호자 확인용 임시 계정</b>: 인증번호를 보내려고 보호자 이메일로 임시 로그인 계정이 잠깐 만들어져요. 자녀가 가입을 마치면 바로 지우고, 쓰이지 않은 것은 1일 뒤 자동으로 지워요. 보호자가 이미 이 앱의 회원이라면 그 계정은 그대로 두어요.</p>
+<p><b>보호자 확인용 임시 계정</b>: 인증번호를 보내려고 보호자 이메일로 임시 로그인 계정이 잠깐 만들어져요. 자녀가 가입을 마치면 바로 지우고, 쓰이지 않은 것은 1일이 지난 뒤 하루 안에 자동으로 지워요. 보호자가 이미 이 앱의 회원이라면 그 계정은 그대로 두어요.</p>
 
 <h2>3. 자녀를 지키는 장치</h2>
 <ul>
 <li>"모두" 공개를 쓸 수 없고, 친구·팀에게만 나눌 수 있어요.</li>
 <li>어른이 자녀에게 먼저 친구 요청을 보낼 수 없어요. 자녀는 부모님·선생님 등에게 먼저 요청할 수 있어요.</li>
-<li>자녀의 글은 "어린이 안전 위협" 신고 1번이면 바로 숨기고, 운영자가 24시간 안에 확인해요.</li>
+<li>자녀의 글은 "어린이 안전 위협" 신고 1번이면 바로 숨기고, 운영자가 24시간 안에 확인해요. (한 사람이 같은 자녀를 7일 안에 다시 이 이유로 신고하면, 그때는 바로 숨기지 않고 여러 사람의 신고를 기다려요.)</li>
 <li>자녀도 신고·차단을 쓸 수 있어요. 차단하면 서로의 글이 안 보이고 상대에게 알리지 않아요.</li>
 <li>"제한이 풀리는 날"은 만 14세가 되는 달의 다음 달 1일이에요(생일이 있는 달 내내 만 13세로 봐요). 그날부터는 다른 회원과 같은 규칙을 따라요.</li>
 <li>운영자는 사정에 따라 만 14세 미만의 새 나눔 가입을 잠시 멈출 수 있어요. 이미 가입한 자녀는 그대로 쓸 수 있어요.</li>
@@ -74,7 +78,7 @@
 <h2>5. 동의 철회 절차</h2>
 <ol>
 <li>동의할 때 쓴 <b>보호자 이메일 주소로</b> <a href="mailto:everypracticeandpeace@gmail.com">everypracticeandpeace@gmail.com</a>에 "보호자 동의 철회"라고 보내 주세요. 그 주소로 보낼 수 없다면 사정을 적어 보내 주세요. 확인한 뒤 처리해요.</li>
-<li>운영자가 확인하면 자녀의 나눔을 바로 멈춰요. 자녀가 나눈 글은 다른 사람에게 더 이상 보이지 않아요.</li>
+<li>운영자가 확인하면 자녀의 나눔을 바로 멈춰요 (자녀가 그사이 만 14세가 지났어도 같아요). 자녀가 나눈 글은 다른 사람에게 더 이상 보이지 않고, 운영자가 서버의 녹음 파일을 지워 이미 나간 재생 주소로도 들을 수 없게 해요. 다만 이미 녹음을 받은 사람이 따로 복사해 둔 것까지 지울 수는 없어요.</li>
 <li><b>7일 안에</b> 자녀의 계정과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보를 지우고, 끝나면 메일로 알려 드려요. 자녀가 팀장이었다면 팀은 가장 먼저 들어온 팀원에게 넘어가요.</li>
 <li>폰에 저장된 목표와 녹음은 지워지지 않아요. 폰에서 직접 지울 수 있어요.</li>
 </ol>
@@ -91,6 +95,7 @@
 
 <section id="en" lang="en">
 <h1>👨‍👩‍👧 Guardian Consent</h1>
+<div class="card"><p>📝 <b>Draft</b> — This page is a draft for version 1.1 (Sharing) and is not in effect yet.</p></div>
 <p class="muted">Version guardian-1 · Effective date: [1.1 release date — fill in 7 days before release]</p>
 <div class="card">
 <p>Hello. Your child wants to use the sharing feature (sharing practice recordings) in Practice and peace. Please read the information below and give your consent.</p>
@@ -122,17 +127,17 @@
 <ol>
 <li>When the child enters their birth year and month in the app and is under 14, the guardian consent screen appears. <b>Nothing about the child is sent to the server before consent.</b> The birth year and month are only used for the calculation; the only thing stored is the date restrictions end.</li>
 <li>On the same phone, the guardian reads the text above and enters the 6-digit code sent to the guardian's email. The guardian must be 14 or older, and the guardian's email must be different from the child's.</li>
-<li>After checking both boxes and tapping Agree, a one-time consent pass that is valid for 30 minutes is saved on the phone.</li>
+<li>After checking both boxes and tapping Agree, a one-time consent pass that is valid for 30 minutes is saved on the phone. The server keeps only a hash of it, deleted automatically within a day after it expires.</li>
 <li>Within those 30 minutes, the child logs in with their own email and makes the Sharing pledge. After 30 minutes, consent has to be given again.</li>
 </ol>
 <p><b>Consent record we keep</b>: when consent was given, how (guardian email code confirmed in the app), the consent text version (guardian-1), and the guardian's email in masked form (e.g. k***@g***.com) and as a hash. The guardian's full email address is not kept in this record.</p>
-<p><b>Temporary guardian log-in</b>: to send the code, a temporary log-in account is briefly created with the guardian's email. It is deleted as soon as the child finishes signing up, and an unused one is deleted automatically after 1 day. If the guardian already has their own account in this app, that account is left as it is.</p>
+<p><b>Temporary guardian log-in</b>: to send the code, a temporary log-in account is briefly created with the guardian's email. It is deleted as soon as the child finishes signing up, and an unused one is deleted automatically within a day after 1 day has passed. If the guardian already has their own account in this app, that account is left as it is.</p>
 
 <h2>3. How we protect children</h2>
 <ul>
 <li>They cannot share with "Everyone", only with friends or teams.</li>
 <li>Adults cannot send them a friend request first. Children can send requests to parents, teachers and others.</li>
-<li>A child's post is hidden right away after a single "Threat to child safety" report, and a moderator reviews it within 24 hours.</li>
+<li>A child's post is hidden right away after a single "Threat to child safety" report, and a moderator reviews it within 24 hours. (If the same person reports the same child for this reason again within 7 days, that report does not hide the post right away; it waits for reports from several people.)</li>
 <li>Children can report and block too. Blocking hides both people's posts from each other, and the other person is not told.</li>
 <li>Restrictions lift on the 1st day of the month after the child turns 14 (the whole birthday month still counts as 13). From that day the usual rules apply.</li>
 <li>The operator may pause new sign-ups by children under 14 when needed. Children who have already signed up can keep using Sharing.</li>
@@ -148,7 +153,7 @@
 <h2>5. How to withdraw consent</h2>
 <ol>
 <li>From <b>the guardian email address you used to consent</b>, send "Withdraw guardian consent" to <a href="mailto:everypracticeandpeace@gmail.com">everypracticeandpeace@gmail.com</a>. If you can't send from that address, tell us why; we will verify and then act.</li>
-<li>Once we confirm, we stop your child's sharing right away. Their shared posts are no longer visible to anyone else.</li>
+<li>Once we confirm, we stop your child's sharing right away (even if your child has turned 14 since). Their shared posts are no longer visible to anyone else, and the operator deletes the recording files on the server so that links already given out stop working too. We cannot delete copies that someone who already received a recording has made separately.</li>
 <li><b>Within 7 days</b> we delete your child's account and the recordings, posts, likes and dislikes, friends and team information on the server, and email you when it is done. If your child led a team, the team passes to the member who joined earliest.</li>
 <li>Goals and recordings saved on the phone are not deleted. You can delete them on the phone.</li>
 </ol>

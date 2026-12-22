@@ -12,6 +12,9 @@ export const NICKNAME_MAX = 12;
 export const INSTRUMENT_MAX = 20;
 // 서버(supabase/migrations/..._profiles.sql)의 nickname_format 과 똑같은 규칙
 const NICKNAME_RE = /^[가-힣A-Za-z0-9_]{2,12}$/;
+// 휴대폰 번호 모양 (서버 check_text 엄격 검사와 같음: 닉네임에는 - . 공백이 없으니 숫자가 이어진 것만).
+// 서버(profiles_guard)처럼 밑줄(_)을 뺀 뒤 봄 → 010_1234_5678 도 막힘
+const PHONE_RE = /01[016789][0-9]{7,8}/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** 이메일 정리: 앞뒤 공백 빼고 소문자로. 모양이 이상하면 null */
@@ -32,6 +35,7 @@ export function validateNickname(raw: string, t: Translate = koT): string | null
   if (n.length < NICKNAME_MIN) return t('닉네임은 {n}글자 이상이에요', { n: NICKNAME_MIN });
   if (n.length > NICKNAME_MAX) return t('닉네임은 {n}글자까지예요', { n: NICKNAME_MAX });
   if (!NICKNAME_RE.test(n)) return t('닉네임은 한글·영문·숫자·밑줄(_)만 쓸 수 있어요 (띄어쓰기 X)');
+  if (PHONE_RE.test(n.replace(/_/g, ''))) return t('전화번호처럼 보이는 닉네임은 쓸 수 없어요');
   return null;
 }
 

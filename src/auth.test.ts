@@ -25,6 +25,21 @@ assert.equal(validateNickname('가나다라마바사아자차카타'), null); //
 assert.notEqual(validateNickname('토 비'), null);
 assert.notEqual(validateNickname('tobi!'), null);
 assert.notEqual(validateNickname('ㅋㅋㅋ'), null); // 자음만은 서버 규칙(가-힣)에서도 막힘
+// 휴대폰 번호처럼 보이는 닉네임 (서버 check_text 와 같은 규칙)
+const PHONE = '전화번호처럼 보이는 닉네임은 쓸 수 없어요';
+for (const n of ['01012345678', '0101234567', '01112345678', '01912345678', 'a01012345678', '토비01012345678'.slice(0, 12), '010123456789']) {
+  assert.equal(validateNickname(n), PHONE, `전화번호 막기: ${n}`);
+}
+// 서버(profiles_guard)는 밑줄을 뺀 뒤 봄 → 앱도 같게 막음
+for (const n of ['010_12345678', '0101234_5678', '_01012345678']) {
+  assert.equal(validateNickname(n), PHONE, `밑줄로 끊은 전화번호 막기: ${n}`);
+}
+for (const n of ['010123456', '01212345678', '02012345678', '토비010', '010_123_456']) {
+  assert.notEqual(validateNickname(n), PHONE, `전화번호 아님: ${n}`);
+}
+assert.equal(validateNickname('010123456'), null);
+assert.equal(validateNickname('토비2026'), null);
+assert.equal(validateNickname('01012345678', (s) => `EN:${s}`), `EN:${PHONE}`, '번역 함수를 씀');
 
 // 악기
 assert.equal(pickInstrument('베이스 기타', '무시됨'), '베이스 기타');

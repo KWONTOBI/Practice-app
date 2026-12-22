@@ -7,8 +7,9 @@ import { fmt, PlayerBar } from './PlayerBar';
 import { cleanTitle, describeGoal, Goal, TITLE_MAX } from '../goals';
 import { colors, crayonPalette } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
-import { formatDuration } from '../practice';
+import { dayKey, formatDuration } from '../practice';
 import { SHARING_ENABLED } from '../features';
+import { canShareGoalDate } from '../sharing/rules';
 import { audienceLabel } from './ShareSheet';
 
 export type PlayerState = { playing: boolean; current: number; duration: number; rate: number };
@@ -35,14 +36,16 @@ export function GoalCard(p: {
   };
   const desc = describeGoal(goal.type, goal.details, t);
   // 나눔 버튼: 안 나눔 → 📤 나누기 / 올리다 멈춤 → ⚠️ 이어서 올리기 / 새 녹음 → 🔄 / 나눔 끝 → 좋아요 수(모르면 공개 범위)
+  // 1년보다 오래된 목표는 새로 올릴 수 없음 → 나누기·이어서 올리기·바꾸기 버튼을 숨김 (이미 나눈 글 관리는 그대로)
   const share = goal.share;
+  const dateOk = canShareGoalDate(goal.date, dayKey(new Date()));
   let shareButton: { label: string; a11y: string; color: string } | null = null;
   if (SHARING_ENABLED && !p.isRec && !p.isCounting) {
     if (p.shareState === 'none') {
-      if (goal.recordingUri) shareButton = { label: t('📤 나누기'), a11y: t('이 연습 나누기'), color: colors.sky };
+      if (goal.recordingUri && dateOk) shareButton = { label: t('📤 나누기'), a11y: t('이 연습 나누기'), color: colors.sky };
     } else if (p.shareState === 'uploading') {
-      shareButton = { label: t('⚠️ 이어서 올리기'), a11y: t('⚠️ 이어서 올리기'), color: colors.yellow };
-    } else if (p.shareState === 'stale') {
+      if (dateOk) shareButton = { label: t('⚠️ 이어서 올리기'), a11y: t('⚠️ 이어서 올리기'), color: colors.yellow };
+    } else if (p.shareState === 'stale' && dateOk) {
       shareButton = { label: t('🔄 새 녹음으로 바꾸기'), a11y: t('녹음을 새로 했어요. 새 녹음으로 바꿀까요?'), color: colors.yellow };
     } else if (share) {
       const label = p.likeCount !== null ? `🌏 ${t('나눈 연습 관리 (좋아요 {n}개)', { n: p.likeCount })}` : audienceLabel(share.visibility, t);

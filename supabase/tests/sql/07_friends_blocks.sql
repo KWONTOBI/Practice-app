@@ -104,7 +104,9 @@ select public.block_user(test.uid('fe'));   -- 두 번 해도 됨
 select test.admin();
 select test.ok(not exists (select 1 from public.friendships where test.uid('fa') in (user_a, user_b) and test.uid('fe') in (user_a, user_b)), '차단 뒤 친구 없음');
 select test.ok(not exists (select 1 from public.friend_requests where from_id in (test.uid('fa'), test.uid('fe')) and to_id in (test.uid('fa'), test.uid('fe'))), '차단 뒤 요청 없음');
-select test.ok(not exists (select 1 from public.reactions where user_id in (test.uid('fa'), test.uid('fe')) and post_author_id in (test.uid('fa'), test.uid('fe'))), '차단 뒤 양방향 반응 없음');
+select test.ok(not exists (select 1 from public.reactions where user_id = test.uid('fa') and post_author_id = test.uid('fe')), '차단 뒤 내가 남긴 반응 없음');
+-- 상대가 내 글에 남긴 반응은 남음 (지우면 차단→통계→풀기로 누가 눌렀는지 알 수 있어서)
+select test.ok(exists (select 1 from public.reactions where user_id = test.uid('fe') and post_author_id = test.uid('fa')), '차단 뒤 상대 반응은 남음');
 select test.eq((select count(*)::int from public.blocks where blocker_id = test.uid('fa')), 1, '차단 1줄');
 select test.login('fe');
 select test.eq(public.send_friend_request('fa'), 'sent', '차단당한 쪽 요청은 sent 처럼');

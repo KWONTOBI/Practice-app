@@ -27,12 +27,13 @@ select test.ok(not exists (
   where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'EXECUTE')),
   'anon 은 public·private 함수 실행 불가');
 
--- 4) authenticated 가 실행할 수 있는 public 함수 = 허용 목록 32개 정확히 (touch_updated_at 등 그 밖은 없음)
+-- 4) authenticated 가 실행할 수 있는 public 함수 = 허용 목록 33개 정확히 (touch_updated_at 등 그 밖은 없음)
 create temp table want_public (sig text primary key) on commit drop;
 insert into want_public values
   ('register_member(text,text)'), ('accept_terms(text)'), ('create_guardian_consent(text,text)'),
   ('my_sharing_status()'),
-  ('create_post(text,text,text,jsonb,text,date,text,uuid,text,integer)'), ('finish_post(uuid)'),
+  ('create_post(text,text,text,jsonb,text,date,text,uuid,text,integer,boolean)'), ('finish_post(uuid)'),
+  ('my_post_for_goal(text)'),
   ('update_post_audience(uuid,text,uuid)'), ('delete_post(uuid)'), ('my_orphan_files()'),
   ('get_feed(text,uuid,text,uuid,integer)'), ('my_post_stats(uuid[])'), ('set_reaction(uuid,text)'),
   ('my_reaction_stats()'), ('send_friend_request(text)'), ('respond_friend_request(uuid,boolean)'),
@@ -41,7 +42,7 @@ insert into want_public values
   ('delete_team(uuid)'), ('list_my_teams()'), ('list_team_members(uuid)'), ('block_user(uuid)'),
   ('unblock_user(uuid)'), ('list_blocked()'), ('report_post(uuid,text)'), ('report_user(uuid,text)'),
   ('delete_my_account()');
-select test.eq((select count(*) from want_public)::int, 32, '허용 목록은 32개');
+select test.eq((select count(*) from want_public)::int, 33, '허용 목록은 33개');
 
 create temp table got_public on commit drop as
 select p.proname || '(' || coalesce((select string_agg(format_type(t, null), ',' order by i)
@@ -106,9 +107,9 @@ select test.eq((select string_agg(policyname || ':' || cmd, ',' order by policyn
                 from pg_policies where schemaname = 'storage' and tablename = 'objects'),
                'recordings_delete:DELETE,recordings_insert:INSERT,recordings_select:SELECT',
                'storage.objects 정책 3개');
-select test.ok((select public = false and file_size_limit = 20971520
+select test.ok((select public = false and file_size_limit = 16777216
                        and allowed_mime_types = array['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/webm']
-                from storage.buckets where id = 'recordings'), 'recordings 버킷 비공개·20MB·mime');
+                from storage.buckets where id = 'recordings'), 'recordings 버킷 비공개·16MiB·mime');
 
 -- 9) 1.1 표: authenticated 에 SELECT·INSERT·UPDATE·DELETE 없음, 정책도 없음
 select test.ok(not exists (
@@ -150,7 +151,7 @@ select test.throws('create table public.evil (x int)', '42501', 'anon create tab
 select test.throws('select public.get_feed(''all'')', '42501', 'anon 은 RPC 실행 불가');
 select test.throws('select * from public.profiles', '42501', 'anon 은 profiles 못 읽음');
 
--- 12) 에러 코드 28개는 모두 마이그레이션 어딘가에서 쓰임 (B 의 SERVER_ERROR_CODES 와 같은 목록)
+-- 12) 에러 코드 29개는 모두 마이그레이션 어딘가에서 쓰임 (B 의 SERVER_ERROR_CODES 와 같은 목록)
 select test.admin();
 select test.eq((select string_agg(c, ', ') from unnest(array[
   'not_signed_in', 'not_registered', 'already_registered', 'terms_outdated', 'no_profile', 'suspended',
@@ -158,7 +159,7 @@ select test.eq((select string_agg(c, ', ') from unnest(array[
   'invalid_input', 'text_not_allowed', 'rate_limited', 'not_found', 'own_post', 'dislike_not_allowed',
   'dislike_author_limit', 'already_shared', 'too_many_posts', 'upload_missing', 'upload_invalid',
   'minor_public_not_allowed', 'team_required', 'not_team_member', 'not_team_owner', 'too_many_teams',
-  'minors_closed']) as c
+  'minors_closed', 'app_outdated']) as c
   where not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname in ('public', 'private') and p.prosrc like '%raise exception ''' || c || '''%')),
   null::text, '함수 본문에서 안 쓰인 에러 코드');

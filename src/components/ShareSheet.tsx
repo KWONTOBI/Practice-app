@@ -1,6 +1,7 @@
 // 1.1 나눔: 목표 하나 나누기·관리 시트 (GoalsScreen 이 나눔 스위치가 켜졌을 때만 띄움)
 // - 아직 안 나눔·올리는 중: 나눔 준비(게이트)가 끝났으면 미리 보기 → 공개 범위 → [📤 올리기]
 // - 나눔 끝(shared)·새 녹음(stale): 좋아요 수, 공개 범위 바꾸기, 나눔 그만하기, 새 녹음으로 바꾸기
+//   새 녹음으로 바꾸기는 옛 글을 먼저 지우지 않음: 새 글이 다 올라가는 순간 서버가 옛 글을 지움 (실패해도 옛 글은 그대로)
 // 이 시트는 닫혀도 화면에 붙어 있어서, 올리는 중에 닫았다 열어도 "올리는 중" 상태가 이어짐
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -14,11 +15,14 @@ import type { Msg } from '../i18n/messages';
 import type { Translate } from '../i18n/fill';
 import { useAuth } from '../auth/AuthProvider';
 import { useShare } from '../sharing/ShareProvider';
-import { changeAudience, deletePost, getMyPostStats, sharePost, type MyPostStat, type Team } from '../sharing/api';
-import { allowedChoices, applyServerStats, canManageShare, defaultChoice, goalShareState, type ShareVisibility } from '../sharing/rules';
+import { changeAudience, deletePost, getMyPostStats, myPostForGoal, sharePost, type MyPostStat, type Team } from '../sharing/api';
+import {
+  allowedChoices, applyServerStats, canManageShare, canShareGoalDate, CONTACT_EMAIL, defaultChoice, goalShareState, MAX_DURATION_SEC,
+  type ShareVisibility,
+} from '../sharing/rules';
 import { serverErrorCode, sharingErrorMessage } from '../sharing/errors';
 import { describeGoal, type Goal, type GoalShare } from '../goals';
-import { formatDuration } from '../practice';
+import { dayKey, formatDuration } from '../practice';
 import { colors } from '../theme';
 
 const ICONS: Record<ShareVisibility, string> = { '친구만': '👥', '우리팀만': '🎺', '모두': '🌏' };
@@ -123,13 +127,27 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     if (!userId) throw new Error('not_signed_in');
     const uri = g.recordingUri;
     if (!uri) throw new Error('recording_missing');
+    // 고른 팀에서 나갔으면 서버에 묻기 전에 멈춤 (옛 글이 그대로 남게)
+    if (choice === '우리팀만' && !sharing.teams.some((x) => x.id === teamId)) throw new Error('team_required');
     const old = g.share && g.share.ownerId === userId ? g.share : null;
     let base = g;
-    // 이미 나눈 글(새 녹음으로 바꾸기)이나, 녹음이 바뀐 뒤의 초안은 먼저 지움 → 새 녹음이 확실히 올라감
-    if (old && (old.status === 'ready' || old.recordingUri !== uri)) {
-      await removePost(old.postId);
-      base = withoutShare(g);
-      onSaved(base);
+    // 이미 다 올라간 글이면 '바꾸기': 옛 글은 새 글이 다 올라간 뒤 서버가 지움 (그 전에 실패하면 옛 글이 그대로 남음)
+    let replace = old?.status === 'ready';
+    if (old && old.status === 'uploading' && old.recordingUri !== uri) {
+      // 녹음이 바뀐 뒤의 초안: 서버가 예전 녹음 파일을 다시 쓰지 않게 먼저 지움.
+      // 단, 서버에서는 이미 다 올라간 글이면(올린 뒤 앱이 꺼짐) 지우지 않고 바꾸기로
+      const live = await myPostForGoal(g.id);
+      if (live?.status === 'ready' && live.postId === old.postId) {
+        base = { ...g, share: { ...old, status: 'ready' } };
+        onSaved(base);
+      } else {
+        await removePost(old.postId);
+        // 폰이 모르는 다른 초안이 서버에 있으면 그것도 지움 (예전 녹음 파일이 다시 쓰이지 않게)
+        if (live?.status === 'uploading' && live.postId !== old.postId) await removePost(live.postId);
+        base = withoutShare(g);
+        onSaved(base);
+      }
+      replace = live?.status === 'ready';
     }
     const sharedAt = new Date().toISOString();
     const share = (postId: string, status: GoalShare['status']): GoalShare => ({
@@ -138,15 +156,24 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     let result: { postId: string };
     try {
       result = await sharePost(withoutShare(g), choice, teamId, {
-        onCreated: (id) => onSaved({ ...base, share: share(id, 'uploading') }),
+        userId,
+        replace,
+        // 바꾸기 중에는 폰 기록을 옛 글에 그대로 둠 (실패하면 옛 글을 계속 관리할 수 있게)
+        onCreated: replace ? undefined : (id) => onSaved({ ...base, share: share(id, 'uploading') }),
       });
     } catch (e) {
-      // 이어서 올리기인데 서버에서는 이미 다 올라간 경우 (올린 뒤 앱이 꺼졌을 때): 서버 상태를 따라감
-      if (old && old.status === 'uploading' && old.recordingUri === uri && serverErrorCode(e) === 'already_shared') {
-        const st = (await getMyPostStats([old.postId]).catch(() => ({} as Record<string, MyPostStat>)))[old.postId];
-        if (st?.status === 'ready') {
-          const done = applyServerStats(g, st);
-          onSaved({ ...done, visibility: done.share?.visibility ?? g.visibility });
+      // 서버에는 이 목표로 이미 다 올라간 글이 있음 (올린 뒤 앱이 꺼졌거나, 폰의 나눔 기록이 사라졌을 때): 그 글로 다시 이음
+      if (!replace && serverErrorCode(e) === 'already_shared') {
+        const found = await myPostForGoal(g.id).catch(() => null);
+        if (found?.status === 'ready') {
+          onSaved({
+            ...base, visibility: found.visibility,
+            share: {
+              postId: found.postId, ownerId: userId, visibility: found.visibility, teamId: found.teamId, recordingUri: uri,
+              status: 'ready', sharedAt,
+            },
+          });
+          if (openId.current === g.id) showDialog(t('이미 나눈 목표예요'));
           return;
         }
       }
@@ -155,6 +182,18 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     onSaved({ ...base, visibility: choice, share: share(result.postId, 'ready') });
     if (openId.current === g.id) showDialog(t('🎉 나눴어요! 🌏 함께 탭에서 볼 수 있어요'));
   }, msg('올리지 못했어요'));
+
+  /** 다른 계정으로 나눈 목표면 먼저 물어봄 (그 계정의 나눔 기록을 이 계정 것으로 덮으니까) */
+  const startUpload = (g: Goal, choice: ShareVisibility, teamId: string | null) => {
+    if (g.share && userId && g.share.ownerId !== userId) {
+      showDialog(t('다른 계정으로 나눈 목표예요. 이 계정으로 새로 나눌까요?'), undefined, [
+        { text: t('취소'), style: 'cancel' },
+        { text: t('📤 올리기'), onPress: () => { void upload(g, choice, teamId); } },
+      ]);
+      return;
+    }
+    void upload(g, choice, teamId);
+  };
 
   const changeRange = (g: Goal, choice: ShareVisibility, teamId: string | null) => run(g.id, async () => {
     const s = g.share;
@@ -176,7 +215,8 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     } },
   ]);
 
-  const replaceRecording = (g: Goal) => showDialog(t('녹음을 새로 했어요. 새 녹음으로 바꿀까요?'), t('좋아요·싫어요는 처음부터 다시 시작해요.'), [
+  const replaceRecording = (g: Goal) => showDialog(t('녹음을 새로 했어요. 새 녹음으로 바꿀까요?'),
+    `${t('좋아요·싫어요는 처음부터 다시 시작해요.')}\n${t('새 녹음이 다 올라갈 때까지 예전 녹음이 그대로 보여요.')}`, [
     { text: t('취소'), style: 'cancel' },
     { text: t('🔄 새 녹음으로 바꾸기'), onPress: () => {
       const s = g.share;
@@ -184,15 +224,21 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     } },
   ]);
 
-  const minor = sharing.status?.minor ?? false;
+  // 아직 모르면 만 14세 미만으로 봄 ('모두'를 보여 주지 않게)
+  const minor = sharing.status?.minor ?? true;
+  // 공개 범위 바꾸기는 나눔 준비가 끝나고 서버 상태를 안 뒤에만 (미성년 여부를 알아야 하니까)
+  const canEdit = gateReady && !!sharing.status;
   const isBusy = !!goal && !!busy[goal.id];
   const error = goal ? errors[goal.id] ?? null : null;
   const stats = stat && goal?.share && stat.postId === goal.share.postId && gateReady ? stat.stat : null;
+  // 1년보다 오래된 목표는 새로 올릴 수 없음 (서버도 거절)
+  const dateOk = !!goal && canShareGoalDate(goal.date, dayKey(new Date()));
 
   let body = null;
   if (goal && manage) {
     body = (
-      <ManagePanel goal={goal} stale={state === 'stale'} stats={stats} busy={isBusy} error={error} minor={minor} teams={sharing.teams}
+      <ManagePanel key={String(minor)} goal={goal} stale={state === 'stale' && dateOk} stats={stats} busy={isBusy} error={error}
+        minor={minor} canEdit={canEdit} teams={sharing.teams}
         onChange={(c, team) => changeRange(goal, c, team)} onStop={() => stopSharing(goal)}
         replaceButton={(
           // 새로 올리려면 나눔 준비가 끝나야 함 → 아니면 그 자리에 준비 단계
@@ -204,8 +250,8 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
   } else if (goal) {
     body = (
       <SharingGate notify={showDialog} compact onLater={onClose}>
-        <ShareForm goal={goal} resume={state === 'uploading'} busy={isBusy} error={error} minor={minor} teams={sharing.teams}
-          onUpload={(c, team) => upload(goal, c, team)} />
+        <ShareForm key={String(minor)} goal={goal} resume={state === 'uploading'} busy={isBusy} error={error} minor={minor}
+          dateOk={dateOk} teams={sharing.teams} onUpload={(c, team) => startUpload(goal, c, team)} />
       </SharingGate>
     );
   }
@@ -247,8 +293,8 @@ function AudiencePicker({ choice, onChoice, team, onTeam, minor, teams }: {
 }
 
 /** 처음 나누기·이어서 올리기 화면 */
-function ShareForm({ goal, resume, busy, error, minor, teams, onUpload }: {
-  goal: Goal; resume: boolean; busy: boolean; error: Msg | null; minor: boolean; teams: Team[];
+function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }: {
+  goal: Goal; resume: boolean; busy: boolean; error: Msg | null; minor: boolean; dateOk: boolean; teams: Team[];
   onUpload: (c: ShareVisibility, teamId: string | null) => void;
 }) {
   const { t, tx } = useI18n();
@@ -260,6 +306,10 @@ function ShareForm({ goal, resume, busy, error, minor, teams, onUpload }: {
   const teamId = pickTeam(choice, teams, team);
   const desc = describeGoal(goal.type, goal.details, t);
   const sec = goal.recordingSec;
+  // 올릴 수 없는 목표면 이유를 먼저 보여 주고 [올리기]를 잠금
+  const blocked: Msg | null = !dateOk ? msg('1년보다 오래된 목표는 나눌 수 없어요')
+    : sec !== undefined && sec > MAX_DURATION_SEC ? msg('녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요')
+      : null;
   return (
     <View>
       <View style={s.preview}>
@@ -271,6 +321,7 @@ function ShareForm({ goal, resume, busy, error, minor, teams, onUpload }: {
       </View>
       <AudiencePicker choice={choice} onChoice={setChoice} team={team} onTeam={setTeam} minor={minor} teams={teams} />
       <CText style={s.privacy}>🔒 {t('녹음과 제목에 이름·학교·연락처를 넣지 마세요.')}</CText>
+      {!!blocked && <CText style={s.warn}>{t(blocked)}</CText>}
       {!!error && !busy && <CText style={s.warn}>{`${t('올리지 못했어요')}: ${t(error)}`}</CText>}
       {busy ? (
         <View style={s.busyRow} accessibilityLiveRegion="polite">
@@ -279,15 +330,15 @@ function ShareForm({ goal, resume, busy, error, minor, teams, onUpload }: {
         </View>
       ) : (
         <CButton label={resume ? t('⚠️ 이어서 올리기') : t('📤 올리기')} color={colors.green}
-          disabled={!goal.recordingUri || (choice === '우리팀만' && !teamId)} onPress={() => onUpload(choice, teamId)} />
+          disabled={!goal.recordingUri || !!blocked || (choice === '우리팀만' && !teamId)} onPress={() => onUpload(choice, teamId)} />
       )}
     </View>
   );
 }
 
 /** 나눈 목표 관리 화면 */
-function ManagePanel({ goal, stale, stats, busy, error, minor, teams, onChange, onStop, replaceButton }: {
-  goal: Goal; stale: boolean; stats: MyPostStat | null; busy: boolean; error: Msg | null; minor: boolean; teams: Team[];
+function ManagePanel({ goal, stale, stats, busy, error, minor, canEdit, teams, onChange, onStop, replaceButton }: {
+  goal: Goal; stale: boolean; stats: MyPostStat | null; busy: boolean; error: Msg | null; minor: boolean; canEdit: boolean; teams: Team[];
   onChange: (c: ShareVisibility, teamId: string | null) => void; onStop: () => void; replaceButton: ReactNode;
 }) {
   const { t } = useI18n();
@@ -303,7 +354,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, teams, onChange, 
       <CText bold style={s.title}>{goal.title}</CText>
       {stats && <CText bold style={s.h2}>🌏 {t('나눈 연습 관리 (좋아요 {n}개)', { n: stats.likeCount })}</CText>}
       {stats && <CText style={s.note}>{t('👍 {likes} · 👎 {dislikes} (👎는 나만 보여요)', { likes: stats.likeCount, dislikes: stats.dislikeCount })}</CText>}
-      {stats?.hidden && <CText style={s.warn}>{t('🙈 신고가 여러 번 들어와 잠시 숨겨졌어요. 운영자가 24시간 안에 확인할게요.')}</CText>}
+      {stats?.hidden && <CText style={s.warn}>{t('🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}', { email: CONTACT_EMAIL })}</CText>}
       <CText style={s.meta}>
         {`${t('공개 범위')}: ${audienceLabel(share.visibility, t)}${share.visibility === '우리팀만' && teamName ? ` (${teamName})` : ''}`}
       </CText>
@@ -321,7 +372,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, teams, onChange, 
           {replaceButton}
         </View>
       )}
-      {editing ? (
+      {editing && canEdit ? (
         <View style={s.block}>
           <AudiencePicker choice={choice} onChoice={setChoice} team={team} onTeam={setTeam} minor={minor} teams={teams} />
           <View style={s.row}>
@@ -332,7 +383,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, teams, onChange, 
         </View>
       ) : (
         <View style={s.row}>
-          <CButton small label={`🌏 ${t('공개 범위 바꾸기')}`} color={colors.sky} disabled={busy} onPress={() => setEditing(true)} />
+          {canEdit && <CButton small label={`🌏 ${t('공개 범위 바꾸기')}`} color={colors.sky} disabled={busy} onPress={() => setEditing(true)} />}
           <CButton small label={`🗑 ${t('나눔 그만하기')}`} color={colors.card} disabled={busy} onPress={onStop} />
         </View>
       )}

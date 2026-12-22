@@ -15,7 +15,8 @@ type Auth = {
   profile: Profile | null;
   profileLoading: boolean;
   profileError: boolean; // 프로필을 못 불러옴 (인터넷 등)
-  sendCode: (email: string) => Promise<void>;
+  // createUser: false 면 이미 있는 계정만 (없으면 Supabase 가 'otp_disabled' 오류 → isNoAccountError). 기본 true (처음이면 가입)
+  sendCode: (email: string, o?: { createUser?: boolean }) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
   saveProfile: (p: Profile) => Promise<void>;
   reloadProfile: () => void;
@@ -63,8 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const mine = loaded && loaded.userId === userId ? loaded : null;
 
-  const sendCode = useCallback(async (email: string) => {
-    const { error } = await need().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const sendCode = useCallback(async (email: string, o?: { createUser?: boolean }) => {
+    const { error } = await need().auth.signInWithOtp({ email, options: { shouldCreateUser: o?.createUser ?? true } });
     if (error) throw error;
   }, []);
 

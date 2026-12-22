@@ -5,13 +5,13 @@ import { authErrorMessage } from '../auth/profile.ts';
 import { msg } from '../i18n/fill.ts';
 import { KO_MESSAGES, type Msg } from '../i18n/messages.ts';
 
-/** 서버 에러 코드 (§A.8과 같은 순서·같은 값, 28개) */
+/** 서버 에러 코드 (§A.8과 같은 순서·같은 값, 29개) */
 export const SERVER_ERROR_CODES = [
   'not_signed_in', 'not_registered', 'already_registered', 'terms_outdated', 'no_profile', 'suspended',
   'consent_withdrawn', 'consent_invalid', 'guardian_same_email', 'guardian_is_minor', 'not_minor', 'invalid_input',
   'text_not_allowed', 'rate_limited', 'not_found', 'own_post', 'dislike_not_allowed', 'dislike_author_limit',
   'already_shared', 'too_many_posts', 'upload_missing', 'upload_invalid', 'minor_public_not_allowed', 'team_required',
-  'not_team_member', 'not_team_owner', 'too_many_teams', 'minors_closed',
+  'not_team_member', 'not_team_owner', 'too_many_teams', 'minors_closed', 'app_outdated',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 
@@ -37,16 +37,18 @@ const SERVER_MESSAGES: Record<ServerErrorCode, Msg> = {
   already_shared: msg('이미 나눈 목표예요'),
   too_many_posts: msg('나눈 글이 너무 많아요 (200개까지). 예전 글을 정리해 주세요'),
   upload_missing: msg('녹음이 다 올라가지 않았어요. 다시 올려 주세요'),
-  upload_invalid: msg('올릴 수 없는 녹음 파일이에요 (20MB까지, m4a·webm)'),
+  upload_invalid: msg('올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)'),
   minor_public_not_allowed: msg('만 14세 미만은 "모두"에게 나눌 수 없어요. 친구나 팀을 골라 주세요'),
   team_required: msg('어느 팀에 보여 줄지 골라 주세요'),
   not_team_member: msg('그 팀의 팀원이 아니에요'),
   not_team_owner: msg('팀장만 할 수 있어요'),
   too_many_teams: msg('팀은 만들기 5개, 들어가기 20개까지예요'),
   minors_closed: msg('지금은 만 14세 미만의 나눔 가입을 받지 않아요. 연습 기능은 그대로 쓸 수 있어요'),
+  // 서버가 이 앱의 약관·보호자 동의 버전을 더 이상 받지 않음
+  app_outdated: msg('앱을 최신 버전으로 업데이트해 주세요'),
 };
 
-const TOO_BIG = msg('녹음이 너무 커요 (20MB까지). 조금 짧게 다시 녹음해 주세요');
+const TOO_BIG = msg('녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요');
 const KNOWN = new Set<string>(KO_MESSAGES);
 
 const messageOf = (err: unknown): string | null => {
@@ -59,6 +61,44 @@ const messageOf = (err: unknown): string | null => {
 export function serverErrorCode(err: unknown): ServerErrorCode | null {
   const m = messageOf(err);
   return m !== null && (SERVER_ERROR_CODES as readonly string[]).includes(m) ? (m as ServerErrorCode) : null;
+}
+
+/** "이 이메일로 가입한 계정이 없어요" (이미 가입한 계정으로만 로그인할 때, Supabase: 422 otp_disabled 'Signups not allowed for otp') */
+export function isNoAccountError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const code = (err as { code?: unknown }).code;
+  if (code === 'otp_disabled') return true;
+  const m = messageOf(err);
+  return m !== null && m.toLowerCase().includes('signups not allowed for otp');
+}
+
+// ── 앱 업데이트가 필요함 (서버 'app_outdated') ─────────────────────
+// 한 번이라도 들으면 이번 실행 동안 계속 기억 (ShareProvider 가 듣고 '앱 업데이트' 단계를 보여 줌)
+let outdatedSeen = false;
+const outdatedListeners = new Set<() => void>();
+
+/** 서버 오류를 받을 때마다 부름: 'app_outdated' 면 기억하고 알림 */
+export function noteServerError(err: unknown): void {
+  if (serverErrorCode(err) !== 'app_outdated') return;
+  outdatedSeen = true;
+  for (const f of [...outdatedListeners]) {
+    try {
+      f();
+    } catch {
+      // 듣는 쪽 오류는 무시
+    }
+  }
+}
+
+/** 지금까지 'app_outdated' 를 들었나 */
+export function appOutdatedSeen(): boolean {
+  return outdatedSeen;
+}
+
+/** 'app_outdated' 를 들으면 부를 함수 등록. 되돌려 준 함수로 해제 */
+export function onAppOutdated(f: () => void): () => void {
+  outdatedListeners.add(f);
+  return () => { outdatedListeners.delete(f); };
 }
 
 /** 나눔에서 생긴 오류 → 안내 문구 */

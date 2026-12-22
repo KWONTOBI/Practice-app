@@ -131,7 +131,7 @@ select test.throws(format($$select public.set_reaction(%L, 'like')$$, (select id
 select test.login('ra');
 select test.throws($$delete from public.reactions$$, '42501', '반응 직접 지우기');
 
--- 7) 차단하면 둘 사이 반응이 양쪽 다 지워짐 (6번에서 ry 가 ra 를 차단 → ra 의 반응은 없음)
+-- 7) 차단당한 사람은 차단한 사람 글에 새 반응을 못 남김 (6번에서 ry 가 ra 를 차단. 차단이 지우는 반응은 07·14 에서)
 select test.admin();
 select test.ok(not exists (select 1 from public.reactions where user_id = test.uid('ra') and post_author_id = test.uid('ry')), '차단 뒤 반응 없음');
 rollback;

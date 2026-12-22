@@ -16,7 +16,7 @@ export async function readRecording(uri: string): Promise<UploadBody> {
   if (!f.exists || !(f.size > 0)) throw new Error('recording_missing');
   if (f.size > MAX_UPLOAD_BYTES) throw new Error('recording_too_big');
   const kind = audioKind(uri) ?? { ext: 'm4a', mime: 'audio/mp4' }; // 휴대폰 녹음은 m4a
-  // 참고: 20MB면 다리(bridge)로 약 27MB가 오가요. 1.1에서는 받아들임
+  // 참고: 16MB면 다리(bridge)로 약 21MB가 오가요. 1.1에서는 받아들임
   const body = await f.arrayBuffer();
   return { body, kind, size: body.byteLength };
 }

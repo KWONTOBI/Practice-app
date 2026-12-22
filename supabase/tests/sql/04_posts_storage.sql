@@ -127,14 +127,14 @@ select * from public.create_post('f2', '제목', '곡', '{}', '드럼', current_
 select storage_mock.upload('recordings', :'f2_audio_path', 'audio/x-m4a', 0);
 select test.throws(format('select public.finish_post(%L)', :'f2_post_id'), 'upload_invalid', '0바이트 파일');
 select * from public.create_post('f3', '제목', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 10) \gset f3_
-select storage_mock.upload('recordings', :'f3_audio_path', 'audio/aac', 20971520);
+select storage_mock.upload('recordings', :'f3_audio_path', 'audio/aac', 16777216);
 select test.login('wb');
 select test.throws(format('select public.finish_post(%L)', :'f3_post_id'), 'not_found', '남의 글 finish');
 select test.throws(format('select public.finish_post(%L)', gen_random_uuid()), 'not_found', '없는 글 finish');
 select test.login('wa');
 select public.finish_post(:'f3_post_id');
 select public.finish_post(:'f3_post_id');   -- 두 번 불러도 그대로
-select test.ok((select count(*) = 1 from public.get_feed('mine') f where f.id = :'f3_post_id'), '20MB 정확히는 통과');
+select test.ok((select count(*) = 1 from public.get_feed('mine') f where f.id = :'f3_post_id'), '16MiB 정확히는 통과');
 -- 메타데이터가 이상하면 upload_invalid (관리자가 흉내)
 select * from public.create_post('f4', '제목', '곡', '{}', '드럼', current_date, 'friends', null, 'm4a', 10) \gset f4_
 select storage_mock.upload('recordings', :'f4_audio_path', 'audio/mp4', 100);
@@ -164,8 +164,8 @@ select test.throws(format($$select storage_mock.upload('avatars', %L, 'audio/mp4
 -- 허용 안 된 mime, 크기 초과 (API 가 먼저 거절)
 select test.throws(format($$select storage_mock.upload('recordings', %L, 'video/mp4', 100)$$, :'u1_audio_path'),
                    'storage_415', '허용 안 된 mime');
-select test.throws(format($$select storage_mock.upload('recordings', %L, 'audio/mp4', 20971521)$$, :'u1_audio_path'),
-                   'storage_413', '크기 초과');
+select test.throws(format($$select storage_mock.upload('recordings', %L, 'audio/mp4', 16777217)$$, :'u1_audio_path'),
+                   'storage_413', '크기 초과 (16MiB + 1)');
 -- 올바른 첫 객체는 됨 → 두 번째 객체(같은 경로)·upsert 는 거절
 select storage_mock.upload('recordings', :'u1_audio_path', 'audio/mp4', 100);
 select test.throws(format($$select storage_mock.upload('recordings', %L, 'audio/mp4', 200)$$, :'u1_audio_path'),

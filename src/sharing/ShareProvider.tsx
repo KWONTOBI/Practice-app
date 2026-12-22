@@ -1,5 +1,5 @@
 // 1.1 나눔 상태를 앱 전체에 나눠 주는 곳. 화면에서는 useShare() 로 꺼내 씀.
-// - 나눔 준비 단계(gate): 나이 → 보호자 동의 → 로그인 → 나눔 약속 → 닉네임 → 준비 끝(ready)
+// - 나눔 준비 단계(gate): (앱 업데이트) → 나이 → 보호자 동의 → 로그인 → 나눔 약속 → 닉네임 → 준비 끝(ready)
 // - 폰에 저장: 나이 답(제한이 풀리는 날만), 보호자 동의 토큰(30분)
 // - 서버에서 불러옴: 나눔 준비 상태, 내 좋아요·싫어요 통계, 내 팀, 받은 친구 요청 수
 // SHARING_ENABLED 가 꺼져 있거나 서버 설정(.env)이 없으면 아무 일도 안 함 (1.0과 똑같이).
@@ -15,15 +15,16 @@ import { loadSetting, saveSetting } from '../storage';
 import {
   acceptTerms as apiAcceptTerms, clearAudioUrls, getReactionStats, getSharingStatus, listFriends, listMyTeams, registerMember, type Team,
 } from './api';
-import { serverErrorCode } from './errors';
+import { appOutdatedSeen, onAppOutdated, serverErrorCode } from './errors';
 import {
-  CONSENT_TOKEN_KEY, CONSENT_TOKEN_MS, isMinorOn, LOCAL_AGE_KEY, parseLocalAge, parseStoredToken, sharingGate,
+  CONSENT_TOKEN_KEY, CONSENT_TOKEN_MS, isMinorOn, LOCAL_AGE_KEY, parseLocalAge, parseStoredToken, registerToken, sharingGate,
   type GateStep, type LocalAge, type SharingStatus, type StoredToken,
 } from './rules';
 
 export type Sharing = {
   enabled: boolean; // 나눔 스위치 켜짐 + 서버 설정 있음
   gate: GateStep; // 지금 나눔 준비 단계
+  appOutdated: boolean; // 서버가 'app_outdated' 라고 함 → 앱을 업데이트해야 나눔을 쓸 수 있음 (이번 실행 동안 계속)
   status: SharingStatus | null; // 서버가 알려 준 내 나눔 준비 상태 (로그인 안 했거나 아직 모르면 null)
   statusError: boolean; // 나눔 상태를 못 불러옴 (인터넷 등)
   localAge: LocalAge | null; // 폰에 저장한 나이 답
@@ -60,7 +61,7 @@ const empty = (userId: string): Loaded => ({ userId, status: null, error: false,
 
 /** 이 상태면 준비가 끝났나 (가입한 계정이라 나이·토큰은 상관없음) */
 const isReady = (status: SharingStatus, at: number) => sharingGate({
-  configured: true, authReady: true, signedIn: true, status, statusError: false, localAge: null, consentToken: null,
+  configured: true, authReady: true, appOutdated: false, signedIn: true, status, statusError: false, localAge: null, consentToken: null,
   today: dayKey(new Date(at)), now: new Date(at).toISOString(),
 }) === 'ready';
 
@@ -77,10 +78,16 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // 게이트 계산용 시각 (정지가 끝났는지, 토큰이 지났는지, 오늘 날짜). 새로고침·앱 다시 켜기·토큰 만료 때 갱신
   const [clock, setClock] = useState(() => Date.now());
+  // 서버가 한 번이라도 'app_outdated' 라고 하면 이번 실행 동안 계속 true
+  const [appOutdated, setAppOutdated] = useState(() => appOutdatedSeen());
+  useEffect(() => onAppOutdated(() => setAppOutdated(true)), []);
 
   // 지금 로그인한 사람 + 몇 번째 새로고침인지: 늦게 온 예전 답이 새 답을 덮지 않게
   const userRef = useRef<string | null>(userId);
   const seqRef = useRef(0);
+  // 새로고침(비동기)에서 지금 토큰이 있는지 보려고
+  const tokenRef = useRef<StoredToken | null>(null);
+  useEffect(() => { tokenRef.current = token; }, [token]);
 
   // 폰에 저장한 나이 답·보호자 토큰 불러오기 (깨졌거나 시간이 지난 토큰은 버림)
   useEffect(() => {
@@ -145,6 +152,8 @@ export function ShareProvider({ children }: { children: ReactNode }) {
     const at = Date.now();
     setClock(at);
     setLoaded((l) => ({ ...(l && l.userId === userId ? l : empty(userId)), status, error: false }));
+    // 이미 가입한 계정으로 로그인했으면 보호자 토큰은 필요 없음 → 버림 (남겨 두면 30분 안에 다른 새 계정이 쓸 수 있음)
+    if (status.registered && tokenRef.current) void setConsentToken(null);
     if (!isReady(status, at)) return;
     // 준비가 끝난 사람만: 통계·팀·받은 친구 요청 수 (하나가 실패해도 나머지는 반영, 실패한 것은 예전 값 유지)
     const [st, tm, fr] = await Promise.allSettled([getReactionStats(), listMyTeams(), listFriends()]);
@@ -158,7 +167,7 @@ export function ShareProvider({ children }: { children: ReactNode }) {
         incoming: fr.status === 'fulfilled' ? fr.value.filter((f) => f.state === 'incoming').length : l.incoming,
       };
     });
-  }, [enabled, userId]);
+  }, [enabled, userId, setConsentToken]);
 
   // 로그인한 사람이 바뀌면: 예전 사람의 재생 주소를 잊고 새로 불러옴
   // (보호자 토큰은 그대로: 아이가 로그인하는 순간이 바로 사람이 바뀌는 때라서)
@@ -187,7 +196,7 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   const today = dayKey(new Date(clock));
 
   const gate: GateStep = enabled && !localLoaded ? 'loading' : sharingGate({
-    configured: enabled, authReady: auth.ready, signedIn: !!userId, status, statusError, localAge, consentToken,
+    configured: enabled, authReady: auth.ready, appOutdated, signedIn: !!userId, status, statusError, localAge, consentToken,
     today, now: new Date(clock).toISOString(),
   });
 
@@ -196,10 +205,15 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async () => {
-    // 토큰은 누르는 순간 다시 확인 (화면에 남아 있던 시각 말고)
-    const tok = token && Date.parse(token.expiresAt) > Date.now() ? token.token : null;
+    // 토큰은 누르는 순간 다시 고름. 만 14세 미만 답이면 토큰 없이(null)는 절대 가입하지 않음 (서버가 어른으로 만듦)
+    const pick = registerToken(localAge, token, dayKey(new Date()), Date.now());
+    if ('error' in pick) {
+      if (pick.error === 'age_missing') return; // 나이 답이 사라짐 → 게이트가 나이 단계를 보여 줌
+      await setConsentToken(null); // 보호자 단계로 돌아감
+      throw new Error('consent_invalid');
+    }
     try {
-      await registerMember(tok);
+      await registerMember(pick.token);
     } catch (e) {
       const code = serverErrorCode(e);
       // 토큰이 지났거나 이미 썼거나 미성년 가입이 멈춤 → 토큰을 버려 보호자 단계로 돌아감
@@ -219,10 +233,13 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<Sharing>(() => ({
-    enabled, gate, status, statusError, localAge, saveLocalAge, consentToken, setConsentToken,
+    enabled, gate, appOutdated, status, statusError, localAge, saveLocalAge, consentToken, setConsentToken,
     stats: mine?.stats ?? null, setStats, teams: mine?.teams ?? NO_TEAMS, incomingRequests: mine?.incoming ?? 0,
     refresh, register, acceptTerms,
-  }), [enabled, gate, status, statusError, localAge, saveLocalAge, consentToken, setConsentToken, mine, setStats, refresh, register, acceptTerms]);
+  }), [
+    enabled, gate, appOutdated, status, statusError, localAge, saveLocalAge, consentToken, setConsentToken, mine, setStats, refresh,
+    register, acceptTerms,
+  ]);
 
   return <ShareContext.Provider value={value}>{children}</ShareContext.Provider>;
 }

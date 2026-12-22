@@ -1,7 +1,8 @@
 // 🌏 함께 탭: 친구·팀·모두가 나눈 연습을 듣고 좋아요·싫어요.
 // - 나눔 준비가 안 끝났으면 그 자리에 준비 단계(SharingGate)를 보여 줌
 // - 글은 메모리에만 (폰에 저장 안 함). 탭을 열 때마다 새로 불러오고, 내 빈 녹음 파일 정리(cleanupMyFiles)도 조용히 한 번
-// - 재생기는 하나만: ▶️ → 임시 재생 주소 → 재생. 오류면 새 주소로 한 번만 다시
+// - 재생기는 하나만: ▶️ → 임시 재생 주소 → 재생. 오류면 새 주소로 한 번만 다시 (듣던 자리에서 이어서)
+//   멈췄다 다시 들을 때 주소가 남은 시간보다 먼저 끝나면 새 주소로 바꿔 같은 자리에서 이어서
 // 약속 문서: supabase/SHARING.md §C.5 피드
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -13,16 +14,16 @@ import { FriendsSheet } from '../components/FriendsSheet';
 import { SharingGate } from '../components/SharingGate';
 import { TeamsSheet } from '../components/TeamsSheet';
 import { useDialog } from '../dialog';
-import { availableDislikes, likesNeededForNextDislike, type Reaction } from '../feedbackRule';
+import { availableDislikes, likesNeededForNextDislike, type Reaction, type ReactionStats } from '../feedbackRule';
 import { msg } from '../i18n/fill';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Msg } from '../i18n/messages';
 import {
-  blockUser, changeAudience, cleanupMyFiles, deletePost, getAudioUrl, getFeed, reportPost, setReaction,
+  blockUser, changeAudience, cleanupMyFiles, deletePost, getAudioUrl, getFeed, getReactionStats, reportPost, setReaction,
 } from '../sharing/api';
 import { sharingErrorMessage } from '../sharing/errors';
 import {
-  CONTACT_EMAIL, mergePosts, optimistic, reactionPlan, statsAfter, toServerVisibility,
+  CONTACT_EMAIL, MAX_DURATION_SEC, mergePosts, optimistic, reactionPlan, statsAfter, toServerVisibility,
   type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ShareVisibility,
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
@@ -45,6 +46,9 @@ const EMPTY: Record<FeedScope, Msg> = {
   mine: msg('아직 나눈 연습이 없어요.'),
 };
 const ALL_TEAMS = ''; // 팀 칩의 '전체' (내 팀 전부)
+// 글 하나만 다시 받을 때 쓰는 가장 큰 id: 목록 위치 (그 글의 시각, 이 id) 바로 앞 = 그 글부터
+const MAX_UUID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+const LOAD_WAIT_MS = 8000; // 새 주소를 넣고 "다 불러옴"을 기다리는 최대 시간
 
 /**
  * 불러온 목록. key(누구·어느 범위)가 지금과 다르면 화면에 안 씀 → 범위를 바꾸면 바로 예전 글이 사라짐
@@ -156,8 +160,10 @@ export function FeedScreen({ active }: { active: boolean }) {
   const status = useAudioPlayerStatus(player);
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [rate, setRate] = useState(1);
+  const rateRef = useRef(1); // 늦게 끝나는 일(주소 받기)에서도 지금 속도를 쓰려고
   const playSeq = useRef(0); // 재생 시도 번호 (다른 글을 누르면 예전 시도의 늦은 답은 버림)
   const retried = useRef(false); // 이번 시도에서 새 주소로 다시 해 봤나
+  const srcUrl = useRef<string | null>(null); // 지금 재생기에 넣은 주소
 
   const stopPlaying = () => {
     playSeq.current++;
@@ -165,19 +171,50 @@ export function FeedScreen({ active }: { active: boolean }) {
     setPlaying(null);
   };
 
+  /** 앞으로 들을 실제 시간(초) = 남은 길이 ÷ 속도. 길이를 모르면 가장 긴 녹음(15분)으로 봄 */
+  const needSecFrom = (pos: number, duration: number | null) =>
+    Math.max(0, (duration && duration > 0 ? duration : MAX_DURATION_SEC) - pos) / rateRef.current;
+
+  /**
+   * 재생기에 주소를 넣고 pos 초부터 재생. pos 가 0보다 크면 다 불러온 뒤에 옮김 (불러오기 전에 옮기면 무시될 수 있음).
+   * 그 사이 다른 시도가 시작되면(번호가 바뀜) 재생하지 않음
+   */
+  const loadAt = (url: string, pos: number, my: number) => new Promise<void>((resolve) => {
+    srcUrl.current = url;
+    player.replace({ uri: url });
+    const start = () => {
+      if (playSeq.current !== my) return resolve();
+      const seek = pos > 0 ? player.seekTo(pos).catch(() => {}) : Promise.resolve();
+      void seek.then(() => {
+        if (playSeq.current !== my) return;
+        player.setPlaybackRate(rateRef.current, 'high'); // 'high': 속도를 바꿔도 음 높이는 그대로
+        player.play();
+      }).finally(resolve);
+    };
+    if (pos <= 0) return start();
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      sub.remove();
+      clearTimeout(timer);
+      start();
+    };
+    const sub = player.addListener('playbackStatusUpdate', (st) => { if (st.isLoaded) once(); });
+    const timer = setTimeout(once, LOAD_WAIT_MS); // "다 불러옴"이 안 와도 기다리다 한 번 시도
+  });
+
   const startPlaying = async (post: FeedPost) => {
     const my = ++playSeq.current;
     retried.current = false;
     player.pause();
     setPlaying({ id: post.id, path: post.audioPath });
     try {
-      const url = await getAudioUrl(post.audioPath);
+      const url = await getAudioUrl(post.audioPath, { needSec: needSecFrom(0, post.durationSec) });
       if (playSeq.current !== my) return;
       await setAudioModeAsync(PLAY_MODE).catch(() => {});
       if (playSeq.current !== my) return;
-      player.replace({ uri: url });
-      player.setPlaybackRate(rate, 'high'); // 'high': 속도를 바꿔도 음 높이는 그대로
-      player.play();
+      await loadAt(url, 0, my);
     } catch (e) {
       if (playSeq.current !== my) return;
       setPlaying(null);
@@ -185,7 +222,7 @@ export function FeedScreen({ active }: { active: boolean }) {
     }
   };
 
-  // 재생 오류: 주소가 만료됐을 수 있으니 새 주소로 한 번만 다시. 또 실패하면 안내
+  // 재생 오류: 주소가 만료됐을 수 있으니 새 주소로 한 번만 다시 (듣던 자리에서). 또 실패하면 안내
   const onPlayError = useEffectEvent(() => {
     if (!playing) return;
     const my = playSeq.current;
@@ -195,11 +232,11 @@ export function FeedScreen({ active }: { active: boolean }) {
       return;
     }
     retried.current = true;
-    getAudioUrl(playing.path, { fresh: true }).then((url) => {
+    // 새 주소로 바꾸기 전에 듣던 자리를 기억
+    const pos = player.currentTime > 0 ? player.currentTime : status.currentTime;
+    getAudioUrl(playing.path, { fresh: true, needSec: needSecFrom(pos, status.duration) }).then((url) => {
       if (playSeq.current !== my) return;
-      player.replace({ uri: url });
-      player.setPlaybackRate(rate, 'high');
-      player.play();
+      return loadAt(url, pos, my);
     }).catch(() => {
       if (playSeq.current !== my) return;
       stopPlaying();
@@ -218,11 +255,34 @@ export function FeedScreen({ active }: { active: boolean }) {
     if (!active || !ready) player.pause();
   }, [active, ready, player]);
 
+  /** 멈췄다 다시 재생: 받아 둔 주소가 남은 시간 안에 끝나면 새 주소로 바꿔 같은 자리에서 이어서 */
+  const resume = async (pl: Playing, post: FeedPost) => {
+    const my = ++playSeq.current;
+    const finished = status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.05);
+    const pos = finished ? 0 : player.currentTime;
+    try {
+      const url = await getAudioUrl(pl.path, { needSec: needSecFrom(pos, status.duration > 0 ? status.duration : post.durationSec) });
+      if (playSeq.current !== my) return;
+      if (url === srcUrl.current) {
+        if (finished) await player.seekTo(0).catch(() => {});
+        if (playSeq.current === my) player.play();
+        return;
+      }
+      retried.current = false; // 새 주소로 바꿨으니 오류가 나면 다시 한 번 해 봄
+      await loadAt(url, pos, my);
+    } catch (e) {
+      if (playSeq.current !== my) return;
+      showDialog(t(sharingErrorMessage(e)));
+    }
+  };
+
   const playToggle = (post: FeedPost) => {
     if (playing?.id !== post.id) return void startPlaying(post);
-    if (status.playing) return player.pause();
-    if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.05)) void player.seekTo(0);
-    player.play();
+    if (status.playing) {
+      playSeq.current++; // 다시 재생 준비 중이던 일이 있으면 취소
+      return player.pause();
+    }
+    void resume(playing, post);
   };
   const skip = (sec: number) => {
     const max = status.duration > 0 ? status.duration : status.currentTime + sec;
@@ -230,6 +290,7 @@ export function FeedScreen({ active }: { active: boolean }) {
   };
   const changeRate = (r: number) => {
     setRate(r);
+    rateRef.current = r;
     player.setPlaybackRate(r, 'high');
   };
 
@@ -241,6 +302,33 @@ export function FeedScreen({ active }: { active: boolean }) {
   };
 
   // ── 좋아요·싫어요 ──
+  // 내 통계(누른 좋아요 수·쓸 수 있는 싫어요)는 먼저 화면에 반영하고, 겹쳐 보낸 요청이 다 끝난 뒤 한 번만 서버 값으로 맞춤
+  // → 늦게 온 예전 답이나 실패한 요청이 다른 요청의 결과를 덮지 않음
+  const reactSeq = useRef(0); // 마지막으로 보낸 요청 번호
+  const reactPending = useRef(0); // 아직 답이 안 온 요청 수
+  const reactOverlap = useRef(false); // 요청이 겹쳤나 (겹쳤으면 마지막에 서버에서 다시 받음)
+
+  /** 서버에서 내 통계를 다시 받음. 그 사이 새 요청을 보냈으면 버림 (그 요청이 끝날 때 다시 맞춤) */
+  const resyncStats = () => {
+    const my = reactSeq.current;
+    getReactionStats().then((st) => {
+      if (reactSeq.current === my && reactPending.current === 0) setStats(st);
+    }).catch(() => {}); // 못 받으면 지금 값 그대로 (다음 새로고침 때 맞춰짐)
+  };
+
+  /** 답이 늦어 못 받음: 서버에는 반영됐을 수 있으니 그 글의 지금 상태를 다시 받음. 못 받으면 false */
+  const refetchPost = async (post: FeedPost, sc: FeedScope, team: string | null): Promise<boolean> => {
+    try {
+      const res = await getFeed(sc, { teamId: team, before: { publishedAt: post.publishedAt, id: MAX_UUID }, limit: 5 });
+      const found = res.posts.find((p) => p.id === post.id);
+      if (!found) return false;
+      updatePost(post.id, (p) => ({ ...p, likeCount: found.likeCount, myReaction: found.myReaction }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const react = async (post: FeedPost, next: Reaction | null) => {
     if (busy[post.id] || post.isMine) return;
     const before = share.stats;
@@ -254,20 +342,35 @@ export function FeedScreen({ active }: { active: boolean }) {
         return;
       }
     }
-    // 서버 답을 기다리지 않고 먼저 화면에 → 서버 값으로 바꿈 → 실패하면 되돌림
+    // 서버 답을 기다리지 않고 먼저 화면에 → 서버 값으로 바꿈 → 실패하면 글은 되돌리고 통계는 서버에서 다시 받음
     const old = { likeCount: post.likeCount, myReaction: post.myReaction };
+    const sc = scope;
+    const team = teamId;
     updatePost(post.id, (p) => optimistic(p, next));
     if (before) setStats(statsAfter(before, post.myReaction, next));
     setPostBusy(post.id, true);
+    reactSeq.current++;
+    if (reactPending.current > 0) reactOverlap.current = true;
+    reactPending.current++;
+    let fresh: ReactionStats | null = null;
     try {
       const r = await setReaction(post.id, next);
       updatePost(post.id, (p) => ({ ...p, likeCount: r.likeCount, myReaction: r.myReaction }));
-      setStats(r.stats);
+      fresh = r.stats;
     } catch (e) {
-      updatePost(post.id, (p) => ({ ...p, ...old }));
-      if (before) setStats(before);
       showDialog(t(sharingErrorMessage(e)));
+      // 시간 초과면 서버에 반영됐을 수 있음 → 그 글을 다시 받아 봄. 아니면(또는 못 받으면) 예전 값으로
+      const timeout = e instanceof Error && e.message === 'timeout';
+      if (!(timeout && await refetchPost(post, sc, team))) updatePost(post.id, (p) => ({ ...p, ...old }));
     } finally {
+      reactPending.current--;
+      if (reactPending.current === 0) {
+        const overlapped = reactOverlap.current;
+        reactOverlap.current = false;
+        // 혼자 끝난 요청이면 그 답을 그대로, 겹쳤거나 실패했으면 서버에서 다시 받음
+        if (fresh && !overlapped) setStats(fresh);
+        else resyncStats();
+      }
       setPostBusy(post.id, false);
     }
   };
@@ -352,6 +455,14 @@ export function FeedScreen({ active }: { active: boolean }) {
   // ── 친구·팀 창 ──
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  // 나눔 준비가 풀리거나(로그아웃·오류) 다른 계정이 되면 창을 닫음 → 다시 준비돼도 저절로 열리지 않게
+  const sheetOwner = ready ? userId : null;
+  const [sheetsFor, setSheetsFor] = useState(sheetOwner);
+  if (sheetsFor !== sheetOwner) {
+    setSheetsFor(sheetOwner);
+    setFriendsOpen(false);
+    setTeamsOpen(false);
+  }
   const closeSheet = (close: () => void) => {
     close();
     void reload(); // 차단·친구·팀이 바뀌었을 수 있음

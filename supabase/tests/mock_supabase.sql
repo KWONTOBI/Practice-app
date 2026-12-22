@@ -10,6 +10,7 @@
 -- 6) 저장소 API 대신 storage_mock 함수(업로드·서명 가능 여부·지우기·목록)를 씀. 실제 API 의 eTag·버전 처리는 없음
 -- 7) buckets 는 RLS 없이 anon·authenticated 가 읽을 수 있음 (업로드 흉내가 크기·형식 한도를 읽어야 해서)
 -- 8) pg_cron, pg_net, vault 없음 (조건부 코드가 건너뛰는지 확인)
+-- 9) auth.audit_log_entries 는 꼭 필요한 열만 (instance_id, id, payload, created_at, ip_address)
 
 -- ① 역할
 do $$
@@ -52,6 +53,15 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   is_anonymous boolean not null default false,
   created_at timestamptz default now()
+);
+
+-- 로그인 기록 (실제 Supabase Auth 가 쓰는 표의 꼭 필요한 열만. auth.users FK 없음 → purge_all 이 정리)
+create table if not exists auth.audit_log_entries (
+  instance_id uuid,
+  id uuid primary key default gen_random_uuid(),
+  payload json,
+  created_at timestamptz default now(),
+  ip_address varchar(64) not null default ''
 );
 
 create or replace function auth.jwt() returns jsonb

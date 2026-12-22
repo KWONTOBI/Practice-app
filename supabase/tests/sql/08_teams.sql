@@ -69,6 +69,12 @@ select test.eq(public.join_team(:'new_code') ->> 'status', 'joined', '새 코드
 select test.login('ta');
 select public.remove_team_member(:'t1_team_id', test.uid('tc'));
 select test.eq((select member_count from public.list_my_teams() where team_id = :'t1_team_id'), 2, '내보낸 뒤 2명');
+-- 내보내면 초대 코드가 새로 바뀜 → 내보낸 사람은 아는 코드로 다시 못 들어옴 (아래부터는 바뀐 코드를 씀)
+select :'new_code' as kicked_code \gset
+select invite_code as new_code from public.list_my_teams() where team_id = :'t1_team_id' \gset
+select test.ok(:'new_code' ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$' and :'new_code' <> :'kicked_code', '내보내면 코드 바뀜');
+select test.login('tc');
+select test.eq(public.join_team(:'kicked_code') ->> 'status', 'invalid', '내보낸 사람은 옛 코드로 못 들어옴');
 select test.reset_rates();
 
 -- 4) 50명이면 'full'

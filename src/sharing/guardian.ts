@@ -1,7 +1,7 @@
 // 1.1 나눔: 만 14세 미만 보호자 동의. 보호자가 같은 폰에서 "두 번째 연결"(createGuardianClient)로
 // 보호자 이메일 인증번호를 확인하면, 서버가 30분짜리 1회용 토큰을 줌 → 아이가 가입할 때 씀 (supabase/SHARING.md §2-1).
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { withTimeout } from './errors';
+import { noteServerError, withTimeout } from './errors';
 import { CONSENT_VERSION, RPC_TIMEOUT_MS } from './rules';
 
 /** 보호자 이메일로 인증번호 보내기 (처음이면 "보호자 전용" 임시 계정이 만들어지고, 토큰을 쓸 때 서버가 지움) */
@@ -19,7 +19,10 @@ export async function confirmGuardianConsent(g: SupabaseClient, email: string, c
       const { data, error: rpcError } = await g
         .rpc('create_guardian_consent', { p_child_birth_ym: childBirthYm, p_consent_version: CONSENT_VERSION })
         .abortSignal(signal);
-      if (rpcError) throw rpcError;
+      if (rpcError) {
+        noteServerError(rpcError); // 'app_outdated' (동의 버전이 낡음) → 앱 업데이트 안내
+        throw rpcError;
+      }
       return data as unknown;
     });
     if (typeof token !== 'string' || token.length === 0) throw new Error('bad_response');

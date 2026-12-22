@@ -5,11 +5,13 @@
 import { supabase } from '../auth/supabase';
 import type { Reaction, ReactionStats } from '../feedbackRule';
 import type { Goal } from '../goals';
-import { FRIEND_RESULTS, JOIN_STATUSES, withTimeout, type FriendResult, type JoinStatus } from './errors';
+import { dayKey } from '../practice';
+import { FRIEND_RESULTS, JOIN_STATUSES, noteServerError, serverErrorCode, withTimeout, type FriendResult, type JoinStatus } from './errors';
 import {
-  BUCKET, cleanInviteCode, cleanNicknameQuery, cleanTeamName, FEED_MAX_LIMIT, FEED_PAGE, nextCursor, parseFeedRow,
-  parseSharingStatus, postArgs, RPC_TIMEOUT_MS, SIGNED_URL_SEC, TERMS_VERSION, toServerVisibility, urlFresh,
-  type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ServerVisibility, type SharingStatus, type ShareVisibility,
+  BUCKET, cleanInviteCode, cleanNicknameQuery, cleanTeamName, FEED_MAX_LIMIT, FEED_PAGE, fromServerVisibility, nextCursor, parseFeedRow,
+  parseSharingStatus, postArgs, RPC_TIMEOUT_MS, signedUrlSec, TERMS_VERSION, toServerVisibility, urlUsable,
+  type CachedUrl, type CreatePostArgs, type FeedCursor, type FeedPost, type FeedScope, type ReportReason, type ServerVisibility,
+  type SharingStatus, type ShareVisibility,
 } from './rules';
 import { readRecording } from './upload';
 
@@ -21,12 +23,15 @@ function need() {
 /** 서버가 약속과 다른 모양을 돌려줌 (화면에는 "문제가 생겼어요") */
 const badResponse = () => new Error('bad_response');
 
-/** 서버 함수 부르기 (15초 제한) */
+/** 서버 함수 부르기 (15초 제한). 'app_outdated' 를 들으면 기억해 둠 (앱 업데이트 안내) */
 async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown> {
   const client = need();
   return withTimeout(RPC_TIMEOUT_MS, async (signal) => {
     const { data, error } = await client.rpc(fn, args).abortSignal(signal);
-    if (error) throw error;
+    if (error) {
+      noteServerError(error);
+      throw error;
+    }
     return data as unknown;
   });
 }
@@ -76,44 +81,87 @@ export async function acceptTerms(): Promise<void> {
 
 // ── 글 나누기 ─────────────────────────────────────────────
 
-const inflight = new Map<string, Promise<{ postId: string }>>(); // 목표 id → 올리는 중인 일
+const inflight = new Map<string, Promise<{ postId: string }>>(); // '계정 id:목표 id' → 올리는 중인 일
+
+export type ShareOptions = {
+  userId: string; // 지금 로그인한 계정 (다른 계정의 올리기에 합류하지 않게)
+  replace?: boolean; // 이미 나눈 글을 새 녹음으로 바꾸기 (옛 글은 새 글이 다 올라간 뒤 서버가 지움)
+  onCreated?: (postId: string) => void; // 서버에 초안이 생긴 순간 (폰에 '올리는 중' 기록)
+};
 
 /**
- * 목표 하나를 나눔: 녹음 읽기 → create_post(초안) → 녹음 올리기 → finish_post(공개).
- * 같은 목표를 올리는 중이면 그 일을 그대로 돌려줌. 실패 후 다시 부르면 서버가 같은 초안을 다시 씀.
+ * 목표 하나를 나눔: 녹음 읽기·검사 → create_post(초안) → 녹음 올리기 → finish_post(공개).
+ * - 서버에 묻기 전에 녹음(크기·형식)과 보낼 값을 먼저 검사 → 안 되면 서버에 아무것도 안 바뀜
+ * - 같은 계정이 같은 목표를 올리는 중이면 그 일을 그대로 돌려줌. 실패 후 다시 부르면 서버가 같은 초안을 다시 씀
+ *   (그 경로에 예전 파일이 있으면 지우고 지금 녹음을 다시 올림)
+ * - replace: 새 글이 공개되는 순간 서버가 옛 글을 지우고 옛 녹음 경로를 알려 줌 → 그 파일도 지움 (실패해도 괜찮음)
  */
 export function sharePost(
-  goal: Goal, choice: ShareVisibility, teamId: string | null, o?: { onCreated?: (postId: string) => void },
+  goal: Goal, choice: ShareVisibility, teamId: string | null, o: ShareOptions,
 ): Promise<{ postId: string }> {
-  const running = inflight.get(goal.id);
+  const key = `${o.userId}:${goal.id}`;
+  const running = inflight.get(key);
   if (running) return running;
-  const job = doShare(goal, choice, teamId, o).finally(() => inflight.delete(goal.id));
-  inflight.set(goal.id, job);
+  const job = doShare(goal, choice, teamId, o).finally(() => inflight.delete(key));
+  inflight.set(key, job);
   return job;
 }
 
-async function doShare(
-  goal: Goal, choice: ShareVisibility, teamId: string | null, o?: { onCreated?: (postId: string) => void },
-): Promise<{ postId: string }> {
+/** create_post. 주인 잃은 내 파일이 너무 많아 'rate_limited' 면 한 번 정리하고 한 번만 다시 */
+async function createDraft(args: CreatePostArgs): Promise<Record<string, unknown>> {
+  try {
+    return await rpcFirst('create_post', args);
+  } catch (e) {
+    if (serverErrorCode(e) !== 'rate_limited') throw e;
+    const removed = await cleanupMyFiles().catch(() => 0);
+    if (removed === 0) throw e; // 지운 게 없으면 다시 해도 같음 (하루 한도 등)
+    return rpcFirst('create_post', args);
+  }
+}
+
+async function doShare(goal: Goal, choice: ShareVisibility, teamId: string | null, o: ShareOptions): Promise<{ postId: string }> {
   const client = need();
   if (!goal.recordingUri) throw new Error('recording_missing');
+  // 서버에 묻기 전에: 녹음 크기·형식, 보낼 값 (길이·날짜·범위)
   const body = await readRecording(goal.recordingUri);
-  const args = postArgs(goal, choice, teamId, body.kind);
+  const args = postArgs(goal, choice, teamId, body.kind, dayKey(new Date()), o.replace === true);
   if (typeof args === 'string') throw new Error(args);
-  const row = await rpcFirst('create_post', args);
+  const row = await createDraft(args);
   const postId = strOrNull(row.post_id);
   const path = strOrNull(row.audio_path);
   if (!postId || !path) throw badResponse();
   try {
-    o?.onCreated?.(postId);
+    o.onCreated?.(postId);
   } catch {
     // 화면 쪽 기록이 실패해도 올리기는 계속
   }
-  // 시간 제한 없음. 409(이미 있음) = 예전에 다 올라간 것 → 계속
-  const up = await client.storage.from(BUCKET).upload(path, body.body, { contentType: body.kind.mime, upsert: false });
-  if (up.error && !isAlreadyThere(up.error)) throw up.error;
-  await rpc('finish_post', { p_post_id: postId });
+  // 시간 제한 없음. 409(이미 있음) = 예전 시도에서 올라간 파일 (서버가 같은 초안·같은 경로를 다시 씀).
+  // 그 파일이 지금 녹음인지 알 수 없으니 지우고 한 번 다시 올림 (예전 녹음이 공개되지 않게)
+  const upload = () => client.storage.from(BUCKET).upload(path, body.body, { contentType: body.kind.mime, upsert: false });
+  let up = await upload();
+  if (up.error && isAlreadyThere(up.error)) {
+    await removeFiles([path]);
+    up = await upload();
+  }
+  if (up.error) throw up.error;
+  // 바꾸기였으면 서버가 지운 옛 글의 녹음 경로를 돌려줌
+  const oldPath = strOrNull(await rpc('finish_post', { p_post_id: postId }));
+  if (oldPath && oldPath !== path) await removeFiles([oldPath]).catch(() => {}); // 못 지우면 다음 정리 때
   return { postId };
+}
+
+/** 이 목표로 내가 나눈 글 (공개된 글이 먼저). 없으면 null. 다른 기기·다른 계정 기록 때문에 폰이 모르는 글을 찾을 때 */
+export async function myPostForGoal(clientGoalId: string): Promise<{
+  postId: string; status: 'uploading' | 'ready'; visibility: ShareVisibility; teamId: string | null;
+} | null> {
+  const rows = await rpcRows('my_post_for_goal', { p_client_goal_id: clientGoalId });
+  const r = rows[0];
+  if (!r) return null;
+  const postId = strOrNull(r.post_id);
+  const status = r.status === 'uploading' || r.status === 'ready' ? r.status : null;
+  const visibility = typeof r.visibility === 'string' ? fromServerVisibility(r.visibility) : null;
+  if (!postId || !status || !visibility) throw badResponse();
+  return { postId, status, visibility, teamId: visibility === '우리팀만' ? strOrNull(r.team_id) : null };
 }
 
 /** 나눈 글의 공개 범위 바꾸기 */
@@ -212,17 +260,24 @@ export async function getMyPostStats(postIds: string[]): Promise<Record<string, 
   return out;
 }
 
-const urls = new Map<string, { url: string; at: number }>(); // 녹음 경로 → 임시 재생 주소
+const urls = new Map<string, CachedUrl>(); // 녹음 경로 → 임시 재생 주소
 
-/** 녹음 재생 주소 (30분짜리). 10분 안에 받은 주소는 다시 씀. fresh 면 새로 받음 (재생 오류 때) */
-export async function getAudioUrl(path: string, o?: { fresh?: boolean }): Promise<string> {
+/**
+ * 녹음 재생 주소. 받아 둔 주소가 "앞으로 들을 시간(needSec) + 1분"보다 더 남았으면 다시 씀, 아니면 새로 받음.
+ * - needSec: 앞으로 들을 실제 시간(초) = 남은 길이 ÷ 재생 속도. 모르면 15분으로 봄
+ * - fresh: 무조건 새로 받음 (재생 오류 때)
+ */
+export async function getAudioUrl(path: string, o?: { fresh?: boolean; needSec?: number }): Promise<string> {
   const cached = urls.get(path);
-  if (!o?.fresh && cached && urlFresh(cached, Date.now())) return cached.url;
+  if (!o?.fresh && urlUsable(cached, Date.now(), o?.needSec)) return cached!.url;
   const client = need();
-  const { data, error } = await withTimeout(RPC_TIMEOUT_MS, () => client.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_SEC));
+  const sec = signedUrlSec(o?.needSec);
+  const asked = Date.now();
+  const { data, error } = await withTimeout(RPC_TIMEOUT_MS, () => client.storage.from(BUCKET).createSignedUrl(path, sec));
   if (error) throw error;
   if (!data?.signedUrl) throw badResponse();
-  urls.set(path, { url: data.signedUrl, at: Date.now() });
+  // 끝나는 시각은 요청을 보낸 때부터 셈 (조금 일찍 끝난다고 봐서 안전)
+  urls.set(path, { url: data.signedUrl, expiresAt: asked + sec * 1000 });
   return data.signedUrl;
 }
 

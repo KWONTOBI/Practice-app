@@ -5,15 +5,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Goal } from './goals.ts';
 import { KO_MESSAGES } from './i18n/messages.ts';
 import {
-  FRIEND_RESULTS, friendResultMessage, JOIN_STATUSES, joinResultMessage, SERVER_ERROR_CODES, serverErrorCode,
-  sharingErrorMessage, withTimeout,
+  appOutdatedSeen, FRIEND_RESULTS, friendResultMessage, isNoAccountError, JOIN_STATUSES, joinResultMessage, noteServerError,
+  onAppOutdated, SERVER_ERROR_CODES, serverErrorCode, sharingErrorMessage, withTimeout,
 } from './sharing/errors.ts';
 import {
-  allowedChoices, applyServerStats, audioKind, canManageShare, cleanBirthYm, cleanInviteCode, cleanNicknameQuery,
-  cleanTeamName, CONSENT_VERSION, defaultChoice, formatInviteCode, fromServerVisibility, goalShareState, INVITE_ALPHABET,
-  isMinorOn, MAX_UPLOAD_BYTES, mergePosts, minorUntil, nextCursor, optimistic, parseFeedRow, parseLocalAge,
-  parseSharingStatus, parseStoredToken, postArgs, reactionPlan, REPORT_REASONS, SHARE_CHOICES, sharingGate, SIGNED_URL_SEC,
-  statsAfter, TERMS_VERSION, toServerVisibility, URL_REUSE_MS, urlFresh,
+  allowedChoices, applyServerStats, audioKind, birthYmFromMinorUntil, canManageShare, canShareGoalDate, cleanBirthYm,
+  cleanInviteCode, cleanNicknameQuery, cleanTeamName, compareVersions, CONSENT_VERSION, defaultChoice, formatInviteCode,
+  fromServerVisibility, goalShareState, INVITE_ALPHABET, isMinorOn, MAX_DURATION_SEC, MAX_SIGNED_URL_SEC, MAX_UPLOAD_BYTES,
+  mergePosts, minorUntil, nextCursor, optimistic, parseFeedRow, parseLocalAge, parseSharingStatus, parseStoredToken, postArgs,
+  reactionPlan, registerToken, REPORT_REASONS, SHARE_CHOICES, sharingGate, SIGNED_URL_SEC, signedUrlSec, statsAfter,
+  TERMS_VERSION, toServerVisibility, URL_MARGIN_SEC, urlUsable,
   type CreatePostArgs, type FeedPost, type LocalAge, type SharingStatus,
 } from './sharing/rules.ts';
 
@@ -66,6 +67,22 @@ assert.equal(minorUntil('abc'), null);
 assert.equal(isMinorOn('2027-01-01', '2026-12-31'), true);
 assert.equal(isMinorOn('2027-01-01', '2027-01-01'), false, '그날부터 제한 풀림');
 assert.equal(isMinorOn(null, '2026-12-31'), false);
+// 제한이 풀리는 날 → 태어난 해·달 (보호자 화면에 잠긴 나이로 보여 줌): minorUntil 과 왕복
+assert.equal(birthYmFromMinorUntil('2027-01-01'), '2012-12', '해 넘김');
+assert.equal(birthYmFromMinorUntil('2026-12-01'), '2012-11');
+assert.equal(birthYmFromMinorUntil('2014-02-01'), '2000-01');
+for (let y = 1990; y <= 2026; y++) {
+  for (let m = 1; m <= 12; m++) {
+    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    const mu = minorUntil(ym)!;
+    assert.equal(birthYmFromMinorUntil(mu), ym, `왕복: ${ym}`);
+    assert.equal(minorUntil(birthYmFromMinorUntil(mu)!), mu, `왕복: ${mu}`);
+  }
+}
+assert.equal(birthYmFromMinorUntil('2027-13-01'), null, '13월');
+assert.equal(birthYmFromMinorUntil('2027-00-01'), null, '0월');
+assert.equal(birthYmFromMinorUntil('내일'), null);
+assert.equal(birthYmFromMinorUntil(''), null);
 {
   const age = { minorUntil: '2027-01-01', savedAt: '2026-12-22T00:00:00.000Z' };
   assert.deepEqual(parseLocalAge(JSON.stringify(age)), age);
@@ -88,6 +105,28 @@ assert.equal(isMinorOn(null, '2026-12-31'), false);
   assert.equal(parseStoredToken(JSON.stringify({ expiresAt: tok.expiresAt }), NOW), null);
   assert.equal(parseStoredToken('{깨짐', NOW), null);
   assert.equal(parseStoredToken(null, NOW), null);
+}
+{
+  // 가입 때 보낼 토큰: 만 14세 미만 답이면 토큰 없이(null)는 절대 안 보냄 (REG-1)
+  const NOW_MS = Date.parse('2026-12-22T12:00:00.000Z');
+  const kid: LocalAge = { minorUntil: '2028-03-01', savedAt: '2026-12-22T00:00:00.000Z' };
+  const grown: LocalAge = { minorUntil: null, savedAt: '2026-12-22T00:00:00.000Z' };
+  const fresh = { token: 'tok-fresh', expiresAt: '2026-12-22T12:30:00.000Z' };
+  const expired = { token: 'tok-old', expiresAt: '2026-12-22T11:59:59.900Z' };
+  assert.deepEqual(registerToken(kid, fresh, '2026-12-22', NOW_MS), { token: 'tok-fresh' });
+  assert.deepEqual(registerToken(kid, expired, '2026-12-22', NOW_MS), { token: 'tok-old' }, '미성년: 지난 것 같아도 보냄 (서버가 판단)');
+  assert.deepEqual(registerToken(kid, null, '2026-12-22', NOW_MS), { error: 'consent_invalid' }, '미성년 + 토큰 없음 → 가입 안 함');
+  assert.deepEqual(registerToken(grown, null, '2026-12-22', NOW_MS), { token: null }, '14세 이상은 토큰 없이');
+  assert.deepEqual(registerToken(grown, fresh, '2026-12-22', NOW_MS), { token: 'tok-fresh' });
+  assert.deepEqual(registerToken(grown, expired, '2026-12-22', NOW_MS), { token: null }, '14세 이상: 지난 토큰은 안 보냄');
+  assert.deepEqual(registerToken({ ...kid, minorUntil: '2026-12-22' }, null, '2026-12-22', NOW_MS), { token: null }, '오늘 제한이 풀림');
+  assert.deepEqual(registerToken(null, fresh, '2026-12-22', NOW_MS), { error: 'age_missing' }, '나이 답이 없으면 가입 안 함');
+  for (const age of [kid, grown, null]) {
+    for (const tok of [fresh, expired, null]) {
+      const r = registerToken(age, tok, '2026-12-22', NOW_MS);
+      if (age === kid) assert.ok(!('token' in r) || r.token !== null, '미성년은 절대 null 토큰으로 가입하지 않음');
+    }
+  }
 }
 
 // ── 녹음 형식 ──
@@ -119,11 +158,11 @@ const goal: Goal = {
   recordingUri: 'file:///var/mobile/Documents/rec-1.m4a', recordingSec: 95, practiceSec: 300, doneAt: '2026-12-22',
 };
 {
-  const a = postArgs(goal, '친구만', 't1', M4A as never);
+  const a = postArgs(goal, '친구만', 't1', M4A as never, TODAY);
   assert.ok(isArgs(a));
   assert.deepEqual(Object.keys(a).sort(), [
     'p_audio_ext', 'p_client_goal_id', 'p_details', 'p_duration_sec', 'p_goal_type', 'p_instrument', 'p_practice_date',
-    'p_team_id', 'p_title', 'p_visibility',
+    'p_replace', 'p_team_id', 'p_title', 'p_visibility',
   ]);
   const json = JSON.stringify(a);
   for (const secret of ['file://', 'rec-1', 'practiceSec', 'doneAt', '"done"', 'recordingUri', '300']) {
@@ -139,60 +178,87 @@ const goal: Goal = {
   assert.equal(a.p_team_id, null, '우리팀만이 아니면 팀은 null');
   assert.equal(a.p_audio_ext, 'm4a');
   assert.equal(a.p_duration_sec, 95);
+  assert.equal(a.p_replace, false, '기본은 새로 나누기');
+  const r = postArgs(goal, '친구만', null, M4A as never, TODAY, true);
+  assert.ok(isArgs(r));
+  assert.equal(r.p_replace, true, '새 녹음으로 바꾸기');
 }
 {
-  const a = postArgs({ ...goal, details: { artist: 'A'.repeat(101), song: '곡' } }, '모두', null, M4A as never);
+  const a = postArgs({ ...goal, details: { artist: 'A'.repeat(101), song: '곡' } }, '모두', null, M4A as never, TODAY);
   assert.ok(isArgs(a));
   assert.equal(a.p_details.artist!.length, 100, '101자 상세 → 100자');
   assert.equal(a.p_visibility, 'public');
   // 이모지를 반으로 자르지 않음 (서버 char_length 와 같은 셈)
-  const e = postArgs({ ...goal, details: { artist: '🎸'.repeat(101), song: '곡' } }, '모두', null, M4A as never);
+  const e = postArgs({ ...goal, details: { artist: '🎸'.repeat(101), song: '곡' } }, '모두', null, M4A as never, TODAY);
   assert.ok(isArgs(e));
   assert.equal(Array.from(e.p_details.artist!).length, 100);
   assert.equal(e.p_details.artist, '🎸'.repeat(100));
 }
 {
-  const old = postArgs({ ...goal, type: '릭', details: { book: '교본', song: 'x' } }, '친구만', null, M4A as never);
+  const old = postArgs({ ...goal, type: '릭', details: { book: '교본', song: 'x' } }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(old));
   assert.deepEqual(old.p_details, {}, '릭인데 lickFrom 없는 옛 목표 → {}');
-  const lick = postArgs({ ...goal, type: '릭', details: { lickFrom: '곡', artist: 'Clapton', song: 'Layla', book: '교본' } }, '친구만', null, M4A as never);
+  const lick = postArgs({ ...goal, type: '릭', details: { lickFrom: '곡', artist: 'Clapton', song: 'Layla', book: '교본' } }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(lick));
   assert.deepEqual(lick.p_details, { lickFrom: '곡', artist: 'Clapton', song: 'Layla' });
-  const other = postArgs({ ...goal, type: '기타', details: { book: '교본' } }, '친구만', null, M4A as never);
+  const other = postArgs({ ...goal, type: '기타', details: { book: '교본' } }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(other));
   assert.deepEqual(other.p_details, {}, "'기타'는 상세 없음");
-  const custom = postArgs({ ...goal, type: '스케일', details: { book: '교본' } }, '친구만', null, M4A as never);
+  const custom = postArgs({ ...goal, type: '스케일', details: { book: '교본' } }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(custom));
   assert.equal(custom.p_goal_type, '기타', '직접 입력한 종류는 서버에 기타로');
   assert.deepEqual(custom.p_details, {});
-  const none = postArgs({ ...goal, details: undefined }, '친구만', null, M4A as never);
+  const none = postArgs({ ...goal, details: undefined }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(none));
   assert.deepEqual(none.p_details, {});
 }
 {
-  const a = postArgs({ ...goal, instrument: '가'.repeat(21) }, '친구만', null, M4A as never);
+  const a = postArgs({ ...goal, instrument: '가'.repeat(21) }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(a));
   assert.equal(a.p_instrument, '가'.repeat(20), '21자 악기 → 20자');
-  const t = postArgs({ ...goal, title: '나'.repeat(70) }, '친구만', null, M4A as never);
+  const t = postArgs({ ...goal, title: '나'.repeat(70) }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(t));
   assert.equal(t.p_title, '나'.repeat(60), '제목 60자');
 }
-assert.equal(postArgs(goal, '나만' as never, null, M4A as never), '입력한 내용을 다시 확인해 주세요', '나만 거절');
-assert.equal(postArgs(goal, '우리팀만', null, M4A as never), '어느 팀에 보여 줄지 골라 주세요', '우리팀만 + 팀 없음');
-assert.equal(postArgs({ ...goal, recordingUri: undefined }, '친구만', null, M4A as never), '녹음을 찾을 수 없어요. 다시 녹음해 주세요');
+assert.equal(postArgs(goal, '나만' as never, null, M4A as never, TODAY), '입력한 내용을 다시 확인해 주세요', '나만 거절');
+assert.equal(postArgs(goal, '우리팀만', null, M4A as never, TODAY), '어느 팀에 보여 줄지 골라 주세요', '우리팀만 + 팀 없음');
+assert.equal(postArgs({ ...goal, recordingUri: undefined }, '친구만', null, M4A as never, TODAY), '녹음을 찾을 수 없어요. 다시 녹음해 주세요');
 {
-  const team = postArgs(goal, '우리팀만', 't1', WEBM as never);
+  const team = postArgs(goal, '우리팀만', 't1', WEBM as never, TODAY);
   assert.ok(isArgs(team));
   assert.equal(team.p_visibility, 'team');
   assert.equal(team.p_team_id, 't1');
   assert.equal(team.p_audio_ext, 'webm');
 }
-for (const [sec, want] of [[0, null], [0.4, null], [901, null], [-3, null], [Number.NaN, null], [1, 1], [900, 900], [899.6, 900], [undefined, null]] as const) {
-  const a = postArgs({ ...goal, recordingSec: sec }, '친구만', null, M4A as never);
+for (const [sec, want] of [[0, null], [0.4, null], [-3, null], [Number.NaN, null], [1, 1], [900, 900], [899.6, 900], [900.4, 900], [undefined, null]] as const) {
+  const a = postArgs({ ...goal, recordingSec: sec }, '친구만', null, M4A as never, TODAY);
   assert.ok(isArgs(a));
   assert.equal(a.p_duration_sec, want, `길이 ${sec} → ${want}`);
 }
-for (const v of Object.values({ a: postArgs(goal, '나만' as never, null, M4A as never), b: postArgs(goal, '우리팀만', null, M4A as never) })) {
+// 15분(900초)이 넘는 녹음은 거절 (DUR-1)
+const TOO_LONG = '녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요';
+for (const sec of [900.6, 901, 1200, 99999]) {
+  assert.equal(postArgs({ ...goal, recordingSec: sec }, '친구만', null, M4A as never, TODAY), TOO_LONG, `길이 ${sec} 거절`);
+}
+assert.equal(MAX_DURATION_SEC, 900);
+// 1년보다 오래된 목표 (DATE-1): 폰의 오늘 - 365일까지 (서버는 UTC 오늘 - 366일 → 하루 여유)
+{
+  const OLD = '1년보다 오래된 목표는 나눌 수 없어요';
+  assert.equal(canShareGoalDate('2025-12-22', '2026-12-22'), true, '딱 365일 전');
+  assert.equal(canShareGoalDate('2025-12-21', '2026-12-22'), false, '366일 전');
+  assert.equal(canShareGoalDate('2026-12-22', '2026-12-22'), true);
+  assert.equal(canShareGoalDate('2026-12-23', '2026-12-22'), true, '하루 뒤(시간대 차이)는 서버가 판단');
+  assert.equal(canShareGoalDate('2027-03-02', '2028-03-01'), true, '윤년: 2028-03-01 - 365일 = 2027-03-02');
+  assert.equal(canShareGoalDate('2027-03-01', '2028-03-01'), false);
+  assert.equal(canShareGoalDate('어제', '2026-12-22'), false);
+  assert.equal(canShareGoalDate('', '2026-12-22'), false);
+  assert.equal(postArgs({ ...goal, date: '2025-12-21' }, '친구만', null, M4A as never, TODAY), OLD);
+  assert.ok(isArgs(postArgs({ ...goal, date: '2025-12-22' }, '친구만', null, M4A as never, TODAY)));
+  assert.equal(postArgs({ ...goal, date: '2020-05-05' }, '친구만', null, M4A as never, TODAY), OLD);
+  assert.equal(postArgs({ ...goal, date: '언젠가' }, '친구만', null, M4A as never, TODAY), '입력한 내용을 다시 확인해 주세요');
+  assert.ok(KNOWN.has(OLD) && KNOWN.has(TOO_LONG), '새 안내 문구는 번역 목록에 있음');
+}
+for (const v of Object.values({ a: postArgs(goal, '나만' as never, null, M4A as never, TODAY), b: postArgs(goal, '우리팀만', null, M4A as never, TODAY) })) {
   assert.ok(KNOWN.has(v as string), '안내 문구는 번역 목록에 있음');
 }
 
@@ -223,7 +289,10 @@ const READY: SharingStatus = {
 const ADULT: LocalAge = { minorUntil: null, savedAt: '2026-12-22T00:00:00.000Z' };
 const CHILD: LocalAge = { minorUntil: '2028-03-01', savedAt: '2026-12-22T00:00:00.000Z' };
 const NOW = '2026-12-22T12:00:00.000Z';
-const base = { configured: true, authReady: true, signedIn: true, status: READY, statusError: false, localAge: null, consentToken: null, today: TODAY, now: NOW };
+const base = {
+  configured: true, authReady: true, appOutdated: false, signedIn: true, status: READY, statusError: false, localAge: null,
+  consentToken: null, today: TODAY, now: NOW,
+};
 const gateCases: [string, Partial<typeof base> & { localAge?: LocalAge | null; status?: SharingStatus | null; consentToken?: string | null }, string][] = [
   ['서버 꺼짐', { configured: false }, 'server_off'],
   ['로그인 불러오는 중', { authReady: false }, 'loading'],
@@ -247,9 +316,33 @@ const gateCases: [string, Partial<typeof base> & { localAge?: LocalAge | null; s
   ['정지가 철회·약관보다 먼저', { status: { ...READY, suspendedUntil: 'infinity', consentOk: false, termsOk: false } }, 'suspended'],
   ['준비 끝', {}, 'ready'],
   ['가입한 미성년은 나이를 다시 안 물음', { status: { ...READY, minor: true, minorUntil: '2028-03-01' } }, 'ready'],
+  // GATE-1: 가입한 아이가 로그아웃한 뒤 — 로그아웃 상태에서는 보호자 단계 (화면이 "이미 가입했어요 → 로그인" 길을 줌)
+  ['로그아웃 + 미성년 답 + 토큰 없음', { signedIn: false, status: null, localAge: CHILD, consentToken: null }, 'guardian'],
+  ['로그인 + 가입한 미성년 + 폰의 미성년 답 + 토큰 없음', { status: { ...READY, minor: true, minorUntil: '2028-03-01' }, localAge: CHILD, consentToken: null }, 'ready'],
+  ['로그인 + 가입한 어른 + 폰의 미성년 답 (같은 폰의 부모)', { localAge: CHILD, consentToken: null }, 'ready'],
+  ['로그인 + 가입한 미성년 + 약관 낡음', { status: { ...READY, minor: true, termsOk: false }, localAge: CHILD }, 'terms'],
+  ['로그인 + 가입 안 한 미성년 + 토큰 없음', { status: { ...READY, registered: false }, localAge: CHILD, consentToken: null }, 'guardian'],
+  ['로그인 + 상태 불러오는 중 + 미성년 답: 보호자 단계를 잠깐도 안 보여 줌', { status: null, localAge: CHILD }, 'loading'],
+  // TERMS-1: 앱 업데이트
+  ['서버가 app_outdated 라고 함', { appOutdated: true }, 'update_app'],
+  ['app_outdated: 로그아웃이어도', { appOutdated: true, signedIn: false, status: null }, 'update_app'],
+  ['app_outdated 보다 서버 꺼짐이 먼저', { appOutdated: true, configured: false }, 'server_off'],
+  ['app_outdated 보다 로그인 불러오기가 먼저', { appOutdated: true, authReady: false }, 'loading'],
+  ['서버 약관이 더 새것', { status: { ...READY, termsOk: false, currentTerms: '1.2' } }, 'update_app'],
+  ['서버 약관이 더 새것 (1.10 > 1.9 숫자 비교)', { status: { ...READY, termsOk: false, currentTerms: '1.10' } }, 'update_app'],
+  ['서버 약관이 같음 → 다시 동의', { status: { ...READY, termsOk: false, currentTerms: TERMS_VERSION } }, 'terms'],
+  ['서버 약관이 더 옛것 (앱을 먼저 냄) → 다시 동의', { status: { ...READY, termsOk: false, currentTerms: '1.0' } }, 'terms'],
+  ['약관은 괜찮으면 서버가 더 새것이어도 준비 끝', { status: { ...READY, currentTerms: '1.2' } }, 'ready'],
+  ['가입 전 + 서버 약관이 더 새것 → 가입은 해 봄 (서버가 판단)', { status: { ...READY, registered: false, currentTerms: '1.2' }, localAge: ADULT }, 'register'],
 ];
 for (const [name, patch, want] of gateCases) assert.equal(sharingGate({ ...base, ...patch }), want, `게이트: ${name}`);
 assert.ok(gateCases.length >= 12);
+for (const [a, b, want] of [
+  ['1.2', '1.1', 1], ['1.1', '1.2', -1], ['1.1', '1.1', 0], ['1.10', '1.9', 1], ['2', '1.9', 1], ['1.1', '1.1.0', 0],
+  ['1.1.1', '1.1', 1], [' 1.1 ', '1.1', 0], ['guardian-2', 'guardian-1', 1], ['guardian-1', 'guardian-1', 0], ['1.1a', '1.1', 1],
+] as const) {
+  assert.equal(compareVersions(a, b), want, `버전 비교: ${a} vs ${b}`);
+}
 
 // ── 서버 줄 읽기 ──
 {
@@ -387,10 +480,32 @@ const post = (id: string, publishedAt: string, extra: Partial<FeedPost> = {}): F
   assert.equal(applyServerStats(up, { visibility: 'friends', teamId: null, status: 'uploading' }), up);
   assert.equal(shared.share, share, '원래 목표는 안 바뀜');
 }
-assert.equal(urlFresh(undefined, 1000), false);
-assert.equal(urlFresh({ url: 'u', at: 0 }, URL_REUSE_MS - 1), true);
-assert.equal(urlFresh({ url: 'u', at: 0 }, URL_REUSE_MS), false);
-assert.ok(URL_REUSE_MS + 15 * 60 * 1000 < SIGNED_URL_SEC * 1000, '다시 쓴 주소가 15분 녹음 재생 중에 끊기지 않음');
+// 재생 주소 다시 쓰기 (URL-1): 앞으로 들을 시간 + 1분보다 더 남았을 때만
+{
+  const e = { url: 'u', expiresAt: SIGNED_URL_SEC * 1000 }; // 0초에 받은 30분짜리
+  assert.equal(urlUsable(undefined, 0), false);
+  assert.equal(URL_MARGIN_SEC, 60);
+  // 기본(모름) = 15분 녹음 1배속: 30분 - 16분 = 14분까지 다시 씀
+  assert.equal(urlUsable(e, 14 * 60 * 1000), true);
+  assert.equal(urlUsable(e, 14 * 60 * 1000 + 1), false);
+  // 5분짜리 남음: 30분 - 6분 = 24분까지
+  assert.equal(urlUsable(e, 24 * 60 * 1000, 300), true);
+  assert.equal(urlUsable(e, 24 * 60 * 1000 + 1, 300), false);
+  // 15분 녹음을 0.5배속(30분) → 30분짜리 주소로는 모자람 → 새로 받음
+  assert.equal(urlUsable(e, 0, 1800), false);
+  assert.equal(urlUsable(e, 0, Number.NaN), urlUsable(e, 0), '이상한 값은 기본(15분)');
+  assert.equal(urlUsable(e, 0, -5), urlUsable(e, 0));
+  // 새 주소 길이: 기본 30분, 길게 들을 땐 늘림 (1시간까지). 새로 받은 주소는 곧바로 다시 쓸 수 있어야 함
+  assert.equal(signedUrlSec(), SIGNED_URL_SEC);
+  assert.equal(signedUrlSec(300), SIGNED_URL_SEC);
+  assert.equal(signedUrlSec(1800), 1800 + 2 * URL_MARGIN_SEC);
+  assert.equal(signedUrlSec(99999), MAX_SIGNED_URL_SEC);
+  for (const need of [undefined, 0, 300, 900, 1800, 3000]) {
+    const sec = signedUrlSec(need);
+    assert.ok(urlUsable({ url: 'u', expiresAt: sec * 1000 }, 0, need), `새 주소는 바로 쓸 수 있음: ${need}`);
+  }
+  assert.ok(MAX_SIGNED_URL_SEC >= 2 * MAX_DURATION_SEC + 2 * URL_MARGIN_SEC, '15분 녹음을 0.5배속으로 들어도 한 주소로 끝까지');
+}
 
 // ── 안내 문구 ──
 assert.deepEqual(joinResultMessage('joined', 'A'), { msg: '{team} 팀에 들어왔어요! 🎉', params: { team: 'A' } });
@@ -415,8 +530,8 @@ for (const code of SERVER_ERROR_CODES) {
   assert.ok(KNOWN.has(m) && m !== GENERIC, `서버 코드 문구: ${code}`);
 }
 assert.equal(new Set(SERVER_ERROR_CODES.map((c) => sharingErrorMessage({ message: c }))).size, SERVER_ERROR_CODES.length, '코드마다 다른 문장');
-const TOO_BIG = '녹음이 너무 커요 (20MB까지). 조금 짧게 다시 녹음해 주세요';
-const BAD_FILE = '올릴 수 없는 녹음 파일이에요 (20MB까지, m4a·webm)';
+const TOO_BIG = '녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요';
+const BAD_FILE = '올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)';
 assert.equal(sharingErrorMessage({ message: 'Payload too large', status: 413, statusCode: '413' }), TOO_BIG);
 assert.equal(sharingErrorMessage({ message: 'The object exceeded the maximum allowed size', status: 400, statusCode: '413' }), TOO_BIG);
 assert.equal(sharingErrorMessage({ message: 'invalid_mime_type', status: 415 }), BAD_FILE);
@@ -429,9 +544,21 @@ assert.equal(sharingErrorMessage(new Error('어느 팀에 보여 줄지 골라 �
 assert.equal(sharingErrorMessage(new TypeError('Failed to fetch')), '인터넷 연결을 확인해 주세요', '나머지는 로그인 안내와 같게');
 assert.equal(sharingErrorMessage({ message: 'something odd' }), GENERIC);
 assert.equal(sharingErrorMessage(undefined), GENERIC);
+assert.equal(sharingErrorMessage({ message: 'app_outdated', code: 'P0001' }), '앱을 최신 버전으로 업데이트해 주세요');
+assert.equal(sharingErrorMessage(new Error('consent_invalid')), sharingErrorMessage({ message: 'consent_invalid' }), '폰에서 던진 consent_invalid 도 같은 안내');
+
+// 이미 가입한 계정으로만 로그인 (GATE-1): 없는 이메일이면 Supabase 가 422 otp_disabled
+assert.equal(isNoAccountError({ name: 'AuthApiError', status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' }), true);
+assert.equal(isNoAccountError({ message: 'Signups not allowed for otp' }), true, '코드가 없어도 문장으로');
+assert.equal(isNoAccountError({ code: 'otp_disabled' }), true);
+assert.equal(isNoAccountError({ code: 'over_email_send_rate_limit', status: 429, message: 'rate limit' }), false);
+assert.equal(isNoAccountError({ code: 'otp_expired', message: 'Token has expired or is invalid' }), false);
+assert.equal(isNoAccountError(new Error('timeout')), false);
+assert.equal(isNoAccountError(null), false);
+assert.equal(isNoAccountError('otp_disabled'), false);
 
 // ── 상수 ──
-assert.equal(MAX_UPLOAD_BYTES, 20971520);
+assert.equal(MAX_UPLOAD_BYTES, 16777216, '16MB (C4)');
 assert.equal(TERMS_VERSION, '1.1');
 assert.equal(CONSENT_VERSION, 'guardian-1');
 
@@ -484,17 +611,43 @@ assert.equal(CONSENT_VERSION, 'guardian-1');
   const a8 = doc.split('\n').find((l) => l.startsWith('`not_signed_in,'));
   assert.ok(a8, 'SHARING.md §A.8 줄을 찾을 수 있어야 해요');
   assert.deepEqual(a8!.slice(1, a8!.indexOf('`', 1)).split(',').map((s) => s.trim()), [...SERVER_ERROR_CODES]);
-  assert.equal(SERVER_ERROR_CODES.length, 28);
+  assert.equal(SERVER_ERROR_CODES.length, 29);
 
   // 씨앗 값과 한도
   const seed = (k: string) => new RegExp(`'${k}'\\s*,\\s*'([^']*)'`).exec(sql)?.[1];
   assert.equal(seed('terms_version'), TERMS_VERSION, '약관 버전 씨앗');
   assert.equal(seed('consent_version'), CONSENT_VERSION, '보호자 동의 버전 씨앗');
-  assert.ok(sql.includes('20971520'), '20MB 한도가 SQL에 있어야 해요');
-  assert.equal(MAX_UPLOAD_BYTES, 20971520);
+  // 받아 주는 버전 목록(있으면)에 이 앱의 버전이 들어 있어야 함 (TERMS-1)
+  const listed = (k: string) => seed(k)?.split(',').map((v) => v.trim());
+  if (listed('terms_versions_accepted')) assert.ok(listed('terms_versions_accepted')!.includes(TERMS_VERSION), '약관 버전 목록');
+  if (listed('consent_versions_accepted')) assert.ok(listed('consent_versions_accepted')!.includes(CONSENT_VERSION), '보호자 동의 버전 목록');
+  assert.ok(sql.includes('16777216'), '16MB 한도가 SQL에 있어야 해요');
+  assert.ok(!sql.includes('20971520'), '옛 20MB 한도가 SQL에 남아 있어요');
+  assert.equal(MAX_UPLOAD_BYTES, 16777216);
+  // 앱이 부르는 새 서버 함수·인자 (REPL-1, ACCT-1)
+  assert.match(sql, /function\s+public\.my_post_for_goal\s*\(\s*p_client_goal_id\s+text\s*\)/i, 'my_post_for_goal(p_client_goal_id text)');
+  assert.match(sql, /p_replace\s+boolean\s+default\s+false/i, 'create_post 의 p_replace boolean default false');
+  assert.match(sql, /function\s+public\.finish_post\s*\(\s*p_post_id\s+uuid\s*\)\s*returns\s+text/i, 'finish_post 는 옛 녹음 경로(text)를 돌려줌');
   assert.ok(sql.includes(INVITE_ALPHABET), '초대 코드 글자 목록이 SQL에 있어야 해요');
   // PostgreSQL 정규식의 \b 는 "단어 경계"가 아니라 백스페이스 (\y 를 써야 함)
   for (const { f, raw } of sqlByFile) assert.ok(!stripComments(raw).includes('\\b'), `${f}: SQL에 \\b 가 있어요 (\\y 를 쓰세요)`);
+}
+
+// ── 앱 업데이트 알림 (app_outdated 를 한 번 들으면 계속 기억) ──
+{
+  let heard = 0;
+  const off = onAppOutdated(() => { heard++; });
+  noteServerError({ message: 'rate_limited' });
+  noteServerError(new Error('timeout'));
+  assert.equal(heard, 0, '다른 오류는 무시');
+  assert.equal(appOutdatedSeen(), false);
+  noteServerError({ message: 'app_outdated', code: 'P0001' });
+  assert.equal(heard, 1);
+  assert.equal(appOutdatedSeen(), true, '기억함');
+  off();
+  noteServerError({ message: 'app_outdated' });
+  assert.equal(heard, 1, '해제하면 안 부름');
+  assert.equal(appOutdatedSeen(), true);
 }
 
 // ── 시간 제한 (비동기라 맨 끝) ──

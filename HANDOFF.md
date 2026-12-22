@@ -228,9 +228,17 @@
   2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
   3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK + 아이폰 빌드 + TestFlight 제출). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
   4. GitHub Pages 켜기(Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
-- [ ] 4단계: 녹음 업로드 + 피드
-- [ ] 5단계: 좋아요·싫어요(서버에서도 규칙 검사), 신고·차단, 만 14세 미만 가입 시 부모님 동의 화면
+- [x] **🌏 1.1 나눔(공유) 구현 (2026-12-22, 사용자 "진도 쭉쭉, 어려운 것부터")** — ⚠️ 실제 Supabase·아이폰 확인 전. 스위치 `EXPO_PUBLIC_SHARING=on`일 때만 켜짐 (꺼지면 1.0과 같음)
+  - 설계서(약속): `supabase/SHARING.md` — 표·함수·에러 코드·화면 흐름·문장·문서·주인 대신 정한 것(§E)이 다 여기 있음. 바꿀 땐 설계서부터
+  - 서버 SQL (대시보드 SQL Editor에서 **이 순서로**): `20261220000000_profiles.sql`(000, 1.1용으로 고침: 프로필은 본인만 봄) → `20261222000100_sharing_base.sql` → `..._000200_sharing_social.sql` → `..._000300_sharing_ops.sql`. 여러 번 실행해도 안전
+  - 서버 테스트: `bash supabase/tests/run.sh` (이 리눅스 컨테이너의 PostgreSQL 16에 가짜 Supabase를 띄워 전부 검사, 맥은 건너뜀). 동시 실행 검사 `concurrency.sh`. 공격 테스트를 더 붙일 땐 `PGTEST_EXTRA=폴더`(+`PGTEST_ONLY_EXTRA=1`), 여러 개 동시엔 `PGTEST_PORT`
+  - 앱 로직: `src/sharing/` (rules = 순수 규칙, errors = 서버 에러 → 문장, api = RPC·업로드, guardian = 보호자용 두 번째 Supabase 연결, ShareProvider = useShare 상태). 테스트 `node src/sharing.test.ts`
+  - 화면: 🌏 함께 탭(`FeedScreen`, `FeedCard`), 📤 나누기 시트(`ShareSheet`), 👥 친구(`FriendsSheet`), 🎺 팀(`TeamsSheet`), 나이·보호자·로그인·약속·프로필 단계(`SharingGate`, `GuardianPanel`), 목표 카드 나누기 버튼
+  - 문서 초안: `docs/privacy-1.1.html`, `docs/terms-1.1.html`(시행일 자리표시: 출시 7일 전에 적기), `docs/guardian.html`(보호자 안내), 메일 템플릿 `supabase/templates/otp-email.html`(보호자 상자 추가 — 대시보드의 **Magic link**와 **Confirm sign up** 두 템플릿 모두 이 파일 내용으로). 지금 공개 중인 privacy.html·terms.html은 1.0 그대로 둠
+  - 출시 전 할 일: `store/CHECKLIST.md` 8장 (법률 확인, 7일 전 공지, 서버 순서, 호스팅에서만 확인 가능한 것, 앱 개인정보 라벨·나이 등급, 심사용 계정)
+  - 새 문장 219개 × 13개 언어 (모두 760문장)
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh)
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh / 서버 SQL: bash supabase/tests/run.sh)
+나눔 켜고 실행: .env에 EXPO_PUBLIC_SHARING=on 추가 (EAS 빌드는 eas.json env 또는 EAS 환경 변수 — 출시 때만)
