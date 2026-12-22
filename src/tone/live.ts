@@ -1,17 +1,20 @@
 // 🎸 Rig (아이폰·아이패드): 네이티브 모듈(modules/practice-tone)로
 //   입력(폰 마이크·오디오 인터페이스) → 입력 게인 → NAM A·B → IR → 음량 → 녹음 / 이어폰
+//   🔌 다른 앱 효과(AUv3)는 NAM 앞이나 맨 뒤에 하나 끼울 수 있음 (아이폰·아이패드만)
 // 웹·윈도우는 live.web.ts. 모듈이 없는 빌드(Expo Go·예전 개발용 빌드·안드로이드)에서는 Rig 버튼이 안 보임.
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 '음량을 낮춰 주세요'만 알려 줌.
 import { Platform } from 'react-native';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
-import Native, { type Meter, type NamLoad, type Route } from '../../modules/practice-tone/src';
+import Native, { type AuInfo, type AuLoad, type AuView, type Meter, type NamLoad, type Route } from '../../modules/practice-tone/src';
 import { rigParams, type RigSettings } from './rig';
 import type { IrError } from './tone';
 
 export const TONE_SUPPORTED = Platform.OS === 'ios' && Native !== null;
 /** NAM을 돌릴 수 있는지 (웹은 아직 준비 중) */
 export const NAM_SUPPORTED = TONE_SUPPORTED;
-export type { Meter, NamLoad, Route };
+/** 다른 앱 효과(AUv3)를 끼울 수 있는지 (아이폰·아이패드만) */
+export const AU_SUPPORTED = TONE_SUPPORTED;
+export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
@@ -33,6 +36,12 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
   return r.ok ? { ok: true, slimmable: r.slimmable } : { ok: false, reason: r.reason === 'channels' ? 'channels' : 'notNam', detail: r.detail };
 }
 
+/** 이 기기에 설치된 AUv3 효과 목록 (이름 순) */
+export async function listAudioUnits(): Promise<AuInfo[]> {
+  const list = await mod().listAudioUnits();
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function currentRoute(): Route | null {
   try {
     return Native ? Native.route() : null;
@@ -43,7 +52,7 @@ export function currentRoute(): Route | null {
 
 /** Rig에 쓸 파일 주소 (보관함에서 찾아서) */
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
-export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean };
+export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void };
 
 /** 켜져 있는 Rig. 설정·파일을 바꾸면 바로 반영 */
@@ -52,6 +61,10 @@ export type RigLive = {
   /** 슬롯(0 = A, 1 = B) 파일 바꾸기 (uri 없음 = 비우기) */
   loadNam: (slot: 0 | 1, uri: string | undefined, lite: boolean) => Promise<NamLoad>;
   loadIr: (uri: string | undefined) => Promise<boolean>;
+  /** AUv3 효과 바꾸기 (null = 비우기) */
+  loadAu: (id: string | null) => Promise<AuLoad>;
+  /** 효과 앱 화면 띄우기 (닫으면 끝남) */
+  showAuView: () => Promise<AuView>;
   stop: () => void;
 };
 
@@ -65,12 +78,13 @@ async function open(rig: RigSettings, files: RigFiles, monitor: boolean, record:
   await askMic();
   const res = await m.open({
     namA: files.namA, liteA: rig.namA.lite, namB: files.namB, liteB: rig.namB.lite, ir: files.ir,
+    au: rig.au.id ?? undefined,
     params: rigParams(rig, monitor), record,
   });
   const subs = [h.onMeter && m.addListener('onMeter', h.onMeter), h.onRoute && m.addListener('onRoute', h.onRoute)];
   h.onRoute?.(res.route);
   const unsub = () => subs.forEach((s) => s?.remove());
-  const report: LoadReport = { a: res.a, b: res.b, irOk: res.ir ? res.ir.ok : undefined };
+  const report: LoadReport = { a: res.a, b: res.b, irOk: res.ir ? res.ir.ok : undefined, au: res.au };
   return { m, unsub, report };
 }
 
@@ -81,6 +95,8 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     set: (r, mon) => m.set(rigParams(r, mon)),
     loadNam: (slot, uri, lite) => m.loadNam(slot, uri ?? null, lite),
     loadIr: async (uri) => (await m.loadIr(uri ?? null)).ok,
+    loadAu: (auId) => m.loadAu(auId),
+    showAuView: () => m.showAuView(),
     stop: () => {
       unsub();
       m.stop().catch(() => {});

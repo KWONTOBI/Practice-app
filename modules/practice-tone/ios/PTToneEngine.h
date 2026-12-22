@@ -1,8 +1,10 @@
 // 🎸 아이폰 Rig 엔진: 입력(폰 마이크·오디오 인터페이스) → 입력 게인 → NAM A·B 섞기 → IR → 음량 → 이어폰 / 녹음(.m4a)
+// 🔌 다른 앱의 AUv3 효과 하나를 'NAM 앞' 또는 '맨 뒤'에 끼울 수 있음 (PTAudioUnitHost)
 // 오디오 인터페이스(USB)가 꽂혀 있으면 입력·출력을 그쪽으로 잡음 (꽂고 빼면 다시 연결).
 // 소리를 깎는 장치(리미터·EQ)는 없음. 너무 크면 takeMeter의 clip으로 알려 주기만 함.
 // Swift가 읽는 헤더라 C++ 내용은 넣지 않음 (C++는 PTToneEngine.mm, cpp/RigDsp·ToneDsp).
 #import <Foundation/Foundation.h>
+#import <AudioToolbox/AudioToolbox.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -20,6 +22,9 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 /// type: builtIn(폰 마이크·스피커) / usb(오디오 인터페이스) / wired(유선 이어폰) / bluetooth / receiver(통화 스피커) / other / none
 + (NSDictionary<NSString *, id> *)currentRoute NS_SWIFT_NAME(currentRoute());
 
+/// 설치된 AUv3 효과 목록 (애플 기본 효과는 뺌). @[ @{ @"id", @"name", @"maker", @"kind": effect / music } ]
++ (NSArray<NSDictionary<NSString *, id> *> *)audioUnits NS_SWIFT_NAME(audioUnits());
+
 /// 오디오 세션·엔진 준비 (아직 소리는 안 남)
 - (nullable instancetype)initAndReturnError:(NSError **)error NS_SWIFT_NAME(init());
 
@@ -29,6 +34,17 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
     NS_SWIFT_NAME(loadNam(slot:path:lite:));
 /// IR 불러오기 (path nil = 비우기). @{ @"ok": BOOL, @"ms", @"channels", @"reason" }
 - (NSDictionary<NSString *, id> *)loadIrPath:(nullable NSString *)path NS_SWIFT_NAME(loadIr(path:));
+
+/// AUv3 효과 불러오기 (ident nil = 비우기). 효과 앱이 뜰 때까지 기다리므로(최대 15초) 화면 스레드에서 부르면 안 됨.
+/// 지난번 노브 설정을 기억해 두었으면 되살림.
+/// @{ @"ok": BOOL, @"name", @"reason": failed / timeout / noInput / format / stopped, @"detail": 진짜 이유(영어) }
+- (NSDictionary<NSString *, id> *)loadAudioUnit:(nullable NSString *)ident NS_SWIFT_NAME(loadAudioUnit(_:));
+/// 불러온 AUv3 효과 (효과 화면 열기용). 없으면 nil
+@property(nonatomic, readonly, nullable) AUAudioUnit *audioUnit;
+/// 효과 켜기·끄기와 위치 (post YES = 맨 뒤, NO = NAM 앞). 아무 때나
+- (void)setAudioUnitOn:(BOOL)on post:(BOOL)post NS_SWIFT_NAME(setAudioUnit(on:post:));
+/// 지금 노브 설정을 기억 (효과 화면을 닫을 때. 끝낼 때는 stop이 알아서)
+- (void)saveAudioUnitState;
 
 /// 소리 설정. 아무 때나 (소리 도중에도) 바꿀 수 있음 (부드럽게 바뀜)
 - (void)setInputGainDb:(double)inputGainDb
@@ -45,7 +61,8 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 - (BOOL)startWithRecordPath:(nullable NSString *)recordPath error:(NSError **)error NS_SWIFT_NAME(start(recordPath:));
 /// 녹음 시작 (준비가 끝나 있어서 바로 시작됨)
 - (void)startRecording;
-/// 지난번 물어본 뒤의 입력 크기. @{ @"peak": 0~1, @"rms": 0~1, @"clip": 출력이 너무 컸는지, @"channel": 쓰는 채널(0부터), @"channels": 입력 채널 수 }
+/// 지난번 물어본 뒤의 입력 크기. @{ @"peak": 0~1, @"rms": 0~1, @"clip": 출력이 너무 컸는지, @"channel": 쓰는 채널(0부터), @"channels": 입력 채널 수,
+///   @"auDead": AUv3 효과 앱이 멈췄는지 }
 - (NSDictionary<NSString *, id> *)takeMeter;
 /// 켜져 있는 동안 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 멈춘 적이 있는지
 @property(nonatomic, readonly) BOOL interrupted;

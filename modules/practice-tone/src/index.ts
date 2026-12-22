@@ -12,6 +12,13 @@ export type NamLoad =
   | { ok: true; slimmable?: boolean; halfRate?: boolean; rateMismatch?: boolean }
   | { ok: false; reason: NamReason; detail?: string };
 
+/** 🔌 설치된 AUv3 효과. kind: effect = 보통 효과, music = MIDI도 받는 효과 */
+export type AuInfo = { id: string; name: string; maker: string; kind: 'effect' | 'music' };
+/** AUv3 불러온 결과. noInput = 소리를 받지 않는 것(악기 등), format = 소리 모양이 안 맞음, timeout = 효과 앱이 15초 안에 안 뜸 */
+export type AuReason = 'failed' | 'timeout' | 'noInput' | 'format' | 'stopped';
+export type AuLoad = { ok: true; name?: string } | { ok: false; reason: AuReason; detail?: string };
+export type AuView = { ok: true } | { ok: false; reason: 'stopped' | 'none' | 'noView' | 'noScreen' };
+
 /** builtIn = 폰 마이크·스피커, usb = 오디오 인터페이스, wired = 유선 이어폰, receiver = 통화 스피커 */
 export type PortType = 'builtIn' | 'usb' | 'wired' | 'bluetooth' | 'receiver' | 'other' | 'none';
 export type Route = {
@@ -31,9 +38,14 @@ export type RigParams = {
   monitor: boolean;
   /** 입력 채널: -2 = 자동(소리가 들어오는 쪽), -1 = 모든 채널 평균, 0 이상 = 그 채널 하나 (0 = 1번) */
   channel: number;
+  /** AUv3 효과 켜기 */
+  auOn: boolean;
+  /** AUv3 위치: true = 맨 뒤(스테레오), false = NAM 앞 */
+  auPost: boolean;
 };
 
-export type Meter = { peak: number; rms: number; clip: boolean; channel: number; channels: number };
+/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속) */
+export type Meter = { peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead?: boolean };
 
 type Events = { onMeter: (m: Meter) => void; onRoute: (r: Route) => void };
 
@@ -43,6 +55,8 @@ export type OpenConfig = {
   namB?: string;
   liteB: boolean;
   ir?: string;
+  /** AUv3 효과 id */
+  au?: string;
   params: RigParams;
   record: boolean;
 };
@@ -52,11 +66,17 @@ declare class PracticeToneModule extends NativeModule<Events> {
   checkNam(uri: string): Promise<NamCheck>;
   route(): Route;
   /** 입력·출력 켜기 + 불러오기. record면 녹음 파일도 준비 */
-  open(config: OpenConfig): Promise<{ a?: NamLoad; b?: NamLoad; ir?: IrCheck; route: Route }>;
+  open(config: OpenConfig): Promise<{ a?: NamLoad; b?: NamLoad; ir?: IrCheck; au?: AuLoad; route: Route }>;
   /** 켜져 있는 동안 슬롯 바꾸기 (0 = A, 1 = B, uri 없음 = 비우기) */
   loadNam(slot: number, uri: string | null, lite: boolean): Promise<NamLoad>;
   loadIr(uri: string | null): Promise<IrCheck | { ok: true }>;
   set(params: RigParams): void;
+  /** 🔌 설치된 AUv3 효과 목록 */
+  listAudioUnits(): Promise<AuInfo[]>;
+  /** 켜져 있는 동안 AUv3 효과 바꾸기 (null = 비우기) */
+  loadAu(id: string | null): Promise<AuLoad>;
+  /** 효과 앱 화면 띄우기. 닫으면 끝남 (노브 설정은 기억됨) */
+  showAuView(): Promise<AuView>;
   startRecording(): void;
   /** 끄기. 녹음했으면 uri(file:// 주소)가 있음 */
   /** interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */

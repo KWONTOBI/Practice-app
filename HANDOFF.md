@@ -50,7 +50,7 @@
   - 너무 큰 소리: 들어보기 중엔 빨간 경고, 녹음 뒤엔 '녹음 소리가 너무 컸어요' 알림 (AnalyserNode로 재기만 함, 소리는 안 바꿈)
   - (예전) IR 파일 IndexedDB 'practice-and-peace-tone', 설정 practice-app/tone/v1 → 지금은 📚 보관함·practice-app/rig/v1
   - 말소리용 처리(울림 제거·잡음 제거·자동 음량)는 톤 녹음 때 끔 (악기 소리 그대로)
-  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM + Rig + 보관함 (코드 완료, 아이폰 확인 전) → ②-d AUv3 불러오기 ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
+  - 남은 계획 (사용자의 다른 앱 AmpNest 엔진 재사용, 2026-12-21 → 단계마다 다시 확인): ① ✅ 개발용 빌드 ② iOS: ②-a ✅ 네이티브 모듈 + IR (아이폰 확인 완료) → ②-c NAM + Rig + 보관함 (코드 완료, 아이폰 확인 전) → ②-d AUv3 불러오기 (코드 완료, 아이폰 확인 전) ③ 안드로이드: 같은 C++ 엔진 + Oboe ④ 웹 NAM: C++를 WASM으로(Emscripten 설치 필요)
   - AmpNest 소스는 비공개라 이 저장소에 자세히 적지 않음 (세션에서 읽기 전용으로만 봄). 라이선스 걸림돌 없음(MIT·MPL-2.0·Apache), Switchboard SDK 안 씀
 - 공개 범위: 나만 / 친구만 / 우리팀만 / 모두
 - 피드백: 좋아요·싫어요만 (별점·댓글 없음)
@@ -213,6 +213,16 @@
   - 테스트도 고침: test/run.sh가 NAM을 정적 라이브러리(libnam.a)로 묶어 아이폰과 같은 방식으로 연결. 새 검사 testAllLoad(예시 모델 9개 모두 열림). 고치기 전 코드로는 실패하는 것 확인
   - 녹음이 쌩소리: 'Rig 소리로 녹음'이 기본으로 꺼져 있었음 → 보관함에서 NAM·IR을 고르면 자동으로 켬
   - 메트로놈 '3連·6連' 한자 → '♪♪♪ 3연음', '♬♬♬ 6연음' (사용자 요청, 번역 키도 '3연음'·'6연음'으로 바꿈)
+- [x] **🔌 ②-d AUv3: 다른 앱 효과를 Rig 안에서 (2026-12-22, 사용자 "AUv3 진행해줘")** — ⚠️ 개발용 빌드를 새로 만들어 확인해야 함 (사용자: 기능을 쭉 만들고 아이폰 확인은 한 번에)
+  - 소리 길: 입력 → [AUv3: NAM 앞] → 입력 게인 → NAM A·B → IR → 음량 → [AUv3: 맨 뒤(기본)] → 녹음·이어폰. 효과는 하나만
+  - 아이폰 엔진: `ios/PTAudioUnitHost.h/.mm` (효과 하나를 소리 스레드에서 renderBlock으로 4096개씩 돌림, 스테레오가 안 되면 모노, 실패한 조각은 원래 소리, NaN은 0). `PTToneEngine.mm`: 목록(+audioUnits, 애플 기본 효과 뺌), loadAudioUnit(15초까지 기다림, 화면 스레드에서는 거절), 바꿀 때는 inAu 깃발로 소리 스레드가 다 쓸 때까지 기다린 뒤 지움(녹음 파일 쓰기와 같은 방식), 효과 앱이 멈추면(invalidation 알림) 효과만 빼고 계속 + meter의 auDead, 샘플레이트가 바뀌면 다시 준비
+  - 노브 설정 기억: 효과의 fullState를 `문서/AudioUnitStates/<id>.plist`에 저장(화면 닫을 때·효과 바꿀 때·끌 때) → 다음에 불러올 때 되살림
+  - 맨 뒤 효과가 있으면 스테레오로 녹음. 맨 뒤 효과 뒤에도 너무 큰 소리 검사
+  - Swift: listAudioUnits / loadAu / showAuView(효과 화면을 전체 화면으로 + 닫기 단추), open에 au, set에 auOn·auPost. 모듈 함수는 모두 모듈 전용 줄(queue)에서 차례로(오래 걸려도 다른 Expo 모듈을 막지 않음), 화면만 main
+  - JS: `RigSettings.au {id,name,on,post}` (id는 16진수 8자리×3만 받음), `AU_SUPPORTED`(아이폰·아이패드만, 웹은 숨김), Rig 창에 '🔌 다른 앱 효과' 칸(효과 고르기·화면 열기·비우기, 켜기/끄기, 위치 NAM 앞/맨 뒤, 실패·멈춤 안내). 화면 열기는 엔진이 꺼져 있으면 켜고, 이어폰·인터페이스면 내 소리 듣기도 켬
+  - AmpliTube 본 앱(id373750924)은 AUv3가 아니라 목록에 안 나올 수 있음. AUv3를 지원하는 AmpliTube TONEX(id1613359930) 같은 앱은 나와야 함
+  - 새 검사: `test/objc_check.sh` = .mm 파일 문법 검사(애플 헤더 대신 `test/apple-stubs/`의 가짜 헤더, clang++). run.sh 끝에서 같이 돌림. ⚠️ Swift는 여기서 검사 못 함 → EAS 빌드에서 확인
+  - 새 문장 17개 × 13개 언어. 테스트: src/tone.test.ts에 AUv3 설정 읽기·rigParams
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
@@ -223,4 +233,4 @@
 
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts (톤 C++: bash modules/practice-tone/test/run.sh)
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh)

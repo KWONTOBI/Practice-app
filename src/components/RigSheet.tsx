@@ -1,11 +1,14 @@
 // 🎸 Rig 창: 입력(인터페이스·폰 마이크) 확인 + 데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 음량 → 들어보기·녹음
 // 아이폰·아이패드: live.ts (네이티브 엔진), 웹: live.web.ts (IR만, NAM은 준비 중)
+// 🔌 다른 앱 효과(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
-import { NAM_SUPPORTED, startLive, type LoadReport, type Meter, type NamLoad, type RigLive, type Route } from '../tone/live';
+import {
+  AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, startLive, type AuInfo, type AuLoad, type LoadReport, type Meter, type NamLoad, type RigLive, type Route,
+} from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -19,7 +22,7 @@ import { useDialog } from '../dialog';
 
 const WEB = Platform.OS === 'web';
 type Slot = 0 | 1;
-type Picking = { kind: Kind; slot?: Slot } | null;
+type Picking = { kind: Kind; slot?: Slot } | { kind: 'au' } | null;
 
 export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   visible: boolean; onClose: () => void; rig: RigSettings; onChange: (r: RigSettings) => void;
@@ -35,9 +38,15 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   const [hear, setHear] = useState(false);
   const [route, setRoute] = useState<Route | null>(null);
   const routeNow = useRef<Route | null>(null);
-  const [meterRaw, setMeter] = useState<{ now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number } | null>(null);
+  const [meterRaw, setMeter] = useState<{
+    now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean;
+  } | null>(null);
   const [report, setReport] = useState<LoadReport>({});
   const [picking, setPicking] = useState<Picking>(null);
+  /** 설치된 효과 앱 목록 (null = 찾는 중) */
+  const [auList, setAuList] = useState<AuInfo[] | null>(null);
+  const [auBusy, setAuBusy] = useState(false);
+  const [auNote, setAuNote] = useState<string | null>(null);
   const win = useRef(createMeterWindow());
   const clipUntil = useRef(0);
 
@@ -73,7 +82,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     if (m.clip) clipUntil.current = Date.now() + 1500;
     setMeter({
       now: toDb(m.peak), peak: win.current.peakDb(), rms: win.current.rmsDb(),
-      clip: Date.now() < clipUntil.current, channel: m.channel, channels: m.channels,
+      clip: Date.now() < clipUntil.current, channel: m.channel, channels: m.channels, auDead: !!m.auDead,
     });
   };
 
@@ -98,6 +107,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
       live.current = res.live;
       setReport(res.report);
       setRunning(true);
+      setAuNote(null);
       setHear(withHear && !speakerLoop(routeNow.current));
       if (withHear && speakerLoop(routeNow.current)) {
         notify(t('이어폰을 껴 주세요'), t('폰 마이크로 받은 소리를 폰 스피커로 들으면 삐- 소리(하울링)가 나요.'));
@@ -107,6 +117,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     } finally {
       setStarting(false);
     }
+    return live.current;
   };
 
   const toggleHear = () => {
@@ -147,8 +158,47 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     onChange({ ...rig, irId: id, ...(turnOn ? { on: true } : {}) });
     reloadIr(id);
   };
+  // ---------- 🔌 다른 앱 효과 (AUv3)
+  const reloadAu = async (id: string | null) => {
+    const l = live.current;
+    if (!l) return;
+    setAuBusy(true);
+    const r = await l.loadAu(id).catch((e: unknown): AuLoad => ({ ok: false, reason: 'failed', detail: e instanceof Error ? e.message : String(e) }));
+    setReport((p) => ({ ...p, au: id ? r : undefined }));
+    setAuBusy(false);
+  };
+  const setAu = (info: AuInfo | null) => {
+    onChange({ ...rig, au: { ...rig.au, id: info?.id ?? null, name: info?.name ?? '', on: true }, ...(info ? { on: true } : {}) });
+    setAuNote(null);
+    reloadAu(info?.id ?? null);
+  };
+  const pickAu = async () => {
+    setPicking({ kind: 'au' });
+    setAuList(null);
+    setAuList(await listAudioUnits().catch(() => []));
+  };
+  // 효과 앱 화면(노브): 엔진이 꺼져 있으면 켜고, 이어폰·인터페이스면 내 소리도 들으면서 돌릴 수 있게
+  const openAuView = async () => {
+    if (auBusy) return;
+    setAuNote(null);
+    const l = active ? live.current : await start(false);
+    if (!l) return;
+    if (!speakerLoop(routeNow.current)) setHear(true);
+    setAuBusy(true);
+    const r = await l.showAuView().catch(() => ({ ok: false as const, reason: 'none' as const }));
+    setAuBusy(false);
+    if (!r.ok && r.reason === 'noView') setAuNote(t('이 효과는 따로 화면이 없어요.'));
+    else if (!r.ok && r.reason !== 'stopped') setAuNote(t('효과를 불러오지 못해서 화면을 열 수 없어요.'));
+  };
+  const auLoadText = (r: AuLoad | undefined) => {
+    if (!r || r.ok || r.reason === 'stopped') return null;
+    if (r.reason === 'timeout') return t('효과 앱이 너무 늦게 떠요. 다시 골라 보세요.');
+    if (r.reason === 'noInput') return t('소리를 받지 않는 앱(악기)이라 쓸 수 없어요.');
+    return `${t('불러오지 못했어요')}${r.detail ? ` (${t('자세히')}: ${r.detail})` : ''}`;
+  };
+
   const onPick = (it: LibItem) => {
-    if (!picking) return;
+    if (!picking || picking.kind === 'au') return;
     if (it.kind === 'nam' && picking.slot !== undefined) setSlot(picking.slot, it.id, (picking.slot === 0 ? rig.namA : rig.namB).lite, true);
     if (it.kind === 'ir') setIr(it.id, true);
     setPicking(null);
@@ -213,10 +263,34 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   const ir = findItem(lib, rig.irId);
   const hasA = !!findItem(lib, rig.namA.id), hasB = !!findItem(lib, rig.namB.id);
   const onOff = [{ id: 'on', label: t('켜기') }, { id: 'off', label: t('끄기') }] as const;
+  const auText = auLoadText(report.au);
+
+  const auPicker = (
+    <View>
+      <CButton small label={`← ${t('Rig로 돌아가기')}`} onPress={() => setPicking(null)} color={colors.card} style={{ alignSelf: 'flex-start' }} />
+      <CText bold style={[s.file, { marginTop: 10 }]}>{t('효과 고르기')}</CText>
+      {auList === null ? (
+        <CText style={s.small}>{t('찾는 중…')}</CText>
+      ) : auList.length === 0 ? (
+        <CText style={s.small}>{t('설치된 효과 앱이 없어요. AUv3를 지원하는 앱(예: AmpliTube TONEX)을 설치하고 한 번 열어 주세요.')}</CText>
+      ) : (
+        auList.map((a) => (
+          <CrayonBox key={a.id} color={colors.card} shadow={a.id === rig.au.id ? colors.green : colors.inkSoft} style={{ marginTop: 10 }}>
+            <CText bold style={s.file} numberOfLines={2}>{`🔌 ${a.name}`}</CText>
+            {!!a.maker && <CText style={s.small}>{a.maker}</CText>}
+            <View style={s.row}>
+              <CButton small label={a.id === rig.au.id ? `✓ ${t('쓰는 중')}` : t('고르기')}
+                onPress={() => { setAu(a); setPicking(null); }} color={colors.yellow} />
+            </View>
+          </CrayonBox>
+        ))
+      )}
+    </View>
+  );
 
   return (
     <Sheet visible={visible} onClose={close} title="🎸 Rig" overlay={dialogView}>
-      {picking ? (
+      {picking?.kind === 'au' ? auPicker : picking ? (
         <View>
           <CButton small label={`← ${t('Rig로 돌아가기')}`} onPress={() => setPicking(null)} color={colors.card} style={{ alignSelf: 'flex-start' }} />
           <CText bold style={[s.file, { marginTop: 10 }]}>
@@ -312,6 +386,35 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
           <Label>{t('섞는 양')}</Label>
           <OptionChips options={MIX_STEPS.map((m) => ({ id: m, label: `${Math.round(m * 100)}%` }))}
             value={rig.irMix} onChange={(irMix) => onChange({ ...rig, irMix })} label={t('섞는 양')} />
+        </>
+      )}
+
+      {/* ---------- 🔌 다른 앱 효과 (AUv3) */}
+      {AU_SUPPORTED && (
+        <>
+          <Label>{`🔌 ${t('다른 앱 효과')} (AUv3)`}</Label>
+          <CrayonBox color={colors.card} shadow={rig.au.id ? colors.green : colors.inkSoft}>
+            <CText bold style={s.file} numberOfLines={2}>{rig.au.id ? `🔌 ${rig.au.name || rig.au.id}` : t('비어 있어요')}</CText>
+            {auBusy && <CText style={s.small}>{t('효과 앱을 기다리는 중…')}</CText>}
+            {auText && <CText style={s.warn}>⚠️ {auText}</CText>}
+            {meter?.auDead && <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('효과 앱이 멈췄어요. 효과 없이 계속돼요. 다시 고르면 다시 켜져요.')}</CText>}
+            {auNote && <CText style={s.small}>{auNote}</CText>}
+            <View style={s.row}>
+              <CButton small label={`🔌 ${t('효과 고르기')}`} onPress={pickAu} disabled={auBusy} color={colors.yellow} />
+              {rig.au.id && <CButton small label={`🎛 ${t('화면 열기')}`} onPress={openAuView} disabled={busy || auBusy || starting} color={colors.sky} />}
+              {rig.au.id && <CButton small label={t('비우기')} onPress={() => setAu(null)} disabled={auBusy} color={colors.card} />}
+            </View>
+            <CText style={s.small}>{t('이 기기에 설치된 효과 앱(AUv3)을 Rig 안에서 써요. 화면 열기로 노브를 돌리면 다음에도 그대로 기억해요.')}</CText>
+          </CrayonBox>
+          {rig.au.id && (
+            <>
+              <OptionChips options={onOff} value={rig.au.on ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, au: { ...rig.au, on: v === 'on' } })} label={t('다른 앱 효과')} />
+              <Label>{t('위치')}</Label>
+              <OptionChips options={[{ id: 'pre', label: t('NAM 앞') }, { id: 'post', label: t('맨 뒤') }] as const}
+                value={rig.au.post ? 'post' : 'pre'} onChange={(v) => onChange({ ...rig, au: { ...rig.au, post: v === 'post' } })} label={t('위치')} />
+              <CText style={s.small}>{t('앰프 앱이면 맨 뒤(NAM·IR은 끄기), 컴프레서·드라이브 페달 앱이면 NAM 앞이 좋아요.')}</CText>
+            </>
+          )}
         </>
       )}
 

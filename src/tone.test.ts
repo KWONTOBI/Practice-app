@@ -31,6 +31,19 @@ assert.deepEqual(parseRig('null'), DEFAULT_RIG);
   assert.equal(parseRig('{}').irOn, true);
 }
 
+// 🔌 AUv3 효과 설정: 이름표 모양이 맞아야 하고, 옛 값엔 없으면 켜짐·맨 뒤
+{
+  const au = { id: '61756678-74786d78-494b4d6d', name: 'TONEX', on: false, post: false };
+  assert.deepEqual(parseRig(JSON.stringify({ au })).au, au);
+  assert.deepEqual(parseRig('{}').au, { id: null, name: '', on: true, post: true });
+  assert.deepEqual(parseRig(JSON.stringify({ au: { id: '../x', name: 'evil' } })).au, { id: null, name: '', on: true, post: true });
+  assert.equal(parseRig(JSON.stringify({ au: { id: au.id, name: 'x'.repeat(300) } })).au.name.length, 100);
+  // 효과를 안 골랐으면 켜짐이어도 엔진엔 꺼짐으로
+  assert.equal(rigParams(DEFAULT_RIG, false).auOn, false);
+  assert.equal(rigParams({ ...DEFAULT_RIG, au: { ...au, on: true } }, false).auOn, true);
+  assert.equal(rigParams({ ...DEFAULT_RIG, au }, false).auPost, false);
+}
+
 // 보관함에서 지운 파일은 Rig에서도 빠짐 (Full/Lite 선택은 남김), 바뀐 게 없으면 같은 객체
 {
   const r = { ...DEFAULT_RIG, namA: { id: 'a', lite: true }, namB: { id: 'b', lite: false }, irId: 'i' };
@@ -48,7 +61,7 @@ assert.deepEqual(parseRig('null'), DEFAULT_RIG);
   assert.equal(effectiveMix({ ...both, namB: { id: null, lite: false } }), 0);
   assert.equal(effectiveMix({ ...both, namA: { id: null, lite: false } }), 1);
   assert.equal(effectiveMix(DEFAULT_RIG), 0);
-  assert.deepEqual(rigParams(both, true), { inputGainDb: 0, namOn: true, namMix: 0.75, irOn: true, irMix: 1, levelDb: 0, monitor: true, channel: CHANNEL_AUTO });
+  assert.deepEqual(rigParams(both, true), { inputGainDb: 0, namOn: true, namMix: 0.75, irOn: true, irMix: 1, levelDb: 0, monitor: true, channel: CHANNEL_AUTO, auOn: false, auPost: true });
 }
 
 // 데시벨 미터

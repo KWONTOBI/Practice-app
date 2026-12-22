@@ -15,6 +15,10 @@ export const CHANNEL_MIX = -1;
 export const MAX_CHANNEL = 7;
 
 export type NamSlot = { id: string | null; lite: boolean };
+/** 🔌 다른 앱 효과(AUv3). id = 종류-세부-만든 곳, name = 보여 줄 이름, post = 맨 뒤(true) / NAM 앞(false) */
+export type AuSlot = { id: string | null; name: string; on: boolean; post: boolean };
+export const DEFAULT_AU: AuSlot = { id: null, name: '', on: true, post: true };
+const AU_ID = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/;
 
 export type RigSettings = {
   /** 녹음할 때 Rig 소리로 녹음 */
@@ -31,6 +35,7 @@ export type RigSettings = {
   /** 녹음하는 동안 이어폰·인터페이스로 내 소리 듣기 */
   monitor: boolean;
   channel: number;
+  au: AuSlot;
 };
 
 export const DEFAULT_RIG: RigSettings = {
@@ -46,6 +51,7 @@ export const DEFAULT_RIG: RigSettings = {
   levelDb: 0,
   monitor: false,
   channel: CHANNEL_AUTO,
+  au: DEFAULT_AU,
 };
 
 const pick = <T extends number>(steps: readonly T[], v: unknown, d: T): T => ((steps as readonly unknown[]).includes(v) ? (v as T) : d);
@@ -53,6 +59,16 @@ const id = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <=
 function slot(v: unknown): NamSlot {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   return { id: id(o.id), lite: o.lite === true };
+}
+function auSlot(v: unknown): AuSlot {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  const auId = typeof o.id === 'string' && AU_ID.test(o.id) ? o.id : null;
+  return {
+    id: auId,
+    name: auId && typeof o.name === 'string' ? o.name.slice(0, 100) : '',
+    on: o.on !== false,
+    post: o.post !== false,
+  };
 }
 
 export function parseRig(raw: string | null): RigSettings {
@@ -74,6 +90,7 @@ export function parseRig(raw: string | null): RigSettings {
       levelDb: pick(LEVEL_STEPS, d.levelDb, 0),
       monitor: d.monitor === true,
       channel: typeof ch === 'number' && Number.isInteger(ch) && ch >= CHANNEL_AUTO && ch <= MAX_CHANNEL ? ch : CHANNEL_AUTO,
+      au: auSlot(d.au),
     };
   } catch {
     return DEFAULT_RIG;
@@ -107,6 +124,8 @@ export function rigParams(rig: RigSettings, monitor: boolean) {
     levelDb: rig.levelDb,
     monitor,
     channel: rig.channel,
+    auOn: rig.au.on && !!rig.au.id,
+    auPost: rig.au.post,
   };
 }
 

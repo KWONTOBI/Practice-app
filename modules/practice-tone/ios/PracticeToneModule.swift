@@ -2,8 +2,12 @@
 // - NAM·IR 파일은 보관함(src/library, 문서 폴더 Library/)이 갖고 있고, 여기엔 주소만 넘어옴
 // - 녹음 파일: 문서 폴더(Documents/ToneRecordings/tone-시각.m4a) → 목표에 연결해서 계속 보관
 // - 켜져 있는 동안 0.05초마다 onMeter(입력 크기·너무 큰 소리), 장치가 바뀌면 onRoute
+// - 🔌 AUv3: 설치된 효과 목록, 불러오기(엔진이 켜져 있을 때), 효과 화면 띄우기 (노브 설정은 엔진이 파일로 기억)
+// - 함수는 모두 이 모듈 전용 줄(queue)에서 차례로: 불러오기가 오래 걸려도 다른 Expo 모듈을 막지 않음
+import AudioToolbox
 import AVFoundation
 import ExpoModulesCore
+import UIKit
 
 public class PracticeToneModule: Module {
   private let lock = NSLock()
@@ -11,6 +15,7 @@ public class PracticeToneModule: Module {
   private var recordURL: URL?
   private var meterTimer: DispatchSourceTimer?
   private var routeObserver: NSObjectProtocol?
+  private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
 
   private static func path(_ uri: String?) -> String? {
     guard let uri, !uri.isEmpty else { return nil }
@@ -32,13 +37,13 @@ public class PracticeToneModule: Module {
     AsyncFunction("checkIr") { (uri: String) -> [String: Any] in
       guard let p = Self.path(uri) else { return ["ok": false, "reason": "notAudio"] }
       return PTToneEngine.checkIr(path: p)
-    }
+    }.runOnQueue(queue)
 
     /// NAM 파일 검사 (보관함에 넣기 전에)
     AsyncFunction("checkNam") { (uri: String) -> [String: Any] in
       guard let p = Self.path(uri) else { return ["ok": false, "reason": "notNam"] }
       return PTToneEngine.checkNam(path: p)
-    }
+    }.runOnQueue(queue)
 
     /// 지금 연결된 입력·출력 (폰 마이크 / 오디오 인터페이스 / 이어폰 …)
     Function("route") { () -> [String: Any] in
@@ -53,6 +58,7 @@ public class PracticeToneModule: Module {
       let liteB = (config["liteB"] as? NSNumber)?.boolValue ?? false
       let params = config["params"] as? [String: Any] ?? [:]
       let record = (config["record"] as? NSNumber)?.boolValue ?? false
+      let au = config["au"] as? String
       self.close(deleteRecording: true)
       var url: URL?
       if record {
@@ -66,6 +72,7 @@ public class PracticeToneModule: Module {
       if let p = Self.path(namA) { result["a"] = e.loadNam(slot: 0, path: p, lite: liteA) }
       if let p = Self.path(namB) { result["b"] = e.loadNam(slot: 1, path: p, lite: liteB) }
       if let p = Self.path(ir) { result["ir"] = e.loadIr(path: p) }
+      if let au, !au.isEmpty { result["au"] = e.loadAudioUnit(au) }
       Self.apply(e, params)
       do {
         try e.start(recordPath: url?.path)
@@ -81,18 +88,51 @@ public class PracticeToneModule: Module {
       DispatchQueue.main.async { self.watch() }
       result["route"] = PTToneEngine.currentRoute()
       return result
-    }
+    }.runOnQueue(queue)
 
     /// 켜져 있는 동안 NAM 슬롯(0 = A, 1 = B) 바꾸기 (uri 없음 = 비우기)
     AsyncFunction("loadNam") { (slot: Int, uri: String?, lite: Bool) -> [String: Any] in
       guard let e = self.current() else { return ["ok": false, "reason": "stopped"] }
       return e.loadNam(slot: slot, path: Self.path(uri), lite: lite)
-    }
+    }.runOnQueue(queue)
 
     AsyncFunction("loadIr") { (uri: String?) -> [String: Any] in
       guard let e = self.current() else { return ["ok": false, "reason": "stopped"] }
       return e.loadIr(path: Self.path(uri))
-    }
+    }.runOnQueue(queue)
+
+    /// 🔌 설치된 AUv3 효과 목록 (애플 기본 효과 빼고)
+    AsyncFunction("listAudioUnits") { () -> [[String: Any]] in
+      PTToneEngine.audioUnits()
+    }.runOnQueue(queue)
+
+    /// 켜져 있는 동안 AUv3 효과 바꾸기 (id 없음 = 비우기). 효과 앱이 뜰 때까지 기다림
+    AsyncFunction("loadAu") { (id: String?) -> [String: Any] in
+      guard let e = self.current() else { return ["ok": false, "reason": "stopped"] }
+      return e.loadAudioUnit(id)
+    }.runOnQueue(queue)
+
+    /// 효과 앱의 화면(노브)을 띄움. 닫으면 노브 설정을 기억하고 끝남
+    /// { ok, reason?: stopped / none / noView / noScreen }
+    AsyncFunction("showAuView") { (promise: Promise) in
+      guard let e = self.current(), let au = e.audioUnit else {
+        promise.resolve(["ok": false, "reason": self.current() == nil ? "stopped" : "none"] as [String: Any])
+        return
+      }
+      au.requestViewController { vc in
+        DispatchQueue.main.async {
+          guard let vc else {
+            promise.resolve(["ok": false, "reason": "noView"] as [String: Any])
+            return
+          }
+          let shown = self.presentAuView(vc, title: au.audioUnitName ?? "AUv3") {
+            self.queue.async { e.saveAudioUnitState() }
+            promise.resolve(["ok": true] as [String: Any])
+          }
+          if !shown { promise.resolve(["ok": false, "reason": "noScreen"] as [String: Any]) }
+        }
+      }
+    }.runOnQueue(.main)
 
     /// 게인·NAM 섞기·IR·음량·이어폰 듣기·입력 채널 바꾸기 (바로 반영)
     Function("set") { (params: [String: Any]) in
@@ -110,12 +150,12 @@ public class PracticeToneModule: Module {
       var result: [String: Any] = ["clipped": clipped, "interrupted": e?.interrupted ?? false]
       if let url, FileManager.default.fileExists(atPath: url.path) { result["uri"] = url.absoluteString }
       return result
-    }
+    }.runOnQueue(queue)
 
     /// 녹음 취소 (만들던 파일은 지움)
     AsyncFunction("release") {
       self.close(deleteRecording: true)
-    }
+    }.runOnQueue(queue)
 
     OnDestroy {
       self.close(deleteRecording: true)
@@ -128,6 +168,40 @@ public class PracticeToneModule: Module {
     e.set(inputGainDb: num("inputGainDb", 0), namOn: flag("namOn", true), namMix: num("namMix", 0),
           irOn: flag("irOn", true), irMix: num("irMix", 1), levelDb: num("levelDb", 0),
           monitor: flag("monitor", false), channel: Int(num("channel", -2)))
+    e.setAudioUnit(on: flag("auOn", true), post: flag("auPost", true))
+  }
+
+  /// 효과 화면을 맨 위 화면에 띄움 (화면 스레드). 아래로 쓸어 닫지 못하게 전체 화면 + '닫기' 단추 → 닫을 때 done
+  private func presentAuView(_ vc: UIViewController, title: String, done: @escaping () -> Void) -> Bool {
+    guard let top = appContext?.utilities?.currentViewController() else { return false }
+    let holder = UIViewController()
+    holder.view.backgroundColor = .systemBackground
+    holder.title = title
+    holder.addChild(vc)
+    vc.view.translatesAutoresizingMaskIntoConstraints = false
+    holder.view.addSubview(vc.view)
+    let guide = holder.view.safeAreaLayoutGuide
+    NSLayoutConstraint.activate([
+      vc.view.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+      vc.view.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+      vc.view.topAnchor.constraint(equalTo: guide.topAnchor),
+      vc.view.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+    ])
+    vc.didMove(toParent: holder)
+    let nav = UINavigationController(rootViewController: holder)
+    nav.modalPresentationStyle = .fullScreen
+    holder.navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .close,
+      primaryAction: UIAction { [weak nav] _ in
+        nav?.dismiss(animated: true) {
+          vc.willMove(toParent: nil)
+          vc.view.removeFromSuperview()
+          vc.removeFromParent()
+          done()
+        }
+      })
+    top.present(nav, animated: true)
+    return true
   }
 
   private func current() -> PTToneEngine? {

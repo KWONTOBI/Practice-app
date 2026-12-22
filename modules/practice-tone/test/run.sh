@@ -44,3 +44,6 @@ for a, b in zip(cpp, ts):
 print('ok  prepareIr: C++ = TypeScript (IR 3가지)')
 PY
 rm -rf "$out"
+
+# 아이폰 엔진(.mm) 문법 검사: 애플 헤더 대신 test/apple-stubs의 가짜 헤더로 (진짜 빌드는 EAS에서)
+bash "$here/objc_check.sh"

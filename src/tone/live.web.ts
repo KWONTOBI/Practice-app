@@ -2,23 +2,27 @@
 // NAM은 웹에서 아직 준비 중 (보관함에 넣어 둘 수는 있음). 아이폰·아이패드는 live.ts
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
-import type { Meter, NamLoad, Route } from '../../modules/practice-tone/src';
+import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
 import type { RigSettings } from './rig';
 
 export const TONE_SUPPORTED = true;
 export const NAM_SUPPORTED = false;
-export type { Meter, NamLoad, Route };
+/** 다른 앱 효과(AUv3)는 아이폰·아이패드만 */
+export const AU_SUPPORTED = false;
+export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels' };
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
-export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean };
+export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void };
 export type RigLive = {
   set: (rig: RigSettings, monitor: boolean) => void;
   loadNam: (slot: 0 | 1, uri: string | undefined, lite: boolean) => Promise<NamLoad>;
   loadIr: (uri: string | undefined) => Promise<boolean>;
+  loadAu: (id: string | null) => Promise<AuLoad>;
+  showAuView: () => Promise<AuView>;
   stop: () => void;
 };
 
@@ -54,6 +58,10 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
   } catch {
     return { ok: false, reason: 'notNam' };
   }
+}
+
+export async function listAudioUnits(): Promise<AuInfo[]> {
+  return [];
 }
 
 export function currentRoute(): Route | null {
@@ -178,6 +186,8 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       if (ir.ok) chain.setIr(ir.buffer);
       return ir.ok;
     },
+    loadAu: async () => ({ ok: false, reason: 'failed' }),
+    showAuView: async () => ({ ok: false, reason: 'none' }),
     stop: chain.close,
   };
   return { live, report: { irOk } };

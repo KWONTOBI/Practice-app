@@ -1,9 +1,10 @@
 // 🎸 아이폰 Rig 엔진 (설명은 PTToneEngine.h)
-// 소리 길: 입력(AVAudioSinkNode) → 채널 고르기 → RigCore(입력 게인 → NAM A·B → IR → 음량)
+// 소리 길: 입력(AVAudioSinkNode) → 채널 고르기 → [AUv3: NAM 앞] → RigCore(입력 게인 → NAM A·B → IR → 음량) → [AUv3: 맨 뒤]
 //   → ① 녹음 파일 (ExtAudioFileWriteAsync: 소리 스레드에서 써도 되는 애플 기능)
 //   → ② 통(StereoRing) → 이어폰·인터페이스 출력(AVAudioSourceNode)
 // 소리 스레드에서는 메모리를 새로 잡지 않음 (RigCore 안 잠금은 try_lock만).
 #import "PTToneEngine.h"
+#import "PTAudioUnitHost.h"
 
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -12,6 +13,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -93,6 +95,12 @@ struct State {
   std::atomic<bool> inWrite{false};
   std::atomic<bool> uiClip{false};
   std::atomic<bool> recClip{false};
+  // 🔌 AUv3 효과 (없으면 nullptr). 바꿀 때: 새것을 넣고(exchange) inAu가 false가 될 때까지 기다린 뒤 옛것을 지움
+  std::atomic<ptone::AuHost *> au{nullptr};
+  std::atomic<bool> inAu{false};
+  std::atomic<bool> auOn{true};
+  std::atomic<bool> auPost{true};
+  std::atomic<bool> auDead{false};
   std::atomic<int> channelMode{int(PTChannelAuto)};
   std::atomic<int> chosen{0};
   std::atomic<int> channels{1};
@@ -101,6 +109,7 @@ struct State {
   AudioBufferList *abl = nullptr;
 
   ~State() {
+    delete au.exchange(nullptr);  // 보통은 stop()에서 이미 비움
     if (file) ExtAudioFileDispose(file);
     if (abl) std::free(abl);
   }
@@ -111,8 +120,25 @@ struct State {
     while (done < frames) {
       const int n = int(std::min<UInt32>(frames - done, kChunk));
       pick(in, done, n);
+      inAu.store(true);  // 먼저 표시하고 나서 au를 봄 → 효과를 바꾸는 쪽이 쓰는 중인 것을 지우지 않음
+      ptone::AuHost *fx = au.load();
+      const bool fxOn = fx && auOn.load(std::memory_order_relaxed) && !fx->isDead();
+      const bool post = auPost.load(std::memory_order_relaxed);
+      if (fxOn && !post) {
+        // NAM 앞: 모노 → 효과(두 쪽 같게 넣음) → 두 쪽 평균을 다시 모노로
+        std::copy(mono.begin(), mono.begin() + n, L.begin());
+        std::copy(mono.begin(), mono.begin() + n, R.begin());
+        fx->process(L.data(), R.data(), n);
+        for (int i = 0; i < n; i++) mono[i] = 0.5f * (L[i] + R[i]);
+      }
       core->process(mono.data(), L.data(), R.data(), n);
-      if (core->takeClip()) {
+      bool clipped = core->takeClip();
+      if (fxOn && post) {
+        fx->process(L.data(), R.data(), n);  // 맨 뒤: 스테레오 그대로
+        for (int i = 0; i < n && !clipped; i++) clipped = std::fabs(L[i]) >= ptone::kClipLevel || std::fabs(R[i]) >= ptone::kClipLevel;
+      }
+      inAu.store(false);
+      if (clipped) {
         uiClip.store(true);
         if (recording.load()) recClip.store(true);
       }
@@ -287,6 +313,31 @@ void preferInterface() {
   if (maxCh > 1) [session setPreferredInputNumberOfChannels:std::min<NSInteger>(maxCh, kMaxInputs) error:nil];
 }
 
+/// AUv3 효과 이름표: 종류-세부-만든 곳 (16진수 8자리씩). 파일 이름으로도 씀
+NSString *auIdString(const AudioComponentDescription &d) {
+  return [NSString stringWithFormat:@"%08x-%08x-%08x", unsigned(d.componentType), unsigned(d.componentSubType),
+                                    unsigned(d.componentManufacturer)];
+}
+
+bool parseAuId(NSString *ident, AudioComponentDescription &d) {
+  unsigned t = 0, st = 0, m = 0;
+  if (ident.length != 26 || std::sscanf(ident.UTF8String, "%8x-%8x-%8x", &t, &st, &m) != 3) return false;
+  d = {};
+  d.componentType = t;
+  d.componentSubType = st;
+  d.componentManufacturer = m;
+  return true;
+}
+
+/// 효과마다 노브 설정을 기억하는 파일 (문서 폴더/AudioUnitStates/이름표.plist)
+NSString *auStatePath(NSString *ident) {
+  NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+  if (!docs.path) return nil;
+  NSString *dir = [docs.path stringByAppendingPathComponent:@"AudioUnitStates"];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return [dir stringByAppendingPathComponent:[ident stringByAppendingString:@".plist"]];
+}
+
 }  // namespace
 
 @implementation PTToneEngine {
@@ -310,6 +361,8 @@ void preferInterface() {
   BOOL _irStereo;
   double _inGain, _namMix, _irMix, _level;
   BOOL _namOn, _irOn;
+  NSString *_auId;  // 불러온 AUv3 효과 이름표
+  id _auObserver;   // 효과 앱이 멈췄다는 알림
   std::mutex _paramMutex;  // 설정값만 지킴 (NAM 불러오는 긴 잠금과 따로 → 슬라이더가 멈추지 않게)
 }
 
@@ -340,6 +393,27 @@ void preferInterface() {
                   : @{@"type" : @"none", @"name" : @"", @"channels" : @0},
     @"output" : out ? @{@"type" : portType(out.portType), @"name" : out.portName ?: @""} : @{@"type" : @"none", @"name" : @""},
   };
+}
+
++ (NSArray<NSDictionary<NSString *, id> *> *)audioUnits {
+  NSMutableArray<NSDictionary<NSString *, id> *> *list = [NSMutableArray array];
+  const OSType types[] = {kAudioUnitType_Effect, kAudioUnitType_MusicEffect};
+  for (OSType type : types) {
+    AudioComponentDescription want = {};
+    want.componentType = type;  // 나머지 0 = 모두
+    for (AVAudioUnitComponent *c in [[AVAudioUnitComponentManager sharedAudioUnitComponentManager] componentsMatchingDescription:want]) {
+      const AudioComponentDescription d = c.audioComponentDescription;
+      // 애플 기본 효과는 뺌 (화면이 기기에 따라 앱을 멈추게 할 수 있고, Rig에 이미 있는 기능과 겹침)
+      if (d.componentManufacturer == kAudioUnitManufacturer_Apple) continue;
+      [list addObject:@{
+        @"id" : auIdString(d),
+        @"name" : c.name ?: @"",
+        @"maker" : c.manufacturerName ?: @"",
+        @"kind" : type == kAudioUnitType_Effect ? @"effect" : @"music",
+      }];
+    }
+  }
+  return list;
 }
 
 - (instancetype)initAndReturnError:(NSError **)error {
@@ -480,6 +554,121 @@ void preferInterface() {
   }
 }
 
+// ---------- 🔌 AUv3 효과
+
+- (NSDictionary<NSString *, id> *)loadAudioUnit:(NSString *)ident {
+  // 효과 앱이 뜰 때까지 여기서 기다림: 화면 스레드면 앱이 멈춘 것처럼 보이고, 완료 알림이 화면 스레드로 오면 영영 못 받음
+  if (NSThread.isMainThread) return @{@"ok" : @NO, @"reason" : @"failed", @"detail" : @"called on main thread"};
+  @synchronized(self) {
+    if (_stopped || !_state) return @{@"ok" : @NO, @"reason" : @"stopped"};
+    if (!ident) {
+      [self detachAudioUnit];
+      return @{@"ok" : @YES};
+    }
+  }
+  AudioComponentDescription desc = {};
+  if (!parseAuId(ident, desc)) return @{@"ok" : @NO, @"reason" : @"failed", @"detail" : @"bad id"};
+
+  __block AUAudioUnit *made = nil;
+  __block NSError *madeError = nil;
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  [AUAudioUnit instantiateWithComponentDescription:desc
+                                           options:0
+                                 completionHandler:^(AUAudioUnit *unit, NSError *err) {
+    made = unit;
+    madeError = err;
+    dispatch_semaphore_signal(done);
+  }];
+  if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, int64_t(15 * NSEC_PER_SEC))) != 0)
+    return @{@"ok" : @NO, @"reason" : @"timeout"};
+  if (!made) return @{@"ok" : @NO, @"reason" : @"failed", @"detail" : madeError.localizedDescription ?: @"not found"};
+
+  @synchronized(self) {
+    if (_stopped || !_state) return @{@"ok" : @NO, @"reason" : @"stopped"};
+    [self detachAudioUnit];  // 옛 효과는 노브 설정을 저장하고 정리
+    // 지난번 노브 설정 되살리기 (계산 준비 전에)
+    NSString *path = auStatePath(ident);
+    NSData *data = path ? [NSData dataWithContentsOfFile:path] : nil;
+    id saved = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil] : nil;
+    if ([saved isKindOfClass:[NSDictionary class]]) made.fullState = saved;
+
+    auto *host = new ptone::AuHost(made);
+    NSString *why = nil;
+    if (!host->configure(_rate, &why)) {
+      delete host;
+      const BOOL noInput = [why isEqualToString:@"noInput"];
+      return @{@"ok" : @NO, @"reason" : noInput ? @"noInput" : @"format", @"detail" : why ?: @""};
+    }
+    _auId = [ident copy];
+    _state->auDead.store(false);
+    [self watchAudioUnit:host];
+    _state->au.store(host);
+    return @{@"ok" : @YES, @"name" : made.audioUnitName ?: @""};
+  }
+}
+
+/// 효과 앱이 멈추면(죽으면) 그 효과는 더 부르지 않음 → 원래 소리로 계속 (화면에는 meter의 auDead로 알림)
+- (void)watchAudioUnit:(ptone::AuHost *)host {
+  __weak AUAudioUnit *weakUnit = host->unit();
+  std::shared_ptr<std::atomic<bool>> dead = host->deadFlag();
+  std::shared_ptr<State> st = _state;
+  _auObserver = [NSNotificationCenter.defaultCenter
+      addObserverForName:(__bridge NSString *)kAudioComponentInstanceInvalidationNotification
+                  object:nil
+                   queue:nil
+              usingBlock:^(NSNotification *note) {
+    AUAudioUnit *mine = weakUnit;
+    id who = note.object;
+    if ([who isKindOfClass:[AUAudioUnit class]] && who != mine) return;  // 다른 효과 이야기
+    dead->store(true);
+    st->auDead.store(true);
+  }];
+}
+
+/// 지금 효과를 빼고 정리 (@synchronized(self) 안에서만)
+- (void)detachAudioUnit {
+  if (!_state) return;
+  ptone::AuHost *old = _state->au.exchange(nullptr);
+  while (_state->inAu.load()) usleep(200);  // 소리 스레드가 쓰던 중이면 끝날 때까지 (아주 잠깐)
+  if (_auObserver) [NSNotificationCenter.defaultCenter removeObserver:_auObserver];
+  _auObserver = nil;
+  if (old) {
+    [self writeAudioUnitState:old];
+    delete old;
+  }
+  _auId = nil;
+  _state->auDead.store(false);
+}
+
+- (void)writeAudioUnitState:(ptone::AuHost *)host {
+  if (!_auId || host->isDead()) return;  // 멈춘 효과에는 묻지 않음 (대답이 안 옴)
+  NSDictionary<NSString *, id> *full = host->unit().fullState;
+  if (!full) return;
+  NSData *data = [NSPropertyListSerialization dataWithPropertyList:full format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+  NSString *path = auStatePath(_auId);
+  if (data.length > 0 && path) [data writeToFile:path atomically:YES];
+}
+
+- (AUAudioUnit *)audioUnit {
+  @synchronized(self) {
+    ptone::AuHost *host = _state ? _state->au.load() : nullptr;
+    return host && !host->isDead() ? host->unit() : nil;  // 멈춘 효과는 화면도 못 띄움 (대답이 안 옴)
+  }
+}
+
+- (void)setAudioUnitOn:(BOOL)on post:(BOOL)post {
+  if (!_state) return;
+  _state->auOn.store(on);
+  _state->auPost.store(post);
+}
+
+- (void)saveAudioUnitState {
+  @synchronized(self) {
+    ptone::AuHost *host = _state ? _state->au.load() : nullptr;
+    if (host) [self writeAudioUnitState:host];
+  }
+}
+
 - (void)setInputGainDb:(double)inputGainDb
                  namOn:(BOOL)namOn
                 namMix:(double)namMix
@@ -607,6 +796,10 @@ void preferInterface() {
       if (ir.error == ptone::IrError::none) st.core->setIr(&ir);
     }
   }
+  // AUv3 효과도 새 샘플레이트로 다시 준비 (안 되면 그 효과만 쉼)
+  if (ptone::AuHost *fx = st.au.load()) {
+    if (!fx->configure(_rate, nil)) fx->deadFlag()->store(true);
+  }
   // 녹음 파일은 그대로 두고, 새 샘플레이트로 넣는다고 알려 줌 (애플이 바꿔서 씀). 안 되면 녹음은 여기까지
   if (st.file && wasRecording && [self setClientFormat:st.file] == noErr) st.recording.store(true);
 }
@@ -617,7 +810,9 @@ void preferInterface() {
       if (error) *error = makeError(5, @"stopped");
       return NO;
     }
-    _state->fileChannels = (_irStereo && _irOn) ? 2 : 1;
+    // 스테레오 IR이나 맨 뒤 AUv3 효과(대부분 스테레오)가 있으면 스테레오로 녹음
+    const bool auStereo = _state->au.load() != nullptr && _state->auPost.load();
+    _state->fileChannels = ((_irStereo && _irOn) || auStereo) ? 2 : 1;
     if (recordPath && ![self openFile:recordPath error:error]) return NO;
     if (![_engine startAndReturnError:error]) return NO;
     _started = YES;
@@ -640,6 +835,7 @@ void preferInterface() {
     @"clip" : @(_state->uiClip.exchange(false)),
     @"channel" : @(_state->chosen.load()),
     @"channels" : @(_state->channels.load()),
+    @"auDead" : @(_state->auDead.load()),
   };
 }
 
@@ -665,6 +861,7 @@ void preferInterface() {
     st.recording.store(false);
     while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
     [_engine stop];
+    [self detachAudioUnit];  // 노브 설정 저장 + 효과 정리
     if (st.file) {
       ExtAudioFileDispose(st.file);  // 남은 소리를 파일에 다 쓰고 닫음
       st.file = nullptr;
