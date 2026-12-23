@@ -33,7 +33,6 @@ export function useMic(onSamples: MicListener) {
 
   const [on, setOn] = useState(false);
   const [input, setInput] = useState<MicInput | null>(null);
-  const [inputs, setInputs] = useState<MicInput[]>([]);
   const want = useRef(false);
   const busy = useRef(false);
 
@@ -56,8 +55,6 @@ export function useMic(onSamples: MicListener) {
 
   const readInputs = useCallback(async (): Promise<MicInput | null> => {
     try {
-      const list = recorder.getAvailableInputs().map((x) => ({ uid: x.uid, name: x.name }));
-      setInputs(list);
       const cur = await recorder.getCurrentInput();
       const next = cur ? { uid: cur.uid, name: cur.name } : null;
       setInput((prev) => (prev?.uid === next?.uid && prev?.name === next?.name ? prev : next));
@@ -102,13 +99,6 @@ export function useMic(onSamples: MicListener) {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
   }, [closeStreams]);
 
-  /** 입력 장치 직접 고르기 (예: 인터페이스와 이어폰 마이크가 둘 다 꽂혔을 때) */
-  const chooseInput = useCallback(async (uid: string) => {
-    try { recorder.setInput(uid); } catch { return; }
-    await readInputs();
-    await restart();
-  }, [recorder, readInputs, restart]);
-
   // 듣는 동안 1초마다 점검: 입력 장치가 바뀌었거나 소리가 끊겼으면 다시 켬
   const inputUid = useRef<string | null>(null);
   useEffect(() => {
@@ -124,5 +114,5 @@ export function useMic(onSamples: MicListener) {
 
   useEffect(() => () => { want.current = false; }, []);
 
-  return { listening: on, start, stop, input, inputs, chooseInput };
+  return { listening: on, start, stop, input };
 }

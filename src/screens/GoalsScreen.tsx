@@ -428,7 +428,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             renderItem={({ item, index }) => (
               <GoalCard
                 goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
-                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recorder.durationMillis / 1000}
+                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recorder.durationMillis / 1000} recInput={recorder.inputName}
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
                 timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}

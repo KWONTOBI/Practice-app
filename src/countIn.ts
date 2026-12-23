@@ -47,7 +47,7 @@ export const isAccent = (beatIndex: number, beatsPerBar = 4) => beatIndex % beat
 
 /** 메트로놈 탭과 같은 계산으로 그리기 위한 설정 (첫 박 강조는 항상) */
 export function toMetronome(s: CountInSettings): MetronomeSettings {
-  return { bpm: clampBpm(s.bpm), beatsPerBar: s.beatsPerBar, subdivision: s.subdivision, sound: s.sound, accent: true };
+  return { bpm: clampBpm(s.bpm), beatsPerBar: s.beatsPerBar, subdivision: s.subdivision, sound: s.sound, accent: true, volume: 1 };
 }
 
 /**

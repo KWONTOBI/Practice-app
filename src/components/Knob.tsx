@@ -1,0 +1,78 @@
+// 음량 노브: 위·오른쪽으로 끌면 커지고, 아래·왼쪽으로 끌면 작아짐. −·+ 버튼은 5%씩.
+import { useRef } from 'react';
+import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { CButton, CText } from './crayon';
+import { cleanVolume, VOLUME_STEP } from '../audio/volume';
+import { colors } from '../theme';
+import { useI18n } from '../i18n/I18nProvider';
+
+const SIZE = 92;
+const DRAG = 160; // 이만큼(px) 끌면 0 → 100%
+const TICKS = 11;
+const angle = (v: number) => -135 + v * 270; // 왼쪽 아래(0) → 오른쪽 아래(100%)
+// 웹: 노브를 끄는 동안 화면이 밀리거나 글자가 선택되지 않게
+const WEB_STYLE = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', cursor: 'grab' } : {}) as ViewStyle;
+
+export function Knob({ label, value, onChange, color = colors.yellow }: {
+  label: string; value: number; onChange: (v: number) => void; color?: string;
+}) {
+  const { t } = useI18n();
+  const drag = useRef<{ x: number; y: number; from: number; last: number } | null>(null);
+  const pct = Math.round(value * 100);
+  const step = (dir: 1 | -1) => onChange(cleanVolume(value + dir * VOLUME_STEP));
+
+  const grant = (e: GestureResponderEvent) => {
+    drag.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, from: value, last: value };
+    return true; // 끄는 동안 화면이 위아래로 밀리지 않게
+  };
+  const move = (e: GestureResponderEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const next = cleanVolume(d.from + (e.nativeEvent.pageX - d.x + d.y - e.nativeEvent.pageY) / DRAG);
+    if (next === d.last) return;
+    d.last = next;
+    onChange(next);
+  };
+  const end = () => { drag.current = null; };
+
+  return (
+    <View style={s.wrap}>
+      <CText bold style={s.label}>{label}</CText>
+      <View style={[s.dial, WEB_STYLE]} accessible accessibilityRole="adjustable" accessibilityLabel={label}
+        accessibilityValue={{ min: 0, max: 100, now: pct, text: `${pct}%` }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+        onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+        onResponderGrant={grant} onResponderMove={move} onResponderRelease={end} onResponderTerminate={end}>
+        {Array.from({ length: TICKS }, (_, i) => {
+          const on = value > 0 && i / (TICKS - 1) <= value + 0.001;
+          return (
+            <View key={i} pointerEvents="none" style={[s.spin, { transform: [{ rotate: `${angle(i / (TICKS - 1))}deg` }] }]}>
+              <View style={[s.tick, on && { backgroundColor: colors.ink }]} />
+            </View>
+          );
+        })}
+        <View pointerEvents="none" style={[s.knob, { backgroundColor: value > 0 ? color : colors.card, transform: [{ rotate: `${angle(value)}deg` }] }]}>
+          <View style={s.pointer} />
+        </View>
+      </View>
+      <View style={s.row}>
+        <CButton small label="−" color={colors.card} disabled={value <= 0} onPress={() => step(-1)} accessibilityLabel={`${label}: ${t('음량 줄이기')}`} />
+        <CText bold style={s.pct}>{value > 0 ? `${pct}%` : '🔇'}</CText>
+        <CButton small label="+" color={colors.card} disabled={value >= 1} onPress={() => step(1)} accessibilityLabel={`${label}: ${t('음량 키우기')}`} />
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { alignItems: 'center', gap: 2 },
+  label: { fontSize: 16, textAlign: 'center' },
+  dial: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
+  spin: { position: 'absolute', width: SIZE, height: SIZE, alignItems: 'center' },
+  tick: { width: 4, height: 8, borderRadius: 2, backgroundColor: colors.hint },
+  knob: { width: 64, height: 64, borderRadius: 32, borderWidth: 2.5, borderColor: colors.ink, alignItems: 'center' },
+  pointer: { width: 5, height: 20, borderRadius: 3, marginTop: 4, backgroundColor: colors.ink },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pct: { fontSize: 17, minWidth: 46, textAlign: 'center' },
+});

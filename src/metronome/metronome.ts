@@ -2,6 +2,7 @@
 // 휴대폰 타이머는 몇 ms씩 흔들려서, 박자 소리를 미리 "몇 마디짜리 WAV 파일"로 정확하게 그려 놓고
 // 그 파일을 끊김 없이 반복 재생함 → 박자가 흔들리지 않음.
 import { seededRandom } from '../audio/dsp.ts';
+import { cleanVolume } from '../audio/volume.ts';
 import { msg } from '../i18n/fill.ts';
 import type { Msg } from '../i18n/messages.ts';
 
@@ -17,6 +18,7 @@ export type MetronomeSettings = {
   subdivision: Subdivision;
   sound: MetroSound;
   accent: boolean; // 첫 박 강조
+  volume: number; // 음량 노브 0~1 (소리 파일은 그대로, 재생할 때만 줄임)
 };
 
 export const SUBDIVISIONS: { id: Subdivision; label: string; sub: Msg }[] = [
@@ -34,7 +36,7 @@ export const SOUNDS: { id: MetroSound; label: Msg }[] = [
   { id: 'cowbell', label: msg('🐄 카우벨') },
 ];
 
-export const DEFAULT_METRONOME: MetronomeSettings = { bpm: 100, beatsPerBar: 4, subdivision: 1, sound: 'beep', accent: true };
+export const DEFAULT_METRONOME: MetronomeSettings = { bpm: 100, beatsPerBar: 4, subdivision: 1, sound: 'beep', accent: true, volume: 1 };
 
 export const clampMetroBpm = (b: number) =>
   Number.isFinite(b) ? Math.min(METRO_BPM_MAX, Math.max(METRO_BPM_MIN, Math.round(b))) : DEFAULT_METRONOME.bpm;
@@ -49,6 +51,7 @@ export function parseMetronome(raw: string | null): MetronomeSettings {
       subdivision: SUBDIVISIONS.some((s) => s.id === v.subdivision) ? v.subdivision : DEFAULT_METRONOME.subdivision,
       sound: SOUNDS.some((s) => s.id === v.sound) ? v.sound : DEFAULT_METRONOME.sound,
       accent: typeof v.accent === 'boolean' ? v.accent : DEFAULT_METRONOME.accent,
+      volume: cleanVolume(v.volume),
     };
   } catch {
     return DEFAULT_METRONOME;

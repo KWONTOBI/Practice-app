@@ -1,6 +1,7 @@
 // 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·3연음·6연음)·소리 4종·첫 박 강조
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
+import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
 import { colors, wobbly } from '../theme';
@@ -56,6 +57,9 @@ export function MetronomeScreen({ settings, onChange, engine }: {
             accessibilityLabel={t('탭 템포: 박자에 맞춰 여러 번 누르세요')} />
         </View>
         <CText style={s.tip}>{t('탭 템포: 노래에 맞춰 톡톡 누를수록 정확해져요. 2초 쉬면 처음부터 다시 재요.')}</CText>
+        <View style={{ marginTop: 10 }}>
+          <Knob label={`🥁 ${t('메트로놈 음량')}`} value={settings.volume} onChange={(volume) => set({ volume })} />
+        </View>
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.sky} shape={1}>

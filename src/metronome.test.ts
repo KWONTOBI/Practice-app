@@ -97,7 +97,9 @@ assert.ok(Math.abs(od.bpm! - 120) < 0.5, `어긋난 탭 → ${od.bpm}`);
 // 저장된 설정 읽기
 assert.deepEqual(parseMetronome(null), DEFAULT_METRONOME);
 assert.deepEqual(parseMetronome('{"bpm":1000,"beatsPerBar":5,"subdivision":6,"sound":"cowbell","accent":false}'),
-  { bpm: 300, beatsPerBar: 5, subdivision: 6, sound: 'cowbell', accent: false });
+  { bpm: 300, beatsPerBar: 5, subdivision: 6, sound: 'cowbell', accent: false, volume: 1 });
+assert.equal(parseMetronome('{"volume":0.33}').volume, 0.35); // 음량은 5%씩
+assert.equal(parseMetronome('{"volume":"x"}').volume, 1);
 assert.deepEqual(parseMetronome('{"beatsPerBar":13,"subdivision":5,"sound":"피아노"}'), DEFAULT_METRONOME);
 assert.deepEqual(parseMetronome('깨짐'), DEFAULT_METRONOME);
 

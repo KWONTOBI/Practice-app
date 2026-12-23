@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { cleanVolume, parseVolume, VOLUME_STEP, volumeGain } from './audio/volume.ts';
 import {
   bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
@@ -34,5 +35,16 @@ assert.equal(bpmAtRate(120, 75), 90);
 assert.equal(bpmAtOriginal(90, 75), 120);
 assert.equal(bpmAtOriginal(100, 100), 100);
 assert.equal(bpmAtRate(bpmAtOriginal(91.3, 80), 80), 91);
+
+// 음량 노브
+assert.deepEqual([0, 0.05, 0.52, 1, 3, -1, NaN, null].map(cleanVolume), [0, 0.05, 0.5, 1, 1, 0, 1, 1]);
+let vol = 0;
+for (let i = 0; i < 20; i++) vol = cleanVolume(vol + VOLUME_STEP); // 한 칸씩 20번이면 정확히 100%
+assert.equal(vol, 1);
+for (let i = 0; i < 20; i++) vol = cleanVolume(vol - VOLUME_STEP);
+assert.equal(vol, 0);
+assert.equal(volumeGain(0.5), 0.25);
+assert.deepEqual([volumeGain(0), volumeGain(1)], [0, 1]);
+assert.deepEqual([null, '0.4', '깨짐', '"a"'].map(parseVolume), [1, 0.4, 1, 1]);
 
 console.log('플레이어 테스트 통과 ✅');

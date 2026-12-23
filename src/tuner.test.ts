@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { cleanName, findDevice, isBuiltInMic, isBuiltInSpeaker, isInterface, parseDevice, pickInput } from './audio/inputChoice.ts';
 import { centsBetween, clampA4, midiToFreq, nearestNote, noteLabel, parseNote, solfege } from './tuner/notes.ts';
 import { closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TUNINGS, tuningMidis } from './tuner/tunings.ts';
 import { analyzePoly, createPitchSmoother, detectPitch } from './tuner/pitch.ts';
@@ -182,5 +183,31 @@ for (const tone of REF_TONES) {
 
 assert.equal(parseTuner(JSON.stringify({ tone: 'violin' })).tone, 'violin');
 assert.equal(parseTuner(JSON.stringify({ tone: 'kazoo' })).tone, 'pluck', '모르는 음색은 기본값');
+
+// 웹·윈도우 입력 장치 고르기 (이름은 크롬·사파리·파이어폭스가 알려 주는 모양)
+const mac = { id: 'm', name: 'MacBook Pro 마이크 (Built-in)' };
+const usb = { id: 'u', name: 'Scarlett 2i2 USB (1235:8210)' };
+const zoom = { id: 'z', name: 'ZoomAudioDevice (Virtual)' };
+const cam = { id: 'c', name: 'HD Pro Webcam C920 (046d:082d)' };
+const other = { id: 'o', name: '모르는 장치' };
+assert.equal(pickInput([mac, zoom, cam, usb], null), usb); // 자동이면 인터페이스 먼저
+assert.equal(pickInput([mac, zoom, cam], null), null); // 없으면 컴퓨터 기본 마이크
+assert.equal(pickInput([mac, usb, other], other), other); // 직접 고른 것이 먼저
+assert.equal(pickInput([mac, usb], mac), mac);
+assert.equal(pickInput([mac, { ...usb, id: 'new' }, other], usb)?.id, 'new'); // 번호가 바뀌어도 이름으로 찾음
+assert.equal(pickInput([mac, usb], other), usb); // 고른 것이 빠져 있으면 자동
+assert.equal(pickInput([], usb), null);
+assert.equal(findDevice([mac, usb], null), null); // 출력은 고른 것만 (없으면 컴퓨터 설정대로)
+assert.equal(findDevice([mac], usb), null);
+assert.equal(findDevice([mac, usb], usb), usb);
+for (const n of ['MOTU M2', 'Audient iD4', 'Volt 2', 'UMC204HD 192k', 'Steinberg UR22C', 'Zoom U-24', 'iRig HD 2', 'SSL 2+', '마이크 (USB Audio CODEC)', 'Unknown Box (0a12:1234)']) assert.ok(isInterface(n), n);
+for (const n of [mac.name, zoom.name, cam.name, 'MacBook Air Microphone', 'AirPods Pro (Bluetooth)', '마이크 배열(Realtek(R) Audio)', 'USB Camera', 'BlackHole 2ch (Virtual)', '']) assert.ok(!isInterface(n), n);
+assert.ok(isBuiltInMic(mac.name) && isBuiltInMic('MacBook Air Microphone') && !isBuiltInMic(usb.name) && !isBuiltInMic(''));
+assert.ok(isBuiltInSpeaker('기본값 - MacBook Pro 스피커 (Built-in)') && isBuiltInSpeaker('Default - MacBook Pro Speakers (Built-in)'));
+assert.ok(!isBuiltInSpeaker('기본값 - External Headphones (Built-in)') && !isBuiltInSpeaker('스피커(Realtek(R) Audio)') && !isBuiltInSpeaker(''));
+assert.equal(cleanName('기본값 - MacBook Pro 마이크 (Built-in)'), 'MacBook Pro 마이크');
+assert.equal(cleanName(usb.name), 'Scarlett 2i2 USB');
+assert.deepEqual(parseDevice(JSON.stringify(usb)), usb);
+for (const bad of [null, 'null', '깨짐', '{"id":""}', '{"id":3,"name":"a"}']) assert.equal(parseDevice(bad), null);
 
 console.log('튜너 테스트 통과 ✅');

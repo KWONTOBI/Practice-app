@@ -1,8 +1,9 @@
 // 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 노래에 맞춰 톡톡(탭 템포)으로 BPM 재서 메트로놈에 맞추기
 import { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { type AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
+import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
 import { useDialog } from '../dialog';
@@ -18,10 +19,16 @@ import { LibrarySheet } from '../components/LibrarySheet';
 import { useLibrary } from '../library/LibraryProvider';
 import { findItem, type LibItem } from '../library/library';
 import { loadSetting, saveSetting } from '../storage';
+import { parseVolume, PLAYER_VOLUME_KEY, volumeGain } from '../audio/volume';
 
 const RATE_PRESETS = [50, 60, 70, 80, 90, 100];
 const SKIP = 5; // 초
 const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
+
+// 재생기 음량 바꾸기 (React 화면 코드 밖에서 바꿔야 검사기가 허락함)
+function setGain(p: AudioPlayer, v: number) {
+  p.volume = v;
+}
 
 type Song = { id: string; uri: string; name: string };
 /** 마지막에 듣던 노래 (보관함 id) → 앱을 다시 켜면 그대로 불러옴 */
@@ -44,6 +51,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const status = useAudioPlayerStatus(player);
   const [picked, setSong] = useState<Song | null>(null);
   const [rate, setRate] = useState(100);
+  const [volume, setVolume] = useState(1);
   const [loop, setLoop] = useState<ABLoop>(EMPTY_LOOP);
   const [found, setFound] = useState<number | null>(null); // 두드려 잰 원래 곡 BPM
   const [libOpen, setLibOpen] = useState(false);
@@ -60,6 +68,14 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   useEffect(() => {
     if (song) player.setPlaybackRate(rate / 100, 'high');
   }, [player, song, rate]);
+
+  // 노래 음량 노브: 웹은 노래를 바꾸면 음량이 처음으로 돌아가서 노래가 바뀔 때도 다시 맞춤
+  useEffect(() => { setGain(player, volumeGain(volume)); }, [player, song, volume]);
+  useEffect(() => { loadSetting(PLAYER_VOLUME_KEY, parseVolume).then(setVolume); }, []);
+  const changeVolume = (v: number) => {
+    setVolume(v);
+    saveSetting(PLAYER_VOLUME_KEY, v).catch(() => {});
+  };
 
   // 구간 반복: B를 지나면 A로 되돌아감. 노래 끝까지 가버려도 A로.
   useEffect(() => {
@@ -123,6 +139,11 @@ export function PlayerScreen({ metro, onMetro, engine }: {
           <CButton small label={`⏪ ${t('{n}초', { n: SKIP })}`} color={colors.sky} onPress={() => seek(current - SKIP)} disabled={!song} accessibilityLabel={t('{n}초 뒤로', { n: SKIP })} />
           <CButton label={status.playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('재생')}`} color={colors.green} onPress={togglePlay} disabled={!song} style={{ flex: 1 }} />
           <CButton small label={`${t('{n}초', { n: SKIP })} ⏩`} color={colors.sky} onPress={() => seek(current + SKIP)} disabled={!song} accessibilityLabel={t('{n}초 앞으로', { n: SKIP })} />
+        </View>
+        {/* 노래와 메트로놈을 같이 틀 때 크기를 따로 맞춤 */}
+        <View style={s.knobs}>
+          <Knob label={`🎵 ${t('노래 음량')}`} value={volume} onChange={changeVolume} color={colors.green} />
+          <Knob label={`🥁 ${t('메트로놈 음량')}`} value={metro.volume} onChange={(v) => onMetro({ ...metro, volume: v })} />
         </View>
       </CrayonBox>
 
@@ -198,15 +219,19 @@ function Timeline({ current, duration, loop, onSeek, label }: { current: number;
   const pct = (t: number) => `${duration > 0 ? Math.min(100, Math.max(0, (t / duration) * 100)) : 0}%` as const;
   return (
     <Pressable onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} disabled={!duration}
-      onPress={(e) => width > 0 && onSeek((e.nativeEvent.locationX / width) * duration)}
+      onPress={(e) => {
+        // 웹의 누르기 신호에는 locationX가 없어서 offsetX를 씀
+        const x = e.nativeEvent.locationX ?? (e.nativeEvent as unknown as { offsetX: number }).offsetX;
+        if (width > 0 && Number.isFinite(x)) onSeek((x / width) * duration);
+      }}
       accessibilityRole="adjustable" accessibilityLabel={label}
       style={s.track} hitSlop={10}>
       {loop.a !== null && loop.b !== null && (
-        <View style={[s.loopZone, { left: pct(loop.a), width: pct(loop.b - loop.a) }, !loop.on && { opacity: 0.35 }]} />
+        <View pointerEvents="none" style={[s.loopZone, { left: pct(loop.a), width: pct(loop.b - loop.a) }, !loop.on && { opacity: 0.35 }]} />
       )}
-      <View style={[s.fill, { width: pct(current) }]} />
-      {loop.a !== null && <View style={[s.mark, { left: pct(loop.a) }]} />}
-      {loop.b !== null && <View style={[s.mark, { left: pct(loop.b) }]} />}
+      <View pointerEvents="none" style={[s.fill, { width: pct(current) }]} />
+      {loop.a !== null && <View pointerEvents="none" style={[s.mark, { left: pct(loop.a) }]} />}
+      {loop.b !== null && <View pointerEvents="none" style={[s.mark, { left: pct(loop.b) }]} />}
     </Pressable>
   );
 }
@@ -215,6 +240,7 @@ const s = StyleSheet.create({
   title: { fontSize: 18, marginTop: 10, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   wrap: { flexWrap: 'wrap' },
+  knobs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', gap: 10, marginTop: 14 },
   time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right', marginTop: 2 },
   rate: { fontSize: 36, minWidth: 84, textAlign: 'center' },
   tip: { fontSize: 15, color: colors.inkSoft, marginTop: 4 },

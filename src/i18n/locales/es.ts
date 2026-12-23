@@ -816,4 +816,18 @@ export const es: Dict = {
   // 검토 수정: 하루 한도, 사람을 못 찾음
   '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Puedes compartir hasta 10 al día. Vuelve a intentarlo mañana',
   '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Esa solicitud se canceló o ya no encontramos a esa persona',
+  // ── 음량 노브 · 입력 장치 고르기 (웹) ──
+  '노래 음량': 'Volumen de la canción',
+  '메트로놈 음량': 'Volumen del metrónomo',
+  '음량 줄이기': 'Bajar volumen',
+  '음량 키우기': 'Subir volumen',
+  '내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.': 'Usar el micrófono y los altavoces integrados a la vez produce un pitido fuerte (acople), así que no podrás oírte.',
+  '소리 장치': 'Dispositivos de audio',
+  '출력 장치': 'Dispositivo de salida',
+  '자동은 오디오 인터페이스를 먼저 골라요. 고른 장치를 튜너·Rig·녹음이 같이 써요.': 'Auto elige primero una interfaz de audio. El afinador, Rig y la grabación usan el mismo dispositivo.',
+  '자동은 컴퓨터 소리 설정을 따라가요.': 'Auto sigue los ajustes de sonido del ordenador.',
+  '마이크를 한 번 허락해야 장치 이름이 보여요.': 'Permite el micrófono una vez para ver los nombres de los dispositivos.',
+  '장치 찾기': 'Buscar dispositivos',
+  '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'Este navegador no permite elegir la salida. Cámbiala en los ajustes de sonido del ordenador.',
+  '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'Puedes cambiar los dispositivos de entrada y salida en ⚙️ Ajustes.',
 };

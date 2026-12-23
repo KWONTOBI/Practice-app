@@ -110,7 +110,10 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
 /** overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (지금은 웹·윈도우만 알려 줌) */
 /** interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
 export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
-export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
+/** input: 녹음에 쓰는 입력 장치 이름 (웹·윈도우만 알려 줌) */
+export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void; input?: string };
+/** Rig를 끈 보통 녹음: 폰은 expo-audio 녹음기를 그대로 씀 (웹은 live.web.ts) */
+export const openPlainSession: (() => Promise<ToneSession>) | null = null;
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
   const { m, unsub } = await open(rig, files, rig.monitor, true, {});

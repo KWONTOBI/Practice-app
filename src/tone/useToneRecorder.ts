@@ -2,7 +2,7 @@
 // 아니면 지금까지처럼 expo-audio 녹음기로.
 import { useEffect, useRef, useState } from 'react';
 import { RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
-import { NAM_SUPPORTED, openToneSession, TONE_SUPPORTED, type RigFiles, type ToneSession } from './live';
+import { NAM_SUPPORTED, openPlainSession, openToneSession, TONE_SUPPORTED, type RigFiles, type ToneSession } from './live';
 import type { RigSettings } from './rig';
 import { findItem, type LibItem, type Library } from '../library/library';
 import { useLibrary } from '../library/LibraryProvider';
@@ -44,6 +44,7 @@ export function useToneRecorder(rig: RigSettings) {
   const session = useRef<ToneSession | null>(null);
   const [toneStart, setToneStart] = useState<number | null>(null);
   const [toneMs, setToneMs] = useState(0);
+  const [inputName, setInputName] = useState<string | null>(null); // 녹음에 쓰는 장치 이름 (웹·윈도우)
   const recStart = useRef(0); // expo-audio 녹음이 시작된 시각 (끊김 짐작·길이 계산용)
   const recMs = useRef(0);
   const toneStartAt = useRef(0); // Rig 녹음이 시작된 시각 (녹음 길이 계산용)
@@ -67,7 +68,9 @@ export function useToneRecorder(rig: RigSettings) {
   const prepare = async () => {
     release();
     if (TONE_SUPPORTED && rig.on) session.current = await openToneSession(rig, await rigFiles(rig, lib, uriOf));
+    else if (openPlainSession) session.current = await openPlainSession();
     else await recorder.prepareToRecordAsync();
+    setInputName(session.current?.input || null);
   };
 
   const record = () => {
@@ -106,5 +109,5 @@ export function useToneRecorder(rig: RigSettings) {
     return { uri: recorder.uri, clipped: false, interrupted: wall > 3000 && got < wall - 2000, durationMs: got > 0 ? got : Math.max(0, wall) };
   };
 
-  return { prepare, record, stop, release, durationMillis: toneStart !== null ? toneMs : recState.durationMillis };
+  return { prepare, record, stop, release, inputName, durationMillis: toneStart !== null ? toneMs : recState.durationMillis };
 }

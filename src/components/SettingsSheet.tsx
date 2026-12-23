@@ -1,7 +1,8 @@
-// ⚙️ 설정 창: 언어 고르기 (폰 언어 따라가기 + 14개 언어), ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
+// ⚙️ 설정 창: 🔌 소리 장치, 언어 고르기 (폰 언어 따라가기 + 14개 언어), ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
 import { LEGAL_URLS, PURPOSE } from '../onboarding';
+import { DeviceBox } from './DeviceBox';
 import { Sheet } from './Sheet';
 import { colors, crayonPalette, wobbly } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -25,7 +26,9 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
   ];
   return (
     <Sheet visible={visible} onClose={onClose} title={`⚙️ ${t('설정')}`}>
-      <CrayonBox color={colors.card} shadow={colors.green}>
+      <DeviceBox />
+
+      <CrayonBox color={colors.card} shadow={colors.green} style={s.gap}>
         {/* 지금 언어를 못 읽는 사람도 찾을 수 있게 영어 'Language'를 같이 씀 */}
         <CText bold style={s.h2} accessibilityRole="header">🌐 {t('언어')}{t('언어') === 'Language' ? '' : ' · Language'}</CText>
         <View accessibilityRole="radiogroup" style={s.list}>

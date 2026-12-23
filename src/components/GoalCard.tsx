@@ -16,7 +16,7 @@ export type PlayerState = { playing: boolean; current: number; duration: number;
 
 export function GoalCard(p: {
   goal: Goal; index: number; reduceMotion: boolean; stampAnimate: boolean;
-  isRec: boolean; isCounting: boolean; recSeconds: number; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
+  isRec: boolean; isCounting: boolean; recSeconds: number; recInput: string | null; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
   selected: boolean; player: PlayerState;
   timerSec: number | null; // 이 목표의 ⏱ 타이머가 돌고 있으면 지금까지 몇 초인지, 아니면 null
   compare: 'none' | 'first' | 'three'; // 같은 곡의 더 이전 녹음: 없음 / 처음 것만 / 처음·직전 둘 다 → 🆚 비교 버튼
@@ -88,6 +88,8 @@ export function GoalCard(p: {
           <CButton small label={shareButton.label} color={shareButton.color} onPress={p.onShare} accessibilityLabel={shareButton.a11y} />
         )}
       </View>
+      {/* 어느 마이크로 녹음하는지 (인터페이스를 꽂았는데 컴퓨터 마이크로 녹음되는 걸 바로 알아채게) */}
+      {(p.isRec || p.isCounting) && !!p.recInput && <CText style={s.meta} numberOfLines={1}>🎙️ {t('입력: {name}', { name: p.recInput })}</CText>}
       <View style={s.audioRow}>
         <CButton small style={s.timerBtn} label={p.timerSec === null ? `⏱ ${t('연습 시작')}` : `⏹ ${formatDuration(p.timerSec)}`} onPress={p.onTimer}
           color={p.timerSec === null ? colors.sky : colors.orange}

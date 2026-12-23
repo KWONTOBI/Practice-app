@@ -89,6 +89,8 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   // 스피커로 내 소리를 들으면 삐- 소리(하울링). 폰 마이크 + 폰 스피커면 듣기를 막음
   const speakerLoop = (r: Route | null) => !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
 
+  const loopText = WEB ? t('내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.') : t('폰 마이크로 받은 소리를 폰 스피커로 들으면 삐- 소리(하울링)가 나요.');
+
   const start = async (withHear: boolean) => {
     if (starting) return;
     stopLive();
@@ -108,9 +110,11 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
       setReport(res.report);
       setRunning(true);
       setAuNote(null);
-      setHear(withHear && !speakerLoop(routeNow.current));
+      const hearNow = withHear && !speakerLoop(routeNow.current);
+      setHear(hearNow);
+      res.live.set(rig, hearNow); // 듣기를 켠 채 껐다 켜면 값이 그대로라 저절로 전해지지 않음
       if (withHear && speakerLoop(routeNow.current)) {
-        notify(t('이어폰을 껴 주세요'), t('폰 마이크로 받은 소리를 폰 스피커로 들으면 삐- 소리(하울링)가 나요.'));
+        notify(t('이어폰을 껴 주세요'), loopText);
       }
     } catch {
       notify(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
@@ -122,8 +126,8 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
 
   const toggleHear = () => {
     if (hearing) return setHear(false);
-    if (speakerLoop(route)) {
-      return notify(t('이어폰을 껴 주세요'), t('폰 마이크로 받은 소리를 폰 스피커로 들으면 삐- 소리(하울링)가 나요.'));
+    if ((active || !WEB) && speakerLoop(route)) {
+      return notify(t('이어폰을 껴 주세요'), loopText);
     }
     if (!active) return start(true);
     setHear(true);
@@ -221,7 +225,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
       : route.input.name
     : WEB ? t('브라우저 마이크') : null;
   const outputName = route
-    ? route.output.type === 'builtIn' || route.output.type === 'receiver' ? t('폰 스피커')
+    ? route.output.type === 'builtIn' || route.output.type === 'receiver' ? (WEB ? route.output.name : t('폰 스피커'))
       : route.output.type === 'usb' ? t('오디오 인터페이스: {name}', { name: route.output.name })
       : route.output.name || null
     : null;
@@ -307,7 +311,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
       <CrayonBox color={colors.card} shadow={colors.inkSoft}>
         {inputName ? <CText bold style={s.file}>{inputName}</CText> : <CText style={s.small}>{t('켜면 입력 장치를 찾아요')}</CText>}
         {outputName && <CText style={s.small}>{`🔈 ${outputName}`}</CText>}
-        {!WEB && <CText style={s.small}>{t('오디오 인터페이스를 꽂으면 입력·출력이 자동으로 인터페이스로 바뀌어요.')}</CText>}
+        <CText style={s.small}>{WEB ? t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.') : t('오디오 인터페이스를 꽂으면 입력·출력이 자동으로 인터페이스로 바뀌어요.')}</CText>
 
         <View style={s.meterBox} accessibilityRole="progressbar" accessibilityLabel={t('입력 크기')}
           accessibilityValue={meter ? { text: `${Math.round(meter.now)} dB` } : undefined}>
@@ -431,6 +435,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
           <Label>{`🎧 ${t('녹음할 때 내 소리 듣기')}`}</Label>
           <OptionChips options={onOff} value={rig.monitor ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, monitor: v === 'on' })} label={t('녹음할 때 내 소리 듣기')} />
           <CText style={s.warn}>⚠️ {t('스피커로 들으면 삐- 소리(하울링)가 날 수 있어요. 꼭 이어폰을 끼고 켜세요.')}</CText>
+          {WEB && <CText style={s.small}>{loopText}</CText>}
         </>
       )}
       <CText style={s.small}>{WEB ? t('브라우저에서는 내 소리가 조금 늦게 들릴 수 있어요.') : t('블루투스 이어폰은 내 소리가 늦게 들려요. 유선 이어폰이 좋아요.')}</CText>

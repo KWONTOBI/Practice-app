@@ -4,9 +4,12 @@
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
 import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
-import { OVERLOAD_CPU, type RigSettings } from './rig';
+import { DEFAULT_RIG, OVERLOAD_CPU, type RigSettings } from './rig';
 import { checkNam, createNamNode, namAvailable, type NamNode } from './namEngine';
 import { SHARING_ENABLED } from '../features';
+import { cleanName, isBuiltInMic, isInterface } from '../audio/inputChoice';
+import { openMic, onInputsChange } from '../audio/webInput';
+import { followOutput, outputInfo } from '../audio/webOutput';
 
 export const TONE_SUPPORTED = true;
 /** 오래된 브라우저에서는 NAM만 못 씀 (IR·미터는 됨) */
@@ -79,16 +82,13 @@ export function currentRoute(): Route | null {
 }
 
 // ---------- 소리 길
-/** 악기 소리 그대로 받기 (말소리용 잡음 제거·자동 음량·울림 제거는 끔) */
-function openMic(): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
-  });
-}
-
 type Chain = {
   ctx: AudioContext;
   output: AudioNode;
+  /** 쓰는 입력 장치 이름 */
+  input: string;
+  /** 녹음 중에 장치가 빠졌는지 */
+  lost: () => boolean;
   set: (rig: RigSettings, monitor: boolean) => void;
   setIr: (b: AudioBuffer | null) => void;
   loadNam: RigLive['loadNam'];
@@ -114,17 +114,23 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
   let ctxOpen: AudioContext | null = null;
   let closed = false;
   let stream: MediaStream | null = null;
+  let offChange = () => {};
   const timers: ReturnType<typeof setInterval>[] = [];
   const close = () => {
     closed = true;
     timers.forEach(clearInterval);
+    offChange();
     stream?.getTracks().forEach((tr) => tr.stop());
     ctxOpen?.close().catch(() => {});
   };
   try {
-    stream = await openMic();
+    const mic = await openMic();
+    stream = mic.stream;
+    let lost = false;
+    stream.getAudioTracks()[0]?.addEventListener('ended', () => { lost = true; }); // 인터페이스를 뽑음
     const { ctx, src } = await openSource(stream);
     ctxOpen = ctx;
+    await followOutput(ctx); // 설정에서 고른 출력 장치로
     await ctx.resume();
     // 오디오 인터페이스 2번 입력만 써도 소리가 나도록 두 채널을 하나로 합침
     const mono = ctx.createGain();
@@ -148,6 +154,9 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
 
     let hasIr = false;
     let last = { rig, monitor: false };
+    // 맥 내장 마이크 + 내장 스피커로 내 소리를 들으면 하울링 → 그동안은 듣기를 끔 (녹음은 그대로)
+    const builtInMic = isBuiltInMic(mic.device.name);
+    let out = await outputInfo();
     let nam: NamNode | null = null;
     let cpu = 0;
     const apply = (r: RigSettings, monitor: boolean) => {
@@ -159,7 +168,7 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
       dry.gain.setTargetAtTime(g.dry, now, 0.02);
       wet.gain.setTargetAtTime(g.wet, now, 0.02);
       level.gain.setTargetAtTime(dbToGain(r.levelDb), now, 0.02);
-      monitorOut.gain.setTargetAtTime(monitor ? 1 : 0, now, 0.02);
+      monitorOut.gain.setTargetAtTime(monitor && !(builtInMic && out.builtInSpeaker) ? 1 : 0, now, 0.02);
       nam?.set(r.namOn, r.namMix); // 부드럽게 바꾸기·한쪽만 있을 때 처리는 엔진이 함
     };
     const setIr = (b: AudioBuffer | null) => {
@@ -217,10 +226,20 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
     const b = new Float32Array(outMeter.fftSize);
     const track = stream.getAudioTracks()[0];
     const channels = track?.getSettings().channelCount ?? 1;
-    // 브라우저는 장치 종류를 알려 주지 않아서 이름으로 짐작 (USB·인터페이스 회사 이름이면 인터페이스, 아니면 내장 마이크로 보고 거리 안내)
-    const label = track?.label ?? '';
-    const usb = /usb|interface|focusrite|scarlett|audient|motu|presonus|steinberg|apollo|behringer|roland|boss|zoom|irig|line ?6|ssl|universal audio|rme|tascam/i.test(label);
-    h.onRoute?.({ input: { type: usb ? 'usb' : 'builtIn', name: label, channels }, output: { type: 'other', name: '' } });
+    // 브라우저는 장치 종류를 알려 주지 않아서 이름으로 짐작 (모르는 이름은 '그 밖의 장치')
+    const label = cleanName(mic.device.name);
+    const type = isInterface(mic.device.name) ? 'usb' : builtInMic || !label ? 'builtIn' : 'other';
+    const tellRoute = () => h.onRoute?.({
+      input: { type, name: label, channels }, output: { type: out.builtInSpeaker ? 'builtIn' : 'other', name: cleanName(out.name) },
+    });
+    tellRoute();
+    // 이어폰을 꽂거나 빼면 듣기를 다시 정함
+    offChange = onInputsChange(async () => {
+      out = await outputInfo();
+      if (closed) return;
+      apply(last.rig, last.monitor);
+      tellRoute();
+    });
     timers.push(setInterval(() => {
       inMeter.getFloatTimeDomainData(a);
       outMeter.getFloatTimeDomainData(b);
@@ -230,7 +249,7 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
       h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: cpu >= OVERLOAD_CPU });
     }, 50));
 
-    return { chain: { ctx, output: level, set: apply, setIr, loadNam, close }, report };
+    return { chain: { ctx, output: level, input: label, lost: () => lost, set: apply, setIr, loadNam, close }, report };
   } catch (e) {
     close();
     throw e;
@@ -259,7 +278,8 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
 // ---------- ⏺ Rig 소리로 녹음
 /** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지, overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 */
 export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
-export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
+/** input: 녹음에 쓰는 입력 장치 이름 (화면에 보여 줌) */
+export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void; input?: string };
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
   let clipped = false;
@@ -290,12 +310,13 @@ export async function openToneSession(rig: RigSettings, files: RigFiles): Promis
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
   return {
+    input: chain.input,
     start: () => { recording = true; rec.start(); },
     stop: () => new Promise<ToneTake>((resolve, reject) => {
       if (rec.state === 'inactive') { chain.close(); return reject(new Error('not recording')); }
       rec.onstop = () => {
         chain.close();
-        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped, overload });
+        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped, overload, interrupted: chain.lost() });
       };
       rec.stop();
     }),
@@ -305,3 +326,13 @@ export async function openToneSession(rig: RigSettings, files: RigFiles): Promis
     },
   };
 }
+
+/**
+ * Rig를 끄고 하는 보통 녹음. expo-audio 녹음기는 늘 컴퓨터 기본 마이크로 열리고 말소리용 잡음 제거도 켜져서,
+ * 웹에서는 Rig와 같은 길(효과 없이)로 녹음함 → 고른 입력 장치 그대로
+ */
+export const openPlainSession: (() => Promise<ToneSession>) | null = async () => {
+  const s = await openToneSession({ ...DEFAULT_RIG, namOn: false, irOn: false }, {});
+  // '찢어졌어요' 안내는 Rig의 입력 크기를 낮추라는 말이라 보통 녹음에서는 안 띄움
+  return { ...s, stop: async () => ({ ...(await s.stop()), clipped: false }) };
+};

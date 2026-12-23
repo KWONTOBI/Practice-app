@@ -816,4 +816,18 @@ export const en: Dict = {
   // 검토 수정: 하루 한도, 사람을 못 찾음
   '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'You can share up to 10 a day. Please try again tomorrow',
   '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'That request was canceled, or this person can\'t be found anymore',
+  // ── 음량 노브 · 입력 장치 고르기 (웹) ──
+  '노래 음량': 'Song volume',
+  '메트로놈 음량': 'Metronome volume',
+  '음량 줄이기': 'Volume down',
+  '음량 키우기': 'Volume up',
+  '내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.': 'Using the built-in mic with the built-in speakers makes a loud squeal (feedback), so hearing yourself stays off.',
+  '소리 장치': 'Audio devices',
+  '출력 장치': 'Output device',
+  '자동은 오디오 인터페이스를 먼저 골라요. 고른 장치를 튜너·Rig·녹음이 같이 써요.': 'Auto picks an audio interface first. The tuner, Rig and recording all use this device.',
+  '자동은 컴퓨터 소리 설정을 따라가요.': 'Auto follows your computer’s sound settings.',
+  '마이크를 한 번 허락해야 장치 이름이 보여요.': 'Allow the microphone once to see device names.',
+  '장치 찾기': 'Find devices',
+  '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'This browser can’t choose an output device. Change it in your computer’s sound settings.',
+  '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'You can change input and output devices in ⚙️ Settings.',
 };

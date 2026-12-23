@@ -816,4 +816,18 @@ export const id: Dict = {
   // 검토 수정: 하루 한도, 사람을 못 찾음
   '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Berbagi maksimal 10 kali sehari. Coba lagi besok, ya',
   '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Permintaan itu sudah dibatalkan atau orangnya tidak bisa ditemukan lagi',
+  // ── 음량 노브 · 입력 장치 고르기 (웹) ──
+  '노래 음량': 'Volume lagu',
+  '메트로놈 음량': 'Volume metronom',
+  '음량 줄이기': 'Kecilkan volume',
+  '음량 키우기': 'Besarkan volume',
+  '내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.': 'Memakai mikrofon dan speaker bawaan bersamaan menimbulkan bunyi melengking (feedback), jadi mendengar suara sendiri dimatikan.',
+  '소리 장치': 'Perangkat audio',
+  '출력 장치': 'Perangkat output',
+  '자동은 오디오 인터페이스를 먼저 골라요. 고른 장치를 튜너·Rig·녹음이 같이 써요.': 'Otomatis memilih audio interface lebih dulu. Tuner, Rig, dan rekaman memakai perangkat yang sama.',
+  '자동은 컴퓨터 소리 설정을 따라가요.': 'Otomatis mengikuti setelan suara komputer.',
+  '마이크를 한 번 허락해야 장치 이름이 보여요.': 'Izinkan mikrofon sekali untuk melihat nama perangkat.',
+  '장치 찾기': 'Cari perangkat',
+  '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'Browser ini tidak bisa memilih perangkat output. Ubah di setelan suara komputer.',
+  '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'Perangkat input dan output bisa diubah di ⚙️ Pengaturan.',
 };

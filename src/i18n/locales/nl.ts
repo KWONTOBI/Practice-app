@@ -816,4 +816,18 @@ export const nl: Dict = {
   // 검토 수정: 하루 한도, 사람을 못 찾음
   '나누기는 하루에 10개까지예요. 내일 다시 해 주세요': 'Je kunt er tot 10 per dag delen. Probeer het morgen opnieuw',
   '취소된 요청이거나 지금은 찾을 수 없는 사람이에요': 'Dat verzoek is ingetrokken of deze persoon is niet meer te vinden',
+  // ── 음량 노브 · 입력 장치 고르기 (웹) ──
+  '노래 음량': 'Volume van het nummer',
+  '메트로놈 음량': 'Volume van de metronoom',
+  '음량 줄이기': 'Zachter',
+  '음량 키우기': 'Harder',
+  '내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.': 'De ingebouwde microfoon en luidsprekers samen geven een harde pieptoon (rondzingen), dus jezelf horen blijft uit.',
+  '소리 장치': 'Audioapparaten',
+  '출력 장치': 'Uitvoerapparaat',
+  '자동은 오디오 인터페이스를 먼저 골라요. 고른 장치를 튜너·Rig·녹음이 같이 써요.': 'Auto kiest eerst een audio-interface. De stemmer, Rig en opname gebruiken hetzelfde apparaat.',
+  '자동은 컴퓨터 소리 설정을 따라가요.': 'Auto volgt de geluidsinstellingen van de computer.',
+  '마이크를 한 번 허락해야 장치 이름이 보여요.': 'Sta de microfoon één keer toe om de apparaatnamen te zien.',
+  '장치 찾기': 'Apparaten zoeken',
+  '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'In deze browser kun je geen uitvoerapparaat kiezen. Wijzig het in de geluidsinstellingen van de computer.',
+  '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'Invoer- en uitvoerapparaten kun je wijzigen in ⚙️ Instellingen.',
 };

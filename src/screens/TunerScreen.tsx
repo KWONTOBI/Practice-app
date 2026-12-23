@@ -1,6 +1,6 @@
 // 튜너 탭: 한 줄씩(정밀) / 한 번에(폴리) 튜닝, 튜닝 레퍼런스, 기준음 듣기
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
@@ -89,7 +89,7 @@ export function TunerScreen({ active }: { active: boolean }) {
     }
   }, []);
 
-  const { listening, start: startMic, stop: stopMic, input, inputs, chooseInput } = useMic(onSamples);
+  const { listening, start: startMic, stop: stopMic, input } = useMic(onSamples);
 
   // 기준음이 끝나면 마이크를 다시 켜기 위한 타이머
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -237,10 +237,7 @@ export function TunerScreen({ active }: { active: boolean }) {
               </View>
             </View>
           )}
-          {listening && inputs.length > 1 && (
-            <OptionChips options={inputs.map((x) => ({ id: x.uid, label: x.name }))} value={input?.uid ?? ''}
-              onChange={(v) => chooseInput(v)} label={t('입력 장치')} />
-          )}
+          {listening && Platform.OS === 'web' && <CText style={s.tip}>{t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.')}</CText>}
           <CButton label={listening ? `■ ${t('그만 듣기')}` : `🎤 ${t('듣기 시작')}`} color={listening ? colors.pink : colors.green}
             onPress={toggleMic} style={{ marginTop: 12 }} />
           <CText style={[s.tip, { marginTop: 8 }]}>🔌 {t('오디오 인터페이스는 🎤 누르기 전에 꽂아 두면 그쪽 소리로 들어요. 악기를 2번 입력에 꽂아도 알아서 찾아요.')}</CText>

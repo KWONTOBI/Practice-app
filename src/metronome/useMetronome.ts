@@ -4,11 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { beatAt, MetronomeSettings, renderLoop } from './metronome';
 import { writeTempWav } from '../audio/tempSound';
+import { volumeGain } from '../audio/volume';
 
 const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 // 플레이어를 "계속 반복"으로 (React 화면 코드 밖에서 바꿔야 검사기가 허락함)
 function enableLoop(p: AudioPlayer) {
   p.loop = true;
+}
+function setGain(p: AudioPlayer, v: number) {
+  p.volume = v;
 }
 const keyOf = (s: MetronomeSettings) => `${s.bpm}/${s.beatsPerBar}/${s.subdivision}/${s.sound}/${s.accent}`;
 
@@ -24,6 +28,7 @@ export function useMetronome(settings: MetronomeSettings) {
     const { samples, sampleRate } = renderLoop(s);
     player.replace({ uri: writeTempWav('metronome', samples, sampleRate) });
     enableLoop(player);
+    setGain(player, volumeGain(s.volume)); // 웹은 소리를 바꿔 끼우면 음량이 처음으로 돌아감
     loaded.current = k;
   }, [player]);
 
@@ -39,6 +44,9 @@ export function useMetronome(settings: MetronomeSettings) {
     player.pause();
     setRunning(false);
   }, [player]);
+
+  // 음량 노브: 울리는 중에도 바로 (소리를 새로 그리지 않아서 박자가 안 끊김)
+  useEffect(() => { setGain(player, volumeGain(settings.volume)); }, [settings.volume, player]);
 
   // 울리는 중에 템포·박자를 바꾸면 새 소리로 바로 교체
   useEffect(() => {
