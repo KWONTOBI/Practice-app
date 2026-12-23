@@ -1,4 +1,4 @@
-// 🎸 Rig 소리 계산 (C++). 기기 기능 없이 순수 계산만 (아이폰·안드로이드가 같이 씀).
+// 🎸 Rig 소리 계산 (C++). 기기 기능 없이 순수 계산만 (아이폰·안드로이드·웹이 같이 씀).
 // 신호 순서: 입력 게인 → NAM (A·B 섞기, 끄면 그대로) → IR (끄면 그대로) → 음량 → 너무 크면 표시만
 // - NamStage: .nam 파일 하나. Full = 원래대로, Lite = 파일 안에 작은 모델이 있으면 그것,
 //   없으면 반 속도(샘플 절반)로 계산 → CPU 약 절반, 소리는 조금 달라짐
@@ -9,6 +9,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -55,6 +56,8 @@ class NamStage {
   static constexpr int kBlock = 128;
   /** 실패하면 nullptr, err에 이유 ('file' 읽기 실패 · 'channels' 모노 아님) */
   static std::unique_ptr<NamStage> load(const std::string& path, bool lite, double engineRate, std::string& err);
+  /** 파일 대신 내용(JSON 글자)으로 열기. 파일을 못 여는 웹용 */
+  static std::unique_ptr<NamStage> loadText(const char* text, size_t size, bool lite, double engineRate, std::string& err);
   ~NamStage();
   const NamInfo& info() const { return info_; }
   /** in·out kBlock개 (같은 버퍼여도 됨) */
@@ -62,6 +65,7 @@ class NamStage {
 
  private:
   NamStage() = default;
+  static std::unique_ptr<NamStage> build(const std::function<std::unique_ptr<nam::DSP>()>& make, bool lite, double engineRate, std::string& err);
   std::unique_ptr<nam::DSP> dsp_;
   NamInfo info_;
   float norm_ = 1;

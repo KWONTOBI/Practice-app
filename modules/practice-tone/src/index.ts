@@ -45,8 +45,8 @@ export type RigParams = {
   auPost: boolean;
 };
 
-/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속) */
-export type Meter = { peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead?: boolean };
+/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만) */
+export type Meter = { peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead?: boolean; overload?: boolean };
 
 type Events = { onMeter: (m: Meter) => void; onRoute: (r: Route) => void };
 

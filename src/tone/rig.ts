@@ -138,6 +138,8 @@ export function toDb(x: number): number {
 /** -60~0 dB → 0~1 막대 길이 */
 export const meterBar = (db: number) => Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / -METER_FLOOR_DB));
 
+/** NAM 계산이 소리 길이의 이만큼(80%)을 넘으면 끊길 수 있음 → Lite를 권함 */
+export const OVERLOAD_CPU = 0.8;
 /** 피크가 이만큼(dBFS) 넘으면 '너무 큼' (0 = 디지털 최대) */
 export const HOT_DB = -1;
 /** 평균이 이만큼 안 되면 '작음' */

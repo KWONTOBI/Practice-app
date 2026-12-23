@@ -1,5 +1,5 @@
 // 🎸 Rig 창: 입력(인터페이스·폰 마이크) 확인 + 데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 음량 → 들어보기·녹음
-// 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (IR만, NAM은 준비 중)
+// 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (같은 NAM 엔진을 wasm으로)
 // 🔌 다른 앱 효과(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -39,7 +39,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   const [route, setRoute] = useState<Route | null>(null);
   const routeNow = useRef<Route | null>(null);
   const [meterRaw, setMeter] = useState<{
-    now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean;
+    now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean; overload: boolean;
   } | null>(null);
   const [report, setReport] = useState<LoadReport>({});
   const [picking, setPicking] = useState<Picking>(null);
@@ -82,7 +82,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     if (m.clip) clipUntil.current = Date.now() + 1500;
     setMeter({
       now: toDb(m.peak), peak: win.current.peakDb(), rms: win.current.rmsDb(),
-      clip: Date.now() < clipUntil.current, channel: m.channel, channels: m.channels, auDead: !!m.auDead,
+      clip: Date.now() < clipUntil.current, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload,
     });
   };
 
@@ -362,12 +362,13 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
                   }))} value={rig.namMix} onChange={(namMix) => onChange({ ...rig, namMix })} label={t('A·B 섞기')} />
                 </>
               )}
+              {meter?.overload && <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('계산이 벅차서 소리가 끊길 수 있어요. NAM을 Lite로 바꾸거나 하나만 써 보세요.')}</CText>}
               <CText style={s.small}>{t('Full은 원래 소리 그대로, Lite는 배터리·열을 아끼는 가벼운 계산이에요.')}</CText>
             </>
           )}
         </>
       ) : (
-        <CText style={s.small}>{t('NAM은 아직 휴대폰·태블릿 앱에서만 돼요. 이곳에서는 준비 중이에요.')}</CText>
+        <CText style={s.small}>{t('이 브라우저에서는 NAM을 쓸 수 없어요. 크롬·엣지·사파리를 최신으로 업데이트해 주세요.')}</CText>
       )}
 
       {/* ---------- IR */}

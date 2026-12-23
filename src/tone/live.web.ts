@@ -1,20 +1,22 @@
-// 🎸 웹·윈도우 Rig: 입력 → 입력 게인 → (원래 소리 + IR 울림) → 음량 → 녹음 / 이어폰. 데시벨 미터.
-// NAM은 웹에서 아직 준비 중 (보관함에 넣어 둘 수는 있음). 휴대폰·태블릿은 live.ts
+// 🎸 웹·윈도우 Rig: 입력 → 입력 게인 → NAM A·B → (원래 소리 + IR 울림) → 음량 → 녹음 / 이어폰. 데시벨 미터.
+// NAM은 휴대폰과 같은 C++ 엔진을 wasm으로 (namEngine.ts), 나머지는 브라우저 기능으로. 휴대폰·태블릿은 live.ts
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
 import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
-import type { RigSettings } from './rig';
+import { OVERLOAD_CPU, type RigSettings } from './rig';
+import { checkNam, createNamNode, namAvailable, type NamNode } from './namEngine';
 import { SHARING_ENABLED } from '../features';
 
 export const TONE_SUPPORTED = true;
-export const NAM_SUPPORTED = false;
+/** 오래된 브라우저에서는 NAM만 못 씀 (IR·미터는 됨) */
+export const NAM_SUPPORTED = namAvailable();
 /** 다른 앱 효과(AUv3)는 아이폰·아이패드만 */
 export const AU_SUPPORTED = false;
 export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
-export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels' };
+export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
 export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void };
@@ -50,10 +52,17 @@ export async function checkIrFile(uri: string): Promise<IrCheck> {
   return r.ok ? { ok: true, ms: r.ms, channels: r.buffer.numberOfChannels } : r;
 }
 
-/** NAM 파일은 JSON. 웹에서는 돌리지 못해도 모양만 확인해서 보관 */
+const readBytes = async (uri: string) => new Uint8Array(await (await fetch(uri)).arrayBuffer());
+
+/** 보관함에 넣기 전에 NAM 파일 검사 (엔진으로 진짜 열어 봄. 엔진을 못 쓰는 브라우저는 모양만 확인해서 보관) */
 export async function checkNamFile(uri: string): Promise<NamCheck> {
+  const bytes = await readBytes(uri);
+  if (NAM_SUPPORTED) {
+    const r = await checkNam(bytes);
+    return r.ok ? { ok: true, slimmable: !!r.slimmable } : { ok: false, reason: r.reason === 'channels' ? 'channels' : 'notNam', detail: r.detail };
+  }
   try {
-    const d = JSON.parse(await (await fetch(uri)).text()) as Record<string, unknown>;
+    const d = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     if (typeof d?.architecture !== 'string' || !('config' in d)) return { ok: false, reason: 'notNam' };
     return { ok: true, slimmable: d.architecture === 'SlimmableContainer' };
   } catch {
@@ -82,28 +91,48 @@ type Chain = {
   output: AudioNode;
   set: (rig: RigSettings, monitor: boolean) => void;
   setIr: (b: AudioBuffer | null) => void;
+  loadNam: RigLive['loadNam'];
   close: () => void;
 };
 
-async function openChain(rig: RigSettings, irUri: string | undefined, h: LiveHandlers): Promise<{ chain: Chain; irOk?: boolean }> {
-  const ctx = new AudioContext({ latencyHint: 'interactive' });
+/** 마이크 → 소리 장치. NAM 모델은 거의 48kHz로 배워서 48kHz로 엶 (안 되는 브라우저는 기기 기본값으로) */
+async function openSource(stream: MediaStream): Promise<{ ctx: AudioContext; src: MediaStreamAudioSourceNode }> {
+  for (const opts of [{ sampleRate: 48000 }, {}]) {
+    let ctx: AudioContext | null = null;
+    try {
+      ctx = new AudioContext({ latencyHint: 'interactive', ...opts });
+      return { ctx, src: ctx.createMediaStreamSource(stream) };
+    } catch (e) {
+      ctx?.close().catch(() => {});
+      if (!('sampleRate' in opts)) throw e;
+    }
+  }
+  throw new Error('no audio');
+}
+
+async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Promise<{ chain: Chain; report: LoadReport }> {
+  let ctxOpen: AudioContext | null = null;
+  let closed = false;
   let stream: MediaStream | null = null;
   const timers: ReturnType<typeof setInterval>[] = [];
   const close = () => {
+    closed = true;
     timers.forEach(clearInterval);
     stream?.getTracks().forEach((tr) => tr.stop());
-    ctx.close().catch(() => {});
+    ctxOpen?.close().catch(() => {});
   };
   try {
     stream = await openMic();
+    const { ctx, src } = await openSource(stream);
+    ctxOpen = ctx;
     await ctx.resume();
-    const src = ctx.createMediaStreamSource(stream);
     // 오디오 인터페이스 2번 입력만 써도 소리가 나도록 두 채널을 하나로 합침
     const mono = ctx.createGain();
     mono.channelCount = 1;
     mono.channelCountMode = 'explicit';
     mono.channelInterpretation = 'speakers';
     const inGain = ctx.createGain();
+    const amp = ctx.createGain(); // NAM을 지난 소리 (모델을 바꾸는 순간만 잠깐 0)
     const conv = ctx.createConvolver();
     conv.normalize = false; // 크기는 prepareIr에서 이미 맞춤
     const dry = ctx.createGain();
@@ -112,12 +141,15 @@ async function openChain(rig: RigSettings, irUri: string | undefined, h: LiveHan
     const monitorOut = ctx.createGain();
     monitorOut.gain.value = 0;
     src.connect(mono).connect(inGain);
-    inGain.connect(dry).connect(level);
-    inGain.connect(conv).connect(wet).connect(level);
+    inGain.connect(amp); // NAM이 있으면 inGain → NAM → amp 로 바뀜
+    amp.connect(dry).connect(level);
+    amp.connect(conv).connect(wet).connect(level);
     level.connect(monitorOut).connect(ctx.destination);
 
     let hasIr = false;
     let last = { rig, monitor: false };
+    let nam: NamNode | null = null;
+    let cpu = 0;
     const apply = (r: RigSettings, monitor: boolean) => {
       last = { rig: r, monitor };
       const now = ctx.currentTime;
@@ -128,18 +160,50 @@ async function openChain(rig: RigSettings, irUri: string | undefined, h: LiveHan
       wet.gain.setTargetAtTime(g.wet, now, 0.02);
       level.gain.setTargetAtTime(dbToGain(r.levelDb), now, 0.02);
       monitorOut.gain.setTargetAtTime(monitor ? 1 : 0, now, 0.02);
+      nam?.set(r.namOn, r.namMix); // 부드럽게 바꾸기·한쪽만 있을 때 처리는 엔진이 함
     };
     const setIr = (b: AudioBuffer | null) => {
       hasIr = !!b;
       if (b) conv.buffer = b;
       apply(last.rig, last.monitor);
     };
-    let irOk: boolean | undefined;
-    if (irUri) {
-      const ir = await decodeIr(ctx, irUri);
-      irOk = ir.ok;
+    // NAM 불러오기는 한 번에 하나씩 (빨리 여러 번 눌러도 순서대로, 마지막에 고른 것이 남게)
+    let queue: Promise<unknown> = Promise.resolve();
+    const loadNam: Chain['loadNam'] = (slot, uri, lite) => {
+      const job = queue.then(async (): Promise<NamLoad> => {
+        if (closed) return { ok: false, reason: 'stopped' };
+        try {
+          if (!uri && !nam) return { ok: true };
+          const bytes = uri ? await readBytes(uri) : null;
+          const fresh = nam ? null : await createNamNode(ctx, { onCpu: (v) => { cpu = v; } });
+          // 불러오는 동안 소리 일꾼이 잠깐 멈춰서 '툭' 소리가 남 → 소리를 줄였다가 다시 켬
+          amp.gain.setTargetAtTime(0, ctx.currentTime, 0.005);
+          await new Promise((done) => setTimeout(done, 40));
+          if (fresh) {
+            nam = fresh;
+            nam.set(last.rig.namOn, last.rig.namMix);
+            inGain.disconnect(amp);
+            inGain.connect(nam.node).connect(amp);
+          }
+          cpu = 0;
+          return await nam!.load(slot, bytes, lite);
+        } catch (e) {
+          return closed ? { ok: false, reason: 'stopped' } : { ok: false, reason: 'notNam', detail: e instanceof Error ? e.message : String(e) };
+        } finally {
+          if (!closed) amp.gain.setTargetAtTime(1, ctx.currentTime + 0.02, 0.01);
+        }
+      });
+      queue = job;
+      return job;
+    };
+    const report: LoadReport = {};
+    if (files.ir) {
+      const ir = await decodeIr(ctx, files.ir);
+      report.irOk = ir.ok;
       if (ir.ok) setIr(ir.buffer);
     }
+    if (files.namA) report.a = await loadNam(0, files.namA, rig.namA.lite);
+    if (files.namB) report.b = await loadNam(1, files.namB, rig.namB.lite);
     apply(rig, false);
 
     // 데시벨 미터: 게인 전 입력 크기(0.05초마다) + 출력이 최대치에 닿았는지 (소리는 건드리지 않고 재기만)
@@ -163,24 +227,22 @@ async function openChain(rig: RigSettings, irUri: string | undefined, h: LiveHan
       let peak = 0, sq = 0, clip = false;
       for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; sq += a[i] * a[i]; }
       for (let i = 0; i < b.length; i++) if (Math.abs(b[i]) >= CLIP_LEVEL) { clip = true; break; }
-      h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels });
+      h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: cpu >= OVERLOAD_CPU });
     }, 50));
 
-    return { chain: { ctx, output: level, set: apply, setIr, close }, irOk };
+    return { chain: { ctx, output: level, set: apply, setIr, loadNam, close }, report };
   } catch (e) {
     close();
     throw e;
   }
 }
 
-const notOnWeb: NamLoad = { ok: false, reason: 'notNam' };
-
 export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
-  const { chain, irOk } = await openChain(rig, files.ir, h);
+  const { chain, report } = await openChain(rig, files, h);
   chain.set(rig, monitor);
   const live: RigLive = {
     set: chain.set,
-    loadNam: async () => notOnWeb,
+    loadNam: chain.loadNam,
     loadIr: async (uri) => {
       if (!uri) { chain.setIr(null); return true; }
       const ir = await decodeIr(chain.ctx, uri);
@@ -191,18 +253,24 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     showAuView: async () => ({ ok: false, reason: 'none' }),
     stop: chain.close,
   };
-  return { live, report: { irOk } };
+  return { live, report };
 }
 
 // ---------- ⏺ Rig 소리로 녹음
-/** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
-export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean };
+/** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지, overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 */
+export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
 export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
   let clipped = false;
+  let overload = false;
   let recording = false;
-  const { chain } = await openChain(rig, files.ir, { onMeter: (m) => { if (recording && m.clip) clipped = true; } });
+  const { chain } = await openChain(rig, files, {
+    onMeter: (m) => {
+      if (recording && m.clip) clipped = true;
+      if (recording && m.overload) overload = true;
+    },
+  });
   chain.set(rig, rig.monitor);
   const dest = chain.ctx.createMediaStreamDestination();
   chain.output.connect(dest);
@@ -227,7 +295,7 @@ export async function openToneSession(rig: RigSettings, files: RigFiles): Promis
       if (rec.state === 'inactive') { chain.close(); return reject(new Error('not recording')); }
       rec.onstop = () => {
         chain.close();
-        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped });
+        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped, overload });
       };
       rec.stop();
     }),

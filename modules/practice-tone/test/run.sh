@@ -25,12 +25,17 @@ rm -f "$build/libnam.a"
 ar rcs "$build/libnam.a" "${objs[@]}"
 objs=("$build/libnam.a")
 
-c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
-c++ "${flags[@]}" -Wall -Wextra -o "$out/rig_dsp_test" "$here/rig_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}"
-c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/rig_io_test" "$here/rig_io_test.cpp"  # 안드로이드 부품
+# 네 가지를 동시에 컴파일 (하나라도 실패하면 멈춤)
+pids=()
+c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}" & pids+=($!)
+c++ "${flags[@]}" -Wall -Wextra -o "$out/rig_dsp_test" "$here/rig_dsp_test.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}" & pids+=($!)
+c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/rig_io_test" "$here/rig_io_test.cpp" & pids+=($!)  # 안드로이드 부품
+c++ "${flags[@]}" -Wall -Wextra -o "$out/web_native" "$here/web_native.cpp" "$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "${objs[@]}" & pids+=($!)
+for p in "${pids[@]}"; do wait "$p"; done
 "$out/rig_io_test"
 "$out/tone_dsp_test" | tee "$out/cpp.txt"
 "$out/rig_dsp_test" "$here/models"
+node --no-warnings "$here/web_test.mjs" "$out/web_native" "$out"  # 웹·윈도우용 wasm
 node --no-warnings "$here/prepare_ref.ts" > "$out/ts.txt"
 # 숫자를 6자리까지 비교 (C++ float과 JS 숫자 차이로 마지막 자리는 조금 다를 수 있음)
 python3 - "$out/cpp.txt" "$out/ts.txt" <<'PY'

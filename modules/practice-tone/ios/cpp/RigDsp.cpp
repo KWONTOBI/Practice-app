@@ -4,6 +4,7 @@
 #include <cmath>
 #include <filesystem>
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 
 #include "NAM/container.h"
@@ -104,12 +105,31 @@ void ensureArchitectures() {
 }  // namespace
 
 std::unique_ptr<NamStage> NamStage::load(const std::string& path, bool lite, double engineRate, std::string& err) {
+  return build([&] {
+    nam::DspLoadOptions opts;
+    opts.prewarm = false;
+    return nam::get_dsp(std::filesystem::path(path), opts);
+  }, lite, engineRate, err);
+}
+
+std::unique_ptr<NamStage> NamStage::loadText(const char* text, size_t size, bool lite, double engineRate, std::string& err) {
+  return build([&] {
+    const auto j = nlohmann::json::parse(text, text + size);
+    // 파일로 열 때 NAM이 해 주는 검사(validate_nam_file)와 같게
+    if (!j.is_object()) throw std::runtime_error("root JSON value must be an object");
+    for (const char* key : {"version", "architecture", "config", "weights"})
+      if (!j.contains(key)) throw std::runtime_error(std::string("missing required key \"") + key + "\"");
+    nam::DspLoadOptions opts;
+    opts.prewarm = false;
+    return nam::get_dsp(j, opts);
+  }, lite, engineRate, err);
+}
+
+std::unique_ptr<NamStage> NamStage::build(const std::function<std::unique_ptr<nam::DSP>()>& make, bool lite, double engineRate, std::string& err) {
   std::unique_ptr<NamStage> s(new NamStage());
   try {
     ensureArchitectures();
-    nam::DspLoadOptions opts;
-    opts.prewarm = false;
-    s->dsp_ = nam::get_dsp(std::filesystem::path(path), opts);
+    s->dsp_ = make();
   } catch (const std::exception& e) {
     err = std::string("file: ") + e.what();
     return nullptr;

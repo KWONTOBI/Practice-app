@@ -87,7 +87,7 @@ export function useToneRecorder(rig: RigSettings) {
 
   /** 녹음 멈추고 파일 주소 돌려줌. clipped: 소리가 찢어질 만큼 컸던 적이 있는지 (Rig 녹음만 검사),
    *  interrupted: 다른 앱이 소리를 가져가서 녹음이 중간에 끊겼을 수 있음, durationMs: 녹음 길이(밀리초) */
-  const stop = async (): Promise<{ uri: string | null; clipped: boolean; interrupted: boolean; durationMs: number }> => {
+  const stop = async (): Promise<{ uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean; durationMs: number }> => {
     const s = session.current;
     if (s) {
       // 길이는 시작 시각을 지우기 전에 계산

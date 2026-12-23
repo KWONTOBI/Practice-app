@@ -10,7 +10,7 @@ import { rigParams, type RigSettings } from './rig';
 import type { IrError } from './tone';
 
 export const TONE_SUPPORTED = Native !== null;
-/** NAM을 돌릴 수 있는지 (웹은 아직 준비 중) */
+/** NAM을 돌릴 수 있는지 (웹은 live.web.ts) */
 export const NAM_SUPPORTED = TONE_SUPPORTED;
 /** 다른 앱 효과(AUv3)를 끼울 수 있는지 (아이폰·아이패드만) */
 export const AU_SUPPORTED = Platform.OS === 'ios' && TONE_SUPPORTED;
@@ -107,8 +107,9 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
 
 // ---------- ⏺ Rig 소리로 녹음
 /** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
+/** overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (지금은 웹·윈도우만 알려 줌) */
 /** interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
-export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean };
+export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
 export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void };
 
 export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
