@@ -1,11 +1,9 @@
-// 📅 연습 기록: 🔥 연속 기록, 최고 기록, 달력(연습한 날에 도장), 이번 달 연습 시간, 🤫 비밀 도장 도감(숨은 도장을 하나라도 찾으면 보임)
+// 📅 연습 기록: 🔥 연속 기록, 최고 기록, 달력(연습한 날에 도장), 이번 달 연습 시간
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText } from './crayon';
 import { bestStreak, currentStreak, hoursMinutes, monthGrid, monthSummary, type PracticeLog } from '../practice';
-import { STAMP_SIZE, StampFace } from './Stamp';
-import { HIDDEN_STAMPS, type StampBook } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Msg } from '../i18n/messages';
@@ -13,8 +11,8 @@ import { msg } from '../i18n/fill';
 
 const WEEKDAYS: Msg[] = [msg('일'), msg('월'), msg('화'), msg('수'), msg('목'), msg('금'), msg('토')];
 
-export function RecordSheet({ visible, onClose, days, log, today, book }: {
-  visible: boolean; onClose: () => void; days: Set<string>; log: PracticeLog; today: string; book: StampBook;
+export function RecordSheet({ visible, onClose, days, log, today }: {
+  visible: boolean; onClose: () => void; days: Set<string>; log: PracticeLog; today: string;
 }) {
   const { t } = useI18n();
   const [y0, m0] = today.split('-').map(Number);
@@ -73,31 +71,7 @@ export function RecordSheet({ visible, onClose, days, log, today, book }: {
         <CText style={s.sum}>{t('이번 달: 연습한 날 {d}일 · {time}', { d: month.days, time: time(month.sec) })}</CText>
       </CrayonBox>
       <CText style={s.note}>{t('⏱ 연습 타이머를 쓰거나 도장을 받은 날이 연습한 날로 기록돼요.')}</CText>
-      {Object.keys(book).length > 0 && <SecretBook book={book} />}
     </Sheet>
-  );
-}
-
-function SecretBook({ book }: { book: StampBook }) {
-  const { t } = useI18n();
-  const left = HIDDEN_STAMPS.filter((x) => !book[x.kind]).length;
-  return (
-    <CrayonBox color={colors.card} shadow={colors.purple} style={{ marginTop: 16 }}>
-      <CText bold style={s.month}>🤫 {t('비밀 도장 도감')} {HIDDEN_STAMPS.length - left}/{HIDDEN_STAMPS.length}</CText>
-      <View style={s.book}>
-        {HIDDEN_STAMPS.map(({ kind, name }) => {
-          const got = book[kind];
-          return (
-            <View key={kind} style={s.slot} accessible accessibilityLabel={got ? `${t(name)} ×${got.n} · ${got.first}` : t('아직 못 찾은 도장')}>
-              {got ? <StampFace kind={kind} /> : <View style={s.unknown}><CText bold style={s.q}>?</CText></View>}
-              <CText bold style={s.slotName}>{got ? t(name) : '???'}</CText>
-              <CText style={s.slotSub}>{got ? `×${got.n}` : ' '}</CText>
-            </View>
-          );
-        })}
-      </View>
-      <CText style={s.sum}>{left > 0 ? t('아직 {n}개가 숨어 있어요. 언제 나올지는 비밀!', { n: left }) : t('숨은 도장을 모두 찾았어요! 대단해요 🎉')}</CText>
-    </CrayonBox>
   );
 }
 
@@ -130,12 +104,5 @@ const s = StyleSheet.create({
     borderStyle: 'solid', transform: [{ rotate: '-14deg' }] },
   check: { position: 'absolute', top: -2, right: 0, color: colors.red, fontSize: 14 },
   sum: { fontSize: 16, color: colors.inkSoft, textAlign: 'center', marginTop: 8 },
-  book: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 10, columnGap: 4, marginTop: 12 },
-  slot: { width: 86, alignItems: 'center' },
-  unknown: { width: STAMP_SIZE, height: STAMP_SIZE, borderRadius: STAMP_SIZE / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.hint,
-    alignItems: 'center', justifyContent: 'center' },
-  q: { fontSize: 34, lineHeight: 40, color: colors.hint },
-  slotName: { fontSize: 15, lineHeight: 17, textAlign: 'center', marginTop: 4 },
-  slotSub: { fontSize: 14, color: colors.inkSoft },
   note: { fontSize: 15, color: colors.inkSoft, marginTop: 12, textAlign: 'center' },
 });

@@ -1,72 +1,101 @@
 // 숨은 도장이 나왔을 때의 등장 효과: 괴수는 화면이 쿵쿵, 벌꿀오소리는 후다닥 지나감, 나머지는 그림이 흩날림.
+// 왕관 동물은 강할수록 화면이 크게 흔들림. 도감 묶음을 다 모으면 이어서 축하 공연(Concert).
 // 처음 찾은 도장이면 위에 알림 띠. 터치는 모두 통과시킴. '움직임 줄이기'를 켰으면 알림 띠만.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CText } from './crayon';
 import { STAMP_ART, StampFace } from './Stamp';
-import { stampName, type HiddenStamp } from '../stamps';
+import { Concert } from './Concert';
+import { CHAMPS, stampName, type HiddenStamp, type StampSection } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
 const useNative = Platform.OS !== 'web';
-const CONFETTI: Record<Exclude<HiddenStamp, 'monster' | 'badger'>, { emoji: string[]; up?: boolean }> = {
+const CHAMP_PARTY = ['👑', '🎉', '🔥', '🎊'];
+type Rain = { emoji: string[]; up?: boolean };
+const CONFETTI: Partial<Record<HiddenStamp, Rain>> = {
   rocker: { emoji: ['🎵', '🎸', '⚡', '🎶'], up: true },
   golden: { emoji: ['✨', '🌟', '✨', '💛'], up: true },
-  crown: { emoji: ['👑', '🎉', '🔥', '🎊'] },
   owl: { emoji: ['🌙', '⭐', '💤', '✨'] },
   santa: { emoji: ['❄️', '🎁', '❄️', '🎄'] },
   newyear: { emoji: ['🎉', '🌅', '🎊', '✨'] },
+  seollal: { emoji: ['🧧', '🎊', '🌅', '✨'] },
+  chuseok: { emoji: ['🌕', '🍂', '🌾', '✨'] },
+  halloween: { emoji: ['🎃', '👻', '🦇', '🍬'] },
+  bass: { emoji: ['🎸', '🎵', '🎶', '💛'], up: true },
+  acoustic: { emoji: ['🎸', '🎵', '🍃', '🎶'], up: true },
+  electric: { emoji: ['🎸', '⚡', '🎵', '⚡'], up: true },
+  drums: { emoji: ['🥁', '💥', '🎵', '🎶'], up: true },
+  piano: { emoji: ['🎹', '🎵', '🎶', '✨'], up: true },
+  vocal: { emoji: ['🎤', '🎵', '🎶', '💛'], up: true },
+  violin: { emoji: ['🎻', '🎵', '🎶', '✨'], up: true },
+  wind: { emoji: ['🎺', '🎷', '🎵', '🎶'], up: true },
 };
+const rainOf = (kind: HiddenStamp): Rain | null => (CHAMPS.includes(kind) ? { emoji: CHAMP_PARTY } : CONFETTI[kind] ?? null);
+/** 화면이 흔들리는 세기 (0이면 안 흔들림) */
+const shakeOf = (kind: HiddenStamp) => (kind === 'monster' ? 12 : CHAMPS.indexOf(kind) > 0 ? 3 + CHAMPS.indexOf(kind) * 2 : 0);
 const PIECES = 18;
 type Piece = { emoji: string; x: number; delay: number; sway: number; size: number };
-type Party = { id: number; kind: HiddenStamp; isNew: boolean; pieces: Piece[] };
+type Party = { id: number; kind: HiddenStamp; isNew: boolean; finished?: StampSection; up?: boolean; pieces: Piece[] };
 
 let nextId = 0;
-const makeParty = (kind: HiddenStamp, isNew: boolean): Party => ({
-  id: ++nextId, kind, isNew,
-  pieces: kind === 'monster' || kind === 'badger' ? [] : Array.from({ length: PIECES }, (_, i) => ({
-    emoji: CONFETTI[kind].emoji[i % CONFETTI[kind].emoji.length],
+const makeParty = (kind: HiddenStamp, isNew: boolean, finished?: StampSection): Party => ({
+  id: ++nextId, kind, isNew, finished, up: rainOf(kind)?.up,
+  pieces: (rainOf(kind) ? Array.from({ length: PIECES }) : []).map((_, i) => ({
+    emoji: rainOf(kind)!.emoji[i % rainOf(kind)!.emoji.length],
     x: ((i + Math.random()) / PIECES) * 0.94, delay: Math.random() * 0.4, sway: (Math.random() - 0.5) * 80, size: 22 + Math.random() * 16,
   })),
 });
 
-export function useStampParty(reduceMotion: boolean) {
+/** busy: 녹음 중이면 공연은 건너뜀 (앨범에서 언제든 볼 수 있음). onConcert: 공연 전에 듣던 소리 멈추기 */
+export function useStampParty(reduceMotion: boolean, busy: boolean, onConcert: () => void) {
   const [party, setParty] = useState<Party | null>(null);
+  const [concert, setConcert] = useState<StampSection | null>(null);
   const [shake] = useState(() => new Animated.Value(0));
-  const celebrate = (kind: HiddenStamp, isNew: boolean) => {
+  const celebrate = (kind: HiddenStamp, isNew: boolean, finished?: StampSection) => {
     if (reduceMotion && !isNew) return;
-    setParty(makeParty(kind, isNew));
-    if (kind !== 'monster' || reduceMotion) return;
+    setParty(makeParty(kind, isNew, finished));
+    const power = shakeOf(kind);
+    if (!power || reduceMotion) return;
     // 쿵, 쿵, 쿵 (점점 작게)
     const step = (toValue: number, duration: number) => Animated.timing(shake, { toValue, duration, useNativeDriver: useNative });
     shake.setValue(0);
-    Animated.sequence([12, 9, 6].flatMap((d) => [step(d, 70), step(-d * 0.6, 90), step(0, 90), Animated.delay(130)])).start();
+    Animated.sequence([power, power * 0.75, power * 0.5].flatMap((d) => [step(d, 70), step(-d * 0.6, 90), step(0, 90), Animated.delay(130)])).start();
   };
-  const done = useCallback((id: number) => setParty((p) => (p?.id === id ? null : p)), []);
+  const done = (p: Party) => {
+    setParty((cur) => (cur?.id === p.id ? null : cur));
+    if (p.finished && !busy) { onConcert(); setConcert(p.finished); }
+  };
   return {
     celebrate,
     shakeStyle: { transform: [{ translateY: shake }] },
-    partyView: party && <PartyView key={party.id} party={party} still={reduceMotion} onDone={done} />,
+    partyView: (
+      <>
+        {party && <PartyView key={party.id} party={party} still={reduceMotion} onDone={done} />}
+        {concert && !busy && <Concert section={concert} reduceMotion={reduceMotion} onClose={() => setConcert(null)} />}
+      </>
+    ),
   };
 }
 
-function PartyView({ party, still, onDone }: { party: Party; still: boolean; onDone: (id: number) => void }) {
+function PartyView({ party, still, onDone }: { party: Party; still: boolean; onDone: (party: Party) => void }) {
   const { t } = useI18n();
   const { width, height } = useWindowDimensions();
   const [v] = useState(() => new Animated.Value(0));
-  const { id, kind, isNew, pieces } = party;
+  const { kind, isNew, pieces, up } = party;
   const name = t(stampName(kind));
   const news = isNew ? `${t('새 도장을 찾았어요!')} ${name}` : null;
 
+  const doneRef = useRef(onDone); // 끝날 때의 최신 화면 상태로 부름
+  useEffect(() => { doneRef.current = onDone; });
   useEffect(() => {
     const ms = kind === 'badger' ? 1900 : 2800;
     if (!still) Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: useNative }).start();
     if (news) AccessibilityInfo.announceForAccessibility(news);
-    const timer = setTimeout(() => onDone(id), news ? 4500 : ms);
+    const timer = setTimeout(() => doneRef.current(party), news ? 4500 : ms);
     return () => { clearTimeout(timer); v.stopAnimation(); };
-  }, [id, kind, news, still, v, onDone]);
+  }, [party, kind, news, still, v]);
 
-  const up = kind !== 'monster' && kind !== 'badger' && CONFETTI[kind].up;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip]}>
       {!still && kind === 'badger' && (
@@ -97,7 +126,7 @@ function PartyView({ party, still, onDone }: { party: Party; still: boolean; onD
           <View style={{ flexShrink: 1 }}>
             <CText bold style={s.title}>{t('새 도장을 찾았어요!')}</CText>
             <CText bold style={s.name}>{name}</CText>
-            <CText style={s.where}>{t('📅 연습 기록의 비밀 도장 도감에 담았어요')}</CText>
+            <CText style={s.where}>{t('📖 도장 앨범의 비밀 도감에 담았어요')}</CText>
           </View>
         </View>
       )}

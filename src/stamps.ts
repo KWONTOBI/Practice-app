@@ -1,6 +1,8 @@
 // 숨은 도장: 도장을 처음 찍을 때 가끔 비둘기 대신 다른 그림이 나옴. 테스트: node src/goals.test.ts
 // 뽑은 도장은 목표에 저장해서, 도장을 지웠다 다시 찍어도 바뀌지 않음 (다시 뽑기 방지)
 import { msg } from './i18n/fill.ts';
+import type { Msg } from './i18n/messages.ts';
+import { addDays, dayKey, isDayKey } from './practice.ts';
 
 /** 언제든 나올 수 있는 도장. odds번에 1번 */
 export const RARE_STAMPS = [
@@ -10,45 +12,102 @@ export const RARE_STAMPS = [
   { kind: 'golden', odds: 300 },
 ] as const;
 export const OWL_ODDS = 5; // 밤 11시~새벽 4시에만, 5번에 1번
+export const BAND_ODDS = 6; // 목표의 악기를 연주하는 비둘기, 6번에 1번
+export const CHAMP_EVERY = 50; // 도장 50개마다 왕관 동물 (점점 강해짐)
 
-/** 도감에 보이는 순서와 이름 */
-export const HIDDEN_STAMPS = [
-  { kind: 'rocker', name: msg('록스타 비둘기') },
-  { kind: 'monster', name: msg('괴수') },
-  { kind: 'badger', name: msg('벌꿀오소리') },
-  { kind: 'golden', name: msg('황금 비둘기') },
-  { kind: 'crown', name: msg('왕관 비둘기') },
-  { kind: 'owl', name: msg('올빼미') },
-  { kind: 'santa', name: msg('산타 비둘기') },
-  { kind: 'newyear', name: msg('새해 비둘기') },
+/** 비밀 도감 묶음과 이름 (보이는 순서대로) */
+export const STAMP_SECTIONS = [
+  { id: 'lucky', title: msg('뜻밖의 도장'), stamps: [
+    { kind: 'rocker', name: msg('록스타 비둘기') },
+    { kind: 'monster', name: msg('괴수') },
+    { kind: 'badger', name: msg('벌꿀오소리') },
+    { kind: 'golden', name: msg('황금 비둘기') },
+    { kind: 'owl', name: msg('올빼미') },
+  ] },
+  { id: 'band', title: msg('악기 비둘기'), stamps: [
+    { kind: 'bass', name: msg('베이스 치는 비둘기') },
+    { kind: 'acoustic', name: msg('어쿠스틱 기타 비둘기') },
+    { kind: 'electric', name: msg('일렉트릭 기타 비둘기') },
+    { kind: 'drums', name: msg('드럼 치는 비둘기') },
+    { kind: 'piano', name: msg('피아노 치는 비둘기') },
+    { kind: 'vocal', name: msg('노래하는 비둘기') },
+    { kind: 'violin', name: msg('바이올린 켜는 비둘기') },
+    { kind: 'wind', name: msg('나팔 부는 비둘기') },
+  ] },
+  { id: 'season', title: msg('특별한 날'), stamps: [
+    { kind: 'newyear', name: msg('새해 비둘기') },
+    { kind: 'seollal', name: msg('설날 비둘기') },
+    { kind: 'chuseok', name: msg('추석 비둘기') },
+    { kind: 'halloween', name: msg('핼러윈 유령 비둘기') },
+    { kind: 'santa', name: msg('산타 비둘기') },
+  ] },
+  { id: 'champ', title: msg('왕관 동물'), stamps: [
+    { kind: 'crown', name: msg('왕관 비둘기') },
+    { kind: 'eagle', name: msg('왕관 독수리') },
+    { kind: 'wolf', name: msg('왕관 늑대') },
+    { kind: 'bear', name: msg('왕관 곰') },
+    { kind: 'tiger', name: msg('왕관 호랑이') },
+    { kind: 'lion', name: msg('왕관 사자') },
+    { kind: 'elephant', name: msg('왕관 코끼리') },
+    { kind: 'dragon', name: msg('왕관 용') },
+  ] },
 ] as const;
-export type HiddenStamp = (typeof HIDDEN_STAMPS)[number]['kind'];
+export type StampSection = (typeof STAMP_SECTIONS)[number];
+export type HiddenStamp = StampSection['stamps'][number]['kind'];
 export type StampKind = 'dove' | HiddenStamp;
+export const HIDDEN_STAMPS: readonly { kind: HiddenStamp; name: Msg }[] = STAMP_SECTIONS.flatMap((x) => [...x.stamps]);
+/** 50개, 100개, 150개… 순서 */
+export const CHAMPS: readonly HiddenStamp[] = STAMP_SECTIONS[3].stamps.map((x) => x.kind);
 
-export const isHiddenStamp = (v: unknown): v is HiddenStamp => HIDDEN_STAMPS.some((s) => s.kind === v);
+const BAND: Record<string, HiddenStamp> = {
+  '베이스 기타': 'bass', '어쿠스틱 기타': 'acoustic', '일렉트릭 기타': 'electric', '드럼': 'drums',
+  '피아노': 'piano', '보컬': 'vocal', '바이올린': 'violin', '관악기': 'wind',
+};
+
+export const isHiddenStamp = (v: unknown): v is HiddenStamp => HIDDEN_STAMPS.some((x) => x.kind === v);
 export const isStampKind = (v: unknown): v is StampKind => v === 'dove' || isHiddenStamp(v);
-export const stampName = (kind: HiddenStamp) => HIDDEN_STAMPS.find((s) => s.kind === kind)!.name;
+export const stampName = (kind: HiddenStamp) => HIDDEN_STAMPS.find((x) => x.kind === kind)!.name;
+export const sectionOf = (kind: HiddenStamp): StampSection => STAMP_SECTIONS.find((x) => x.stamps.some((y) => y.kind === kind))!;
+
+// 음력 명절은 해마다 날짜가 달라서 표로 둠 (한국 날짜, 2050년까지. 테스트가 달력 계산과 맞는지 확인)
+export const SEOLLAL = ('2026-02-17 2027-02-07 2028-01-27 2029-02-13 2030-02-03 2031-01-23 2032-02-11 2033-01-31 2034-02-19 2035-02-08 2036-01-28 2037-02-15 2038-02-04 '
+  + '2039-01-24 2040-02-12 2041-02-01 2042-01-22 2043-02-10 2044-01-30 2045-02-17 2046-02-06 2047-01-26 2048-02-14 2049-02-02 2050-01-23').split(' ');
+export const CHUSEOK = ('2026-09-25 2027-09-15 2028-10-03 2029-09-22 2030-09-12 2031-10-01 2032-09-19 2033-09-08 2034-09-27 2035-09-16 2036-10-04 2037-09-24 2038-09-13 '
+  + '2039-10-02 2040-09-21 2041-09-10 2042-09-28 2043-09-17 2044-10-05 2045-09-25 2046-09-15 2047-10-04 2048-09-22 2049-09-11 2050-09-30').split(' ');
+
+/** 특별한 날의 도장. 설날·추석은 연휴 3일(전날·당일·다음 날) */
+export function seasonStamp(day: string): HiddenStamp | null {
+  const md = day.slice(5);
+  if (md === '01-01') return 'newyear';
+  if (md === '10-31') return 'halloween';
+  if (md === '12-25') return 'santa';
+  const near = [addDays(day, -1), day, addDays(day, 1)];
+  if (near.some((d) => SEOLLAL.includes(d))) return 'seollal';
+  if (near.some((d) => CHUSEOK.includes(d))) return 'chuseok';
+  return null;
+}
 
 /**
- * 도장 고르기: 연속 기록 왕관 → 희귀 도장 → 기념일 → 밤 올빼미 → 비둘기.
- * r, owl: 0 이상 1 미만의 무작위 수. crown: 연속 기록 왕관을 받을 차례인가 (practice.ts crownDue)
+ * 도장 고르기: 왕관 동물 → 뜻밖의 도장 → 특별한 날 → 밤 올빼미 → 악기 비둘기 → 비둘기.
+ * dice: 0 이상 1 미만의 무작위 수 3개 [뜻밖, 올빼미, 악기]. champ: 왕관 동물을 받을 차례면 그 동물 (champDue)
  */
-export function pickStamp(r: number, owl: number, now: Date, crown: boolean): StampKind {
-  if (crown) return 'crown';
+export function pickStamp(dice: readonly [number, number, number], now: Date, instrument: string, champ: HiddenStamp | null): StampKind {
+  if (champ) return champ;
   let from = 0;
   for (const { kind, odds } of RARE_STAMPS) {
     from += 1 / odds;
-    if (r < from) return kind;
+    if (dice[0] < from) return kind;
   }
-  const day = `${now.getMonth() + 1}/${now.getDate()}`;
-  if (day === '1/1') return 'newyear';
-  if (day === '12/25') return 'santa';
-  if ((now.getHours() >= 23 || now.getHours() < 4) && owl < 1 / OWL_ODDS) return 'owl';
+  const season = seasonStamp(dayKey(now));
+  if (season) return season;
+  if ((now.getHours() >= 23 || now.getHours() < 4) && dice[1] < 1 / OWL_ODDS) return 'owl';
+  if (Object.hasOwn(BAND, instrument) && dice[2] < 1 / BAND_ODDS) return BAND[instrument];
   return 'dove';
 }
 
 /** 도장을 처음 찍는 순간 한 번 뽑기 */
-export const rollStamp = (now: Date, crown: boolean) => pickStamp(Math.random(), Math.random(), now, crown);
+export const rollStamp = (now: Date, instrument: string, champ: HiddenStamp | null) =>
+  pickStamp([Math.random(), Math.random(), Math.random()], now, instrument, champ);
 
 // ── 비밀 도감: 찾은 도장 기록 (목표를 지워도 남음) ──
 export const STAMP_BOOK_KEY = 'practice-app/stamp-book/v1';
@@ -66,22 +125,68 @@ export function fillBook(book: StampBook, goals: { stamp?: StampKind; doneAt?: s
   return out;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** 도감의 한 묶음을 다 모았나 */
+export const sectionDone = (book: StampBook, section: StampSection) => section.stamps.every((x) => !!book[x.kind]);
+
 export function parseStampBook(raw: string | null): StampBook {
   try {
     const data = JSON.parse(raw ?? '{}') as Record<string, { first?: unknown; last?: unknown; n?: unknown } | null> | null;
     const out: StampBook = {};
     for (const { kind } of HIDDEN_STAMPS) {
       const e = data?.[kind];
-      if (typeof e?.first !== 'string' || !DAY.test(e.first)) continue;
+      if (!e || !isDayKey(e.first)) continue;
       out[kind] = {
         first: e.first,
-        last: typeof e.last === 'string' && DAY.test(e.last) ? e.last : e.first,
+        last: isDayKey(e.last) ? e.last : e.first,
         n: typeof e.n === 'number' && Number.isInteger(e.n) && e.n > 0 ? e.n : 1,
       };
     }
     return out;
   } catch {
     return {};
+  }
+}
+
+// ── 도장 앨범: 받은 도장을 날짜순으로 모두 모음 (목표를 지워도 남음) ──
+export const STAMP_ALBUM_KEY = 'practice-app/stamp-album/v1';
+export type AlbumItem = { id: string; kind: StampKind; day: string }; // id: 목표 id
+export type StampAlbum = { items: AlbumItem[]; champ: number }; // champ: 지금까지 받은 왕관 동물 단계 (1 = 50개)
+export const EMPTY_ALBUM: StampAlbum = { items: [], champ: 0 };
+
+/** 이번 도장이 왕관 동물 차례면 그 단계. 이미 많이 모은 사람은 한 번에 한 마리씩 차례로 받음 */
+export function champDue(album: StampAlbum): number | null {
+  const level = album.champ + 1;
+  return album.items.length + 1 >= level * CHAMP_EVERY ? level : null;
+}
+/** 단계 → 동물. 가장 강한 용 다음부터는 계속 용 */
+export const champAt = (level: number): HiddenStamp => CHAMPS[Math.min(level, CHAMPS.length) - 1];
+/** 다음 왕관 동물까지 남은 도장 수 */
+export const toNextChamp = (album: StampAlbum) => Math.max(1, (album.champ + 1) * CHAMP_EVERY - album.items.length);
+
+export function stick(album: StampAlbum, item: AlbumItem, champ = album.champ): StampAlbum {
+  return { items: [...album.items.filter((x) => x.id !== item.id), item], champ };
+}
+export const unstick = (album: StampAlbum, id: string): StampAlbum => ({ ...album, items: album.items.filter((x) => x.id !== id) });
+
+/** 완료한 목표인데 앨범에 없는 도장 채우기 (앨범이 생기기 전에 받은 도장) */
+export function fillAlbum(album: StampAlbum, goals: { id: string; done: boolean; stamp?: StampKind; doneAt?: string; date: string }[]): StampAlbum {
+  const have = new Set(album.items.map((x) => x.id));
+  const add = goals.filter((g) => g.done && !have.has(g.id)).map((g) => ({ id: g.id, kind: g.stamp ?? 'dove' as const, day: g.doneAt ?? g.date }));
+  return add.length ? { ...album, items: [...album.items, ...add].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) } : album;
+}
+
+export function parseStampAlbum(raw: string | null): StampAlbum {
+  try {
+    const data = JSON.parse(raw ?? '{}') as { items?: unknown; champ?: unknown } | null;
+    const seen = new Set<string>();
+    const items = (Array.isArray(data?.items) ? data.items as (Partial<AlbumItem> | null)[] : []).flatMap((x) => {
+      if (!x || typeof x.id !== 'string' || !isStampKind(x.kind) || !isDayKey(x.day) || seen.has(x.id)) return [];
+      seen.add(x.id);
+      return [{ id: x.id, kind: x.kind, day: x.day }];
+    });
+    const champ = data?.champ;
+    return { items, champ: typeof champ === 'number' && Number.isInteger(champ) && champ >= 0 ? champ : 0 };
+  } catch {
+    return EMPTY_ALBUM;
   }
 }

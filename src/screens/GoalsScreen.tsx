@@ -3,11 +3,17 @@ import { AccessibilityInfo, Animated, AppState, FlatList, Platform, StyleSheet, 
 import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
-import { addToBook, fillBook, parseStampBook, rollStamp, STAMP_BOOK_KEY, type StampBook } from '../stamps';
+import {
+  addToBook, champAt, champDue, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, rollStamp, sectionDone, sectionOf,
+  STAMP_ALBUM_KEY, STAMP_BOOK_KEY, stick, unstick, type StampAlbum, type StampBook,
+} from '../stamps';
+import { parsePet, PET_KEY, visitPet, type Pet } from '../pet';
+import { PetRow } from '../components/PetRow';
+import { AlbumSheet } from '../components/AlbumSheet';
 import { useStampParty } from '../components/StampParty';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
-  addPractice, crownDue, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
+  addPractice, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
   PRACTICE_LOG_KEY, REMINDER_KEY, sessionSeconds, TIMER_KEY, DEFAULT_REMINDER, type PracticeLog, type Reminder, type RunningTimer,
 } from '../practice';
 import { askReminderPermission, syncReminders } from '../reminders';
@@ -54,9 +60,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [loaded, setLoaded] = useState(false);
   const [countIn, setCountIn] = useState<CountInSettings>(DEFAULT_COUNT_IN);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion); // 숨은 도장 등장 효과
   const [lastStamped, setLastStamped] = useState<string | null>(null);
   const [stampBook, setStampBook] = useState<StampBook>({}); // 찾은 숨은 도장 (비밀 도감)
+  const [album, setAlbum] = useState<StampAlbum>(EMPTY_ALBUM); // 받은 도장 전부
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const [pet, setPet] = useState<Pet>({ seen: 0 }); // 내 비둘기
   const { showDialog, dialogView } = useDialog();
   const auth = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -100,9 +108,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     Promise.all([
       loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
-      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook),
-    ]).then(([g, c, l, tm, r, tn, book]) => {
-      setStampBook(fillBook(book, g));
+      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook), loadSetting(STAMP_ALBUM_KEY, parseStampAlbum), loadSetting(PET_KEY, parsePet),
+    ]).then(([g, c, l, tm, r, tn, book, al, p]) => {
+      setStampBook(fillBook(book, g)); setAlbum(fillAlbum(al, g)); setPet(visitPet(p, dayKey(new Date())));
       setGoals(g); setCountIn(c); setLog(l); setReminder(r); setRig(tn);
       setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
       setLoaded(true);
@@ -133,6 +141,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     if (loaded) saveSetting(STAMP_BOOK_KEY, stampBook).catch(() => {});
   }, [stampBook, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(STAMP_ALBUM_KEY, album).catch(() => {});
+  }, [album, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(PET_KEY, pet).catch(() => {});
+  }, [pet, loaded]);
   // 타이머가 도는 동안 1초마다 화면 갱신 (시간 자체는 시작 시각으로 계산해서, 앱이 잠깐 꺼져도 정확함)
   useEffect(() => {
     if (!timer) return;
@@ -141,13 +155,15 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   }, [timer]);
   // 앱으로 돌아오면 '오늘' 날짜를 새로 (자정이 지났을 수 있음 → 연속 기록·알림 다시 계산)
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setNow(nowMs()); });
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { setNow(nowMs()); setPet((p) => visitPet(p, dayKey(new Date()))); } });
     return () => sub.remove();
   }, []);
 
   const today = dayKey(new Date(now));
   const days = useMemo(() => practiceDays(goals, log), [goals, log]);
   const streak = currentStreak(days, today);
+  // 내 비둘기가 자라는 날 수: 목표를 지워도 앨범에 남은 도장 날짜로 셈
+  const petDays = useMemo(() => new Set([...days, ...album.items.map((x) => x.day)]).size, [days, album]);
   const practicedToday = days.has(today);
   const openToday = goals.filter((g) => g.date === today && !g.done).length;
   // ⏰ 알림 다시 예약: 목표·기록·알림 설정·언어가 바뀌면 (잠깐 기다렸다가 한 번만)
@@ -199,6 +215,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   };
 
   const stopListening = () => { player.pause(); setSelectedId(null); };
+  const busy = !!recordingId || !!countingId;
+  const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion, busy, stopListening); // 숨은 도장 등장 효과
 
   // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
   const startRecording = async (goal: Goal) => {
@@ -294,10 +312,15 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
     const at = new Date();
-    const stamp = g?.stamp ?? rollStamp(at, crownDue(days, dayKey(at), stampBook.crown?.last)); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
-    if (g && !g.done && stamp !== 'dove') {
-      celebrate(stamp, !stampBook[stamp]);
-      if (!g.stamp) setStampBook((b) => addToBook(b, stamp, dayKey(at)));
+    if (!g) return;
+    const champ = g.stamp ? null : champDue(album); // 도장 50개마다 왕관 동물
+    const stamp = g.stamp ?? rollStamp(at, g.instrument, champ ? champAt(champ) : null); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
+    setAlbum((a) => (g.done ? unstick(a, id) : stick(a, { id, kind: stamp, day: dayKey(at) }, champ ?? a.champ)));
+    if (!g.done && stamp !== 'dove') {
+      const section = sectionOf(stamp);
+      const book = g.stamp ? stampBook : addToBook(stampBook, stamp, dayKey(at));
+      celebrate(stamp, !stampBook[stamp], !sectionDone(stampBook, section) && sectionDone(book, section) ? section : undefined);
+      setStampBook(book);
     }
     setGoals((prev) => prev.map((x) => {
       if (x.id !== id) return x;
@@ -408,7 +431,6 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     return postStats.stats[g.share.postId]?.likeCount ?? null;
   };
 
-  const busy = !!recordingId || !!countingId;
   const doneCount = goals.filter((g) => g.done).length;
 
   return (
@@ -426,6 +448,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 <View style={s.topRow}>
                   <CButton small label={streak > 0 ? `🔥 ${t('{n}일 연속', { n: streak })}` : `📅 ${t('연습 기록')}`}
                     accessibilityLabel={t('연습 기록 보기')} onPress={() => setRecordOpen(true)} color={streak > 0 ? colors.yellow : colors.card} shape={2} />
+                  <CButton small label={`📖 ${t('도장 앨범')}`} onPress={() => setAlbumOpen(true)} color={colors.card} />
                   {SHARING_ENABLED && <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
                     accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
                   {TONE_SUPPORTED && <CButton small label={`🎸 Rig${rig.on ? ' ON' : ''}`} accessibilityLabel="Rig"
@@ -436,6 +459,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 <CText style={s.sub}>
                   {goals.length > 0 ? t('도장 {done}개 / 목표 {total}개 · 오늘도 한 걸음씩!', { done: doneCount, total: goals.length }) : t('작은 목표 하나부터 시작해 봐요!')}
                 </CText>
+                {loaded && <PetRow pet={pet} days={petDays} today={today} reduceMotion={reduceMotion}
+                  onSeen={(stage) => setPet((p) => ({ seen: stage, visit: p.visit }))} />}
                 <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
                 <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />
                 {goals.length > 0 && <CText bold style={s.section}>📒 {t('내 목표')}</CText>}
@@ -468,7 +493,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         {SHARING_ENABLED && (
           <ShareSheet visible={shareOpen && !!shareGoal} goal={shareGoal} onClose={() => setShareOpen(false)} onSaved={saveShared} />
         )}
-        <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} book={stampBook} />
+        <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
+        <AlbumSheet visible={albumOpen} onClose={() => setAlbumOpen(false)} album={album} book={stampBook} titleOf={(id) => goals.find((g) => g.id === id)?.title}
+          reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}

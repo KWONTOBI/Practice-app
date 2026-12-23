@@ -115,7 +115,7 @@ Sharing — listening to players around the world and cheering their daily pract
 ```
 - No account or login is needed. All data is stored on the device only.
 - Microphone is used for practice recording and the tuner.
-- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), crowned dove (7/30/100-day practice streak), owl (11 pm-4 am, 1 in 5), Santa dove (Dec 25), New Year dove (Jan 1). Found stamps are listed at the bottom of the Practice log. Cosmetic only; no purchase, currency or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. All stamps are kept in Goals tab → Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
 - Notifications are optional (Settings ⚙️ → Practice reminder) and are local only.
 ```
 
@@ -126,5 +126,5 @@ Sharing — listening to players around the world and cheering their daily pract
   (심사용 Gmail 주소와 비밀번호는 여기 App Store Connect 화면에만 직접 적기 — 깃·채팅에 적지 않기)
 - Account deletion: Goals tab → 👤 (top right) → Delete account.
 - Microphone is used for practice recording and the tuner.
-- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), crowned dove (7/30/100-day practice streak), owl (11 pm-4 am, 1 in 5), Santa dove (Dec 25), New Year dove (Jan 1). Found stamps are listed at the bottom of the Practice log. Cosmetic only; no purchase, currency or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. All stamps are kept in Goals tab → Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
 ```

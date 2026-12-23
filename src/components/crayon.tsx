@@ -30,7 +30,8 @@ export function CButton({ label, onPress, onPressIn, color = colors.orange, text
   accessibilityLabel?: string; style?: StyleProp<ViewStyle>; shape?: number;
 }) {
   return (
-    <Pressable onPress={onPress} onPressIn={onPressIn} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+    // 웹은 onPress가 없으면 아주 짧은 톡(0.05초 미만)의 onPressIn을 무시해서, 빈 onPress라도 넣어 줌
+    <Pressable onPress={onPress ?? (() => {})} onPressIn={onPressIn} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         s.btn, wobbly(shape), { backgroundColor: color, opacity: disabled ? 0.4 : 1 },
