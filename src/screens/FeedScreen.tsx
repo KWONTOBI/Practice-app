@@ -610,7 +610,7 @@ export function FeedScreen({ active }: { active: boolean }) {
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
+  inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ web: 24, default: 8 }) },
   listPad: { paddingBottom: 40, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   topRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginBottom: 4 },
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },

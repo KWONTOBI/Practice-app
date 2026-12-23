@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ImageBackground, SafeAreaView, StyleSheet, View } from 'react-native';
+import { ImageBackground, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Gaegu_400Regular, Gaegu_700Bold } from '@expo-google-fonts/gaegu';
@@ -26,9 +27,12 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function App() {
   return (
-    <I18nProvider>
-      <Main />
-    </I18nProvider>
+    // 시계·홈 버튼 줄의 실제 높이를 재서 알려 줌 (안드로이드는 앱이 그 밑까지 그려져서 직접 비켜야 함)
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <I18nProvider>
+        <Main />
+      </I18nProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -72,17 +76,18 @@ function Main() {
     <ShareProvider>
     <LibraryProvider>
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg} imageStyle={s.paperTile}>
-      {/* SafeAreaView는 여백(padding)을 자기 값으로 덮어써서, 여백은 각 화면 안쪽에 줌 */}
+      {/* 위(시계·배터리)와 아래(홈 버튼·손짓 줄)를 비켜서 그림. 화면마다의 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
         <StatusBar style="dark" />
         {/* 넓은 화면(아이패드·맥)에서는 가운데 기둥 안에만 내용을 그림 */}
-        <View style={s.column}>
+        {/* 안드로이드는 키보드가 화면을 그냥 덮으므로, 키보드 높이만큼 내용을 줄임 (아래 탭은 키보드 뒤에 둠) */}
+        <KeyboardAvoidingView style={s.column} behavior="padding" enabled={Platform.OS === 'android'}>
         <View style={screen('goals')}><GoalsScreen active={tab === 'goals'} onShowOnboarding={() => setOnboarding(true)} /></View>
         <View style={screen('tuner')}><TunerScreen active={tab === 'tuner'} /></View>
         <View style={screen('metronome')}><MetronomeScreen settings={metro} onChange={setMetro} engine={engine} /></View>
         <View style={screen('player')}><PlayerScreen metro={metro} onMetro={setMetro} engine={engine} /></View>
         {SHARING_ENABLED && <View style={screen('feed')}><FeedScreen active={tab === 'feed'} /></View>}
-        </View>
+        </KeyboardAvoidingView>
         <Tabs value={tab} onChange={setTab} metronomeOn={engine.running} />
         <Onboarding visible={onboarding} onDone={finishOnboarding} />
       </SafeAreaView>

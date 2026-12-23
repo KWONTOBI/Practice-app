@@ -2,10 +2,22 @@
 import { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
 const WEB = Platform.OS === 'web';
+
+/** 안드로이드에서는 창이 화면 전체를 덮으므로 시계·홈 버튼 줄을 비켜 줌. 아이폰 시트와 웹 창은 이미 비켜 있음 */
+function Frame({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'android') return <>{children}</>;
+  // 창(Modal)은 앱과 따로 떠 있어서 높이를 다시 재야 함
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.paper }}>{children}</SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
 
 export function Sheet({ visible, onClose, title, children, overlay }: {
   visible: boolean; onClose: () => void; title: string; children: ReactNode; overlay?: ReactNode;
@@ -14,7 +26,8 @@ export function Sheet({ visible, onClose, title, children, overlay }: {
   return (
     <Modal visible={visible} animationType={WEB ? 'fade' : 'slide'} presentationStyle={WEB ? undefined : 'pageSheet'} onRequestClose={onClose}
       transparent={WEB}>
-      <KeyboardAvoidingView style={s.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Frame>
+      <KeyboardAvoidingView style={s.backdrop} behavior={WEB ? undefined : 'padding'}>
         <View style={s.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" style={WEB ? { flexGrow: 0 } : undefined} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
             <View style={s.head}>
@@ -26,6 +39,7 @@ export function Sheet({ visible, onClose, title, children, overlay }: {
         </View>
         {overlay}
       </KeyboardAvoidingView>
+      </Frame>
     </Modal>
   );
 }

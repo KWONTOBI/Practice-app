@@ -464,7 +464,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 }
 
 const s = StyleSheet.create({
-  inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ ios: 8, android: 40, default: 24 }) },
+  inner: { flex: 1, paddingHorizontal: 16, paddingTop: Platform.select({ web: 24, default: 8 }) },
   // alignSelf: 글자 길이만큼만 기울여야 넓은 화면에서 아래 줄과 겹치지 않음
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },
   // 긴 닉네임이면 다음 줄로 넘어감 (연습 기록 버튼이 화면 밖으로 밀려나지 않게)
