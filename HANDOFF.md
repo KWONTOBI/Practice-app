@@ -332,3 +332,11 @@
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
 npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh / 서버 SQL: bash supabase/tests/run.sh)
 나눔 켜고 실행: .env에 EXPO_PUBLIC_SHARING=on 추가 (EAS 빌드는 eas.json env 또는 EAS 환경 변수 — 출시 때만)
+
+### 💻 새 맥(또는 macOS 재설치 뒤) 다시 세팅하기
+코드는 전부 GitHub 작업 브랜치에 있음. `main`은 예전 버전이라 **꼭 `-b`로 작업 브랜치를 받을 것**.
+1. Node.js(LTS)를 nodejs.org에서 설치. git은 `xcode-select --install`
+2. `cd ~ && git clone -b claude/magical-bardeen-0cxqer https://github.com/KWONTOBI/Practice-app.git`
+3. `cd ~/Practice-app && npm ci` (package-lock.json에 적힌 그대로 설치)
+4. `.env` 다시 만들기: `cp .env.example .env` → Supabase 대시보드에서 주소와 publishable 키만 복사해 넣기 (`.env`는 깃에 없음)
+5. `npx eas-cli@latest login` → 아이폰 개발용 빌드 (서명 키는 EAS에 있어서 맥에서 옮길 것 없음)
