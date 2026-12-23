@@ -1,5 +1,6 @@
 import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
 import {
+  inkInfo, INKS, parseInk, pickInk, rollInk, SECRET_INKS,
   addToBook, champAt, champDue, CHUSEOK, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, pickStamp, sectionDone, SEOLLAL, STAMP_SECTIONS,
   stick, toNextChamp, unstick, type StampAlbum,
 } from './stamps.ts';
@@ -127,6 +128,23 @@ assert.equal(DETAIL_MAX, 100);
   assert.equal(SEOLLAL.length, 25); assert.equal(CHUSEOK.length, 25);
   for (const d of SEOLLAL) assert.equal(lunar(d), '1/1', d);
   for (const d of CHUSEOK) assert.equal(lunar(d), '8/15', d);
+}
+// 도장 색: 8번에 1번 비밀 색(4가지 똑같이), 나머지는 고른 색
+{
+  const N = 320_000, c: Record<string, number> = {};
+  for (let i = 0; i < N; i++) { const k = pickInk((i + 0.5) / N, 'blue'); c[k] = (c[k] ?? 0) + 1; }
+  assert.deepEqual(c, { black: N / 32, yellow: N / 32, mint: N / 32, silver: N / 32, blue: N * 7 / 8 });
+  assert.equal(rollInk('green', { stamp: 'dove', ink: 'black' }), 'black', '비밀 색은 다시 찍어도 그대로');
+  for (let i = 0; i < 200; i++) assert.equal(rollInk('green', { stamp: 'dove', ink: 'red' }), 'green', '다시 찍어서 비밀 색을 노릴 수 없음');
+  assert.equal(inkInfo().color, '#E4572E');
+  assert.equal(parseInk('"purple"'), 'purple');
+  for (const bad of [null, '', '{', '"black"', '"x"', '3']) assert.equal(parseInk(bad), 'red', '비밀 색은 고를 수 없음');
+  const g = { id: '1', title: 'x', type: '릭', instrument: '드럼', visibility: '나만', done: true, date: '2026-06-01', stamp: 'dove' };
+  assert.equal(parseGoals(JSON.stringify([{ ...g, ink: 'black' }]))[0].ink, 'black');
+  assert.equal(parseGoals(JSON.stringify([{ ...g, ink: '#000' }]))[0].ink, undefined);
+  const al = fillAlbum(EMPTY_ALBUM, [{ id: '1', done: true, date: '2026-06-01', ink: 'mint' }]);
+  assert.deepEqual(parseStampAlbum(JSON.stringify(al)), al); assert.equal(al.items[0].ink, 'mint');
+  assert.equal(new Set([...INKS, ...SECRET_INKS].map((x) => x.color)).size, 10);
 }
 // 도장 앨범과 왕관 동물
 {

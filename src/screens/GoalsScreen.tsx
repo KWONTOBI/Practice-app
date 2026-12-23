@@ -4,8 +4,8 @@ import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync,
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import {
-  addToBook, champAt, champDue, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, rollStamp, sectionDone, sectionOf,
-  STAMP_ALBUM_KEY, STAMP_BOOK_KEY, stick, unstick, type StampAlbum, type StampBook,
+  addToBook, champAt, champDue, EMPTY_ALBUM, fillAlbum, fillBook, INK_KEY, parseInk, parseStampAlbum, parseStampBook, rollInk, rollStamp, sectionDone, sectionOf,
+  STAMP_ALBUM_KEY, STAMP_BOOK_KEY, stick, unstick, type InkChoice, type StampAlbum, type StampBook,
 } from '../stamps';
 import { parsePet, PET_KEY, visitPet, type Pet } from '../pet';
 import { PetRow } from '../components/PetRow';
@@ -63,6 +63,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [lastStamped, setLastStamped] = useState<string | null>(null);
   const [stampBook, setStampBook] = useState<StampBook>({}); // 찾은 숨은 도장 (비밀 도감)
   const [album, setAlbum] = useState<StampAlbum>(EMPTY_ALBUM); // 받은 도장 전부
+  const [ink, setInk] = useState<InkChoice>('red'); // 설정에서 고른 도장 색
   const [albumOpen, setAlbumOpen] = useState(false);
   const [pet, setPet] = useState<Pet>({ seen: 0 }); // 내 비둘기
   const { showDialog, dialogView } = useDialog();
@@ -108,8 +109,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     Promise.all([
       loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
-      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook), loadSetting(STAMP_ALBUM_KEY, parseStampAlbum), loadSetting(PET_KEY, parsePet),
-    ]).then(([g, c, l, tm, r, tn, book, al, p]) => {
+      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook), loadSetting(STAMP_ALBUM_KEY, parseStampAlbum), loadSetting(PET_KEY, parsePet), loadSetting(INK_KEY, parseInk),
+    ]).then(([g, c, l, tm, r, tn, book, al, p, inkChoice]) => {
+      setInk(inkChoice);
       setStampBook(fillBook(book, g)); setAlbum(fillAlbum(al, g)); setPet(visitPet(p, dayKey(new Date())));
       setGoals(g); setCountIn(c); setLog(l); setReminder(r); setRig(tn);
       setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
@@ -308,6 +310,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const addGoal = (g: Goal) => setGoals((prev) => [g, ...prev]);
   const rename = (id: string, title: string) => setGoals((prev) => renameGoal(prev, id, title));
+  const changeInk = (next: InkChoice) => { setInk(next); saveSetting(INK_KEY, next).catch(() => {}); };
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
@@ -315,17 +318,18 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     if (!g) return;
     const champ = g.stamp ? null : champDue(album); // 도장 50개마다 왕관 동물
     const stamp = g.stamp ?? rollStamp(at, g.instrument, champ ? champAt(champ) : null); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
-    setAlbum((a) => (g.done ? unstick(a, id) : stick(a, { id, kind: stamp, day: dayKey(at) }, champ ?? a.champ)));
+    const stampInk = rollInk(ink, g); // 도장 색: 고른 색, 가끔 비밀 색
+    setAlbum((a) => (g.done ? unstick(a, id) : stick(a, { id, kind: stamp, day: dayKey(at), ink: stampInk }, champ ?? a.champ)));
     if (!g.done && stamp !== 'dove') {
       const section = sectionOf(stamp);
       const book = g.stamp ? stampBook : addToBook(stampBook, stamp, dayKey(at));
-      celebrate(stamp, !stampBook[stamp], !sectionDone(stampBook, section) && sectionDone(book, section) ? section : undefined);
+      celebrate(stamp, stampInk, !stampBook[stamp], !sectionDone(stampBook, section) && sectionDone(book, section) ? section : undefined);
       setStampBook(book);
     }
     setGoals((prev) => prev.map((x) => {
       if (x.id !== id) return x;
       if (x.done) { const { doneAt: _drop, ...rest } = x; return { ...rest, done: false }; }
-      return { ...x, done: true, stamp, doneAt: dayKey(at) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
+      return { ...x, done: true, stamp, ink: stampInk, doneAt: dayKey(at) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
     }));
   };
   // 폰에서 목표 지우기 (녹음 파일도). 연습한 시간은 기록에 남김
@@ -494,12 +498,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
           <ShareSheet visible={shareOpen && !!shareGoal} goal={shareGoal} onClose={() => setShareOpen(false)} onSaved={saveShared} />
         )}
         <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
-        <AlbumSheet visible={albumOpen} onClose={() => setAlbumOpen(false)} album={album} book={stampBook} titleOf={(id) => goals.find((g) => g.id === id)?.title}
+        <AlbumSheet visible={albumOpen} onClose={() => setAlbumOpen(false)} album={album} book={stampBook} ink={ink} titleOf={(id) => goals.find((g) => g.id === id)?.title}
           reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
-          reminder={reminder} onReminderChange={changeReminder}
+          reminder={reminder} onReminderChange={changeReminder} ink={ink} onInkChange={changeInk}
           onShowOnboarding={() => {
             // 창 두 개를 겹쳐 띄우면 아이폰에서 안 열려서, 설정 창이 닫힌 뒤에 안내를 띄움
             setSettingsOpen(false);

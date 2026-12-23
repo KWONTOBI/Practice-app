@@ -109,6 +109,46 @@ export function pickStamp(dice: readonly [number, number, number], now: Date, in
 export const rollStamp = (now: Date, instrument: string, champ: HiddenStamp | null) =>
   pickStamp([Math.random(), Math.random(), Math.random()], now, instrument, champ);
 
+// ── 도장 잉크 색 ──
+/** 설정에서 고를 수 있는 색 */
+export const INKS = [
+  { id: 'red', color: '#E4572E', name: msg('빨강') },
+  { id: 'blue', color: '#2F6FDB', name: msg('파랑') },
+  { id: 'green', color: '#2E9E4F', name: msg('초록') },
+  { id: 'purple', color: '#8B4FD9', name: msg('보라') },
+  { id: 'pink', color: '#E8558A', name: msg('분홍') },
+  { id: 'brown', color: '#8A5A33', name: msg('갈색') },
+] as const;
+/** 고를 수 없고 가끔 저절로 나오는 색. 모두 합쳐 SECRET_INK_ODDS번에 1번 */
+export const SECRET_INKS = [
+  { id: 'black', color: '#262626', name: msg('검정') },
+  { id: 'yellow', color: '#EDB200', name: msg('노랑') },
+  { id: 'mint', color: '#12B5A6', name: msg('민트') },
+  { id: 'silver', color: '#8F9BA8', name: msg('은색') },
+] as const;
+export const SECRET_INK_ODDS = 8;
+export type InkChoice = (typeof INKS)[number]['id'];
+export type Ink = InkChoice | (typeof SECRET_INKS)[number]['id'];
+const ALL_INKS: readonly { id: Ink; color: string; name: Msg }[] = [...INKS, ...SECRET_INKS];
+export const isInk = (v: unknown): v is Ink => ALL_INKS.some((x) => x.id === v);
+export const isSecretInk = (v: unknown) => SECRET_INKS.some((x) => x.id === v);
+/** 색이 저장되지 않은 옛 도장은 빨강 */
+export const inkInfo = (ink: Ink = 'red') => ALL_INKS.find((x) => x.id === ink)!;
+export const INK_KEY = 'practice-app/stamp-ink/v1';
+export function parseInk(raw: string | null): InkChoice {
+  try {
+    const v: unknown = JSON.parse(raw ?? 'null');
+    return INKS.find((x) => x.id === v)?.id ?? 'red';
+  } catch {
+    return 'red';
+  }
+}
+/** dice: 0 이상 1 미만의 무작위 수 */
+export const pickInk = (dice: number, choice: InkChoice): Ink => SECRET_INKS[Math.floor(dice * SECRET_INK_ODDS * SECRET_INKS.length)]?.id ?? choice;
+/** 처음 찍을 때만 비밀 색을 뽑음. 다시 찍으면 비밀 색은 그대로, 보통 색은 지금 고른 색으로 */
+export const rollInk = (choice: InkChoice, before?: { stamp?: StampKind; ink?: Ink }): Ink =>
+  before?.stamp ? (before.ink && isSecretInk(before.ink) ? before.ink : choice) : pickInk(Math.random(), choice);
+
 // ── 비밀 도감: 찾은 도장 기록 (목표를 지워도 남음) ──
 export const STAMP_BOOK_KEY = 'practice-app/stamp-book/v1';
 export type StampBook = Partial<Record<HiddenStamp, { first: string; last: string; n: number }>>; // 처음·마지막 받은 날, 받은 횟수
@@ -149,7 +189,7 @@ export function parseStampBook(raw: string | null): StampBook {
 
 // ── 도장 앨범: 받은 도장을 날짜순으로 모두 모음 (목표를 지워도 남음) ──
 export const STAMP_ALBUM_KEY = 'practice-app/stamp-album/v1';
-export type AlbumItem = { id: string; kind: StampKind; day: string }; // id: 목표 id
+export type AlbumItem = { id: string; kind: StampKind; day: string; ink?: Ink }; // id: 목표 id
 export type StampAlbum = { items: AlbumItem[]; champ: number }; // champ: 지금까지 받은 왕관 동물 단계 (1 = 50개)
 export const EMPTY_ALBUM: StampAlbum = { items: [], champ: 0 };
 
@@ -169,9 +209,9 @@ export function stick(album: StampAlbum, item: AlbumItem, champ = album.champ): 
 export const unstick = (album: StampAlbum, id: string): StampAlbum => ({ ...album, items: album.items.filter((x) => x.id !== id) });
 
 /** 완료한 목표인데 앨범에 없는 도장 채우기 (앨범이 생기기 전에 받은 도장) */
-export function fillAlbum(album: StampAlbum, goals: { id: string; done: boolean; stamp?: StampKind; doneAt?: string; date: string }[]): StampAlbum {
+export function fillAlbum(album: StampAlbum, goals: { id: string; done: boolean; stamp?: StampKind; ink?: Ink; doneAt?: string; date: string }[]): StampAlbum {
   const have = new Set(album.items.map((x) => x.id));
-  const add = goals.filter((g) => g.done && !have.has(g.id)).map((g) => ({ id: g.id, kind: g.stamp ?? 'dove' as const, day: g.doneAt ?? g.date }));
+  const add = goals.filter((g) => g.done && !have.has(g.id)).map((g) => ({ id: g.id, kind: g.stamp ?? 'dove' as const, day: g.doneAt ?? g.date, ...(g.ink && { ink: g.ink }) }));
   return add.length ? { ...album, items: [...album.items, ...add].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) } : album;
 }
 
@@ -182,7 +222,7 @@ export function parseStampAlbum(raw: string | null): StampAlbum {
     const items = (Array.isArray(data?.items) ? data.items as (Partial<AlbumItem> | null)[] : []).flatMap((x) => {
       if (!x || typeof x.id !== 'string' || !isStampKind(x.kind) || !isDayKey(x.day) || seen.has(x.id)) return [];
       seen.add(x.id);
-      return [{ id: x.id, kind: x.kind, day: x.day }];
+      return [{ id: x.id, kind: x.kind, day: x.day, ...(isInk(x.ink) && { ink: x.ink }) }];
     });
     const champ = data?.champ;
     return { items, champ: typeof champ === 'number' && Number.isInteger(champ) && champ >= 0 ? champ : 0 };

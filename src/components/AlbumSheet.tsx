@@ -5,7 +5,7 @@ import { Sheet } from './Sheet';
 import { Concert } from './Concert';
 import { CButton, CrayonBox, CText } from './crayon';
 import { STAMP_SIZE, StampFace } from './Stamp';
-import { CHAMP_EVERY, HIDDEN_STAMPS, sectionDone, STAMP_SECTIONS, stampName, toNextChamp, type StampAlbum, type StampBook, type StampSection } from '../stamps';
+import { CHAMP_EVERY, HIDDEN_STAMPS, sectionDone, STAMP_SECTIONS, stampName, toNextChamp, type InkChoice, type StampAlbum, type StampBook, type StampSection } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -13,8 +13,8 @@ const PER_PAGE = 12;
 /** 긴 한국어 이름이 '비/둘기'처럼 끊기지 않게 마지막 낱말 앞에서 줄바꿈 */
 const twoLines = (name: string) => (/[가-힣]/.test(name) && name.length > 8 ? name.replace(/ (?=\S+$)/, '\n') : name);
 
-export function AlbumSheet({ visible, onClose, album, book, titleOf, reduceMotion, canPlay, onPlay }: {
-  visible: boolean; onClose: () => void; album: StampAlbum; book: StampBook; titleOf: (goalId: string) => string | undefined; reduceMotion: boolean;
+export function AlbumSheet({ visible, onClose, album, book, ink, titleOf, reduceMotion, canPlay, onPlay }: {
+  visible: boolean; onClose: () => void; album: StampAlbum; book: StampBook; ink: InkChoice; titleOf: (goalId: string) => string | undefined; reduceMotion: boolean;
   canPlay: boolean; onPlay: () => void; // 녹음 중에는 공연 소리를 내지 않음
 }) {
   const { t } = useI18n();
@@ -56,7 +56,7 @@ export function AlbumSheet({ visible, onClose, album, book, titleOf, reduceMotio
               const name = it && it.kind !== 'dove' ? t(stampName(it.kind)) : '';
               return (
                 <View key={it?.id ?? i} style={s.cell} accessible={!!it} accessibilityLabel={it && [it.day, name, title].filter(Boolean).join(' · ')}>
-                  {it ? <View style={{ transform: [{ rotate: `${((i * 7) % 5) * 5 - 10}deg` }] }}><StampFace kind={it.kind} /></View> : <View style={s.slot} />}
+                  {it ? <View style={{ transform: [{ rotate: `${((i * 7) % 5) * 5 - 10}deg` }] }}><StampFace kind={it.kind} ink={it.ink} /></View> : <View style={s.slot} />}
                   <CText style={s.day}>{it ? it.day.slice(2).replaceAll('-', '.') : ' '}</CText>
                   <CText style={s.goal} numberOfLines={1}>{title ?? ' '}</CText>
                 </View>
@@ -72,13 +72,13 @@ export function AlbumSheet({ visible, onClose, album, book, titleOf, reduceMotio
           )}
         </CrayonBox>
       ) : (
-        <Book book={book} onShow={canPlay ? (x) => { onPlay(); setShow(x); } : undefined} />
+        <Book book={book} ink={ink} onShow={canPlay ? (x) => { onPlay(); setShow(x); } : undefined} />
       )}
     </Sheet>
   );
 }
 
-function Book({ book, onShow }: { book: StampBook; onShow?: (section: StampSection) => void }) {
+function Book({ book, ink, onShow }: { book: StampBook; ink: InkChoice; onShow?: (section: StampSection) => void }) {
   const { t } = useI18n();
   const left = HIDDEN_STAMPS.filter((x) => !book[x.kind]).length;
   return (
@@ -91,7 +91,7 @@ function Book({ book, onShow }: { book: StampBook; onShow?: (section: StampSecti
               const got = book[kind];
               return (
                 <View key={kind} style={s.cell} accessible accessibilityLabel={got ? `${t(name)} ×${got.n} · ${got.first}` : t('아직 못 찾은 도장')}>
-                  {got ? <StampFace kind={kind} /> : <View style={s.slot}><CText bold style={s.q}>?</CText></View>}
+                  {got ? <StampFace kind={kind} ink={ink} /> : <View style={s.slot}><CText bold style={s.q}>?</CText></View>}
                   <CText bold style={s.name}>{got ? twoLines(t(name)) : '???'}</CText>
                   <CText style={s.day}>{got ? `×${got.n}` : ' '}</CText>
                 </View>

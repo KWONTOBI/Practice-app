@@ -1,9 +1,9 @@
 // "일일연습 완료!" 도장: 비둘기 그림 + peace 글자. 가끔 숨은 도장(src/stamps.ts). 완료하면 쾅! 찍히는 애니메이션, 아직이면 점선 동그라미.
-// 그림(assets/stamp-*.png)은 검은 그림이고, tintColor로 빨간 도장 색을 입힘 (황금 비둘기는 금색).
+// 그림(assets/stamp-*.png)은 검은 그림이고, tintColor로 잉크 색을 입힘 (색은 src/stamps.ts, 황금 비둘기는 늘 금색).
 import { useEffect, useState } from 'react';
 import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
 import { CText } from './crayon';
-import { stampName, type StampKind } from '../stamps';
+import { inkInfo, stampName, type Ink, type StampKind } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -40,9 +40,9 @@ export const STAMP_ART: Record<StampKind, number> = {
 };
 
 /** 도장 모양만 (움직임 없음). 도감에서도 씀 */
-export function StampFace({ kind }: { kind: StampKind }) {
+export function StampFace({ kind, ink: inkId }: { kind: StampKind; ink?: Ink }) {
   const gold = kind === 'golden';
-  const ink = gold ? GOLD : colors.red;
+  const ink = gold ? GOLD : inkInfo(inkId).color;
   return (
     <View style={[s.circle, s.stamp, { borderColor: ink }, gold && s.gold]}>
       <View style={[s.inner, { borderColor: ink }]}>
@@ -54,7 +54,7 @@ export function StampFace({ kind }: { kind: StampKind }) {
   );
 }
 
-export function Stamp({ done, kind = 'dove', animate, reduceMotion }: { done: boolean; kind?: StampKind; animate: boolean; reduceMotion: boolean }) {
+export function Stamp({ done, kind = 'dove', ink, animate, reduceMotion }: { done: boolean; kind?: StampKind; ink?: Ink; animate: boolean; reduceMotion: boolean }) {
   const { t } = useI18n();
   const [v] = useState(() => new Animated.Value(animate && !reduceMotion ? 0 : 1));
   useEffect(() => {
@@ -73,9 +73,9 @@ export function Stamp({ done, kind = 'dove', animate, reduceMotion }: { done: bo
   }
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] });
   return (
-    <Animated.View accessibilityLabel={t('일일연습 완료 도장') + (kind === 'dove' ? '' : `: ${t(stampName(kind))}`)}
+    <Animated.View accessibilityLabel={t('일일연습 완료 도장') + (kind === 'dove' ? '' : `: ${t(stampName(kind))}`) + (ink && ink !== 'red' && kind !== 'golden' ? ` (${t(inkInfo(ink).name)})` : '')}
       style={{ opacity: v, transform: [{ scale }, { rotate: '-14deg' }] }}>
-      <StampFace kind={kind} />
+      <StampFace kind={kind} ink={ink} />
     </Animated.View>
   );
 }

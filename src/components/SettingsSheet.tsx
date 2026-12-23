@@ -1,9 +1,11 @@
-// ⚙️ 설정 창: 🔌 소리 장치, 언어 고르기 (폰 언어 따라가기 + 14개 언어), ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
+// ⚙️ 설정 창: 🔌 소리 장치, 언어 고르기 (폰 언어 따라가기 + 14개 언어), 도장 색, ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
 import { LEGAL_URLS, PURPOSE } from '../onboarding';
 import { DeviceBox } from './DeviceBox';
 import { Sheet } from './Sheet';
+import { StampFace } from './Stamp';
+import { INKS, type InkChoice } from '../stamps';
 import { colors, crayonPalette, wobbly } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { LangChoice, LANGUAGES, languageName } from '../i18n/languages';
@@ -16,8 +18,9 @@ const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m
 
 export const APP_NAME = 'Practice and peace';
 
-export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange }: {
+export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange, ink, onInkChange }: {
   visible: boolean; onClose: () => void; onShowOnboarding: () => void; reminder: Reminder; onReminderChange: (r: Reminder) => void;
+  ink: InkChoice; onInkChange: (ink: InkChoice) => void;
 }) {
   const { t, choice, setChoice, deviceLang } = useI18n();
   const options: { id: LangChoice; label: string }[] = [
@@ -46,6 +49,23 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           })}
         </View>
         <CText style={s.note}>{t('번역은 아직 다듬는 중이에요. 어색한 말이 있으면 알려 주세요.')}</CText>
+      </CrayonBox>
+
+      <CrayonBox color={colors.card} shadow={colors.red} shape={1} style={s.gap}>
+        <CText bold style={s.h2} accessibilityRole="header">🎨 {t('도장 색')}</CText>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('도장 색')} style={s.inks}>
+          {INKS.map((x, i) => {
+            const on = x.id === ink;
+            return (
+              <Pressable key={x.id} onPress={() => onInkChange(x.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t(x.name)}
+                style={({ pressed }) => [s.ink, wobbly(i), on && s.inkOn, pressed && { transform: [{ scale: 0.95 }] }]}>
+                <StampFace kind="dove" ink={x.id} />
+                <CText bold={on} style={s.inkName}>{on ? '✓ ' : ''}{t(x.name)}</CText>
+              </Pressable>
+            );
+          })}
+        </View>
+        <CText style={s.note}>{t('앞으로 찍는 도장부터 이 색으로 찍혀요. 가끔은 여기에 없는 비밀 색도 나와요!')}</CText>
       </CrayonBox>
 
       {REMINDERS_SUPPORTED && (
@@ -121,6 +141,10 @@ const s = StyleSheet.create({
     borderWidth: 2, borderColor: colors.inkSoft, borderStyle: 'dashed', backgroundColor: '#fff' },
   mark: { fontSize: 16, width: 18, fontFamily: undefined },
   label: { fontSize: 19, flexShrink: 1 },
+  inks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  ink: { width: 96, alignItems: 'center', paddingVertical: 8, borderWidth: 2, borderColor: 'transparent' },
+  inkOn: { borderColor: colors.ink, backgroundColor: '#FFF0B8' },
+  inkName: { fontSize: 17, marginTop: 4 },
   note: { fontSize: 15, color: colors.inkSoft, marginTop: 10, lineHeight: 19 },
   gap: { marginTop: 18 },
   btn: { marginTop: 10 },

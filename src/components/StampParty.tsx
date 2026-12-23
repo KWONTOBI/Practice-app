@@ -6,7 +6,7 @@ import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, useWindowDim
 import { CText } from './crayon';
 import { STAMP_ART, StampFace } from './Stamp';
 import { Concert } from './Concert';
-import { CHAMPS, stampName, type HiddenStamp, type StampSection } from '../stamps';
+import { CHAMPS, stampName, type HiddenStamp, type Ink, type StampSection } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -36,11 +36,11 @@ const rainOf = (kind: HiddenStamp): Rain | null => (CHAMPS.includes(kind) ? { em
 const shakeOf = (kind: HiddenStamp) => (kind === 'monster' ? 12 : CHAMPS.indexOf(kind) > 0 ? 3 + CHAMPS.indexOf(kind) * 2 : 0);
 const PIECES = 18;
 type Piece = { emoji: string; x: number; delay: number; sway: number; size: number };
-type Party = { id: number; kind: HiddenStamp; isNew: boolean; finished?: StampSection; up?: boolean; pieces: Piece[] };
+type Party = { id: number; kind: HiddenStamp; ink: Ink; isNew: boolean; finished?: StampSection; up?: boolean; pieces: Piece[] };
 
 let nextId = 0;
-const makeParty = (kind: HiddenStamp, isNew: boolean, finished?: StampSection): Party => ({
-  id: ++nextId, kind, isNew, finished, up: rainOf(kind)?.up,
+const makeParty = (kind: HiddenStamp, ink: Ink, isNew: boolean, finished?: StampSection): Party => ({
+  id: ++nextId, kind, ink, isNew, finished, up: rainOf(kind)?.up,
   pieces: (rainOf(kind) ? Array.from({ length: PIECES }) : []).map((_, i) => ({
     emoji: rainOf(kind)!.emoji[i % rainOf(kind)!.emoji.length],
     x: ((i + Math.random()) / PIECES) * 0.94, delay: Math.random() * 0.4, sway: (Math.random() - 0.5) * 80, size: 22 + Math.random() * 16,
@@ -52,9 +52,9 @@ export function useStampParty(reduceMotion: boolean, busy: boolean, onConcert: (
   const [party, setParty] = useState<Party | null>(null);
   const [concert, setConcert] = useState<StampSection | null>(null);
   const [shake] = useState(() => new Animated.Value(0));
-  const celebrate = (kind: HiddenStamp, isNew: boolean, finished?: StampSection) => {
+  const celebrate = (kind: HiddenStamp, ink: Ink, isNew: boolean, finished?: StampSection) => {
     if (reduceMotion && !isNew) return;
-    setParty(makeParty(kind, isNew, finished));
+    setParty(makeParty(kind, ink, isNew, finished));
     const power = shakeOf(kind);
     if (!power || reduceMotion) return;
     // 쿵, 쿵, 쿵 (점점 작게)
@@ -82,7 +82,7 @@ function PartyView({ party, still, onDone }: { party: Party; still: boolean; onD
   const { t } = useI18n();
   const { width, height } = useWindowDimensions();
   const [v] = useState(() => new Animated.Value(0));
-  const { kind, isNew, pieces, up } = party;
+  const { kind, ink, isNew, pieces, up } = party;
   const name = t(stampName(kind));
   const news = isNew ? `${t('새 도장을 찾았어요!')} ${name}` : null;
 
@@ -122,7 +122,7 @@ function PartyView({ party, still, onDone }: { party: Party; still: boolean; onD
       })}
       {news && (
         <View style={s.banner}>
-          <StampFace kind={kind} />
+          <StampFace kind={kind} ink={ink} />
           <View style={{ flexShrink: 1 }}>
             <CText bold style={s.title}>{t('새 도장을 찾았어요!')}</CText>
             <CText bold style={s.name}>{name}</CText>
