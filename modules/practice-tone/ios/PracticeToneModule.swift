@@ -6,6 +6,7 @@
 // - 함수는 모두 이 모듈 전용 줄(queue)에서 차례로: 불러오기가 오래 걸려도 다른 Expo 모듈을 막지 않음
 import AudioToolbox
 import AVFoundation
+import CoreAudioKit  // AUv3 효과 화면 열기(requestViewController)가 여기에 들어 있음
 import ExpoModulesCore
 import UIKit
 
