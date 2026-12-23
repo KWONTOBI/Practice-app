@@ -17,7 +17,7 @@
 ## 🇰🇷 한국어
 **부제 (30자)**: 연습 목표 선언, 연속 기록 쌓기
 
-**프로모션 문구 (170자)**: 오늘 무엇을 연습할지 선언하고, 타이머로 시간을 재고, 도장을 모아 연속 기록을 이어 가세요. 처음 녹음과 지금을 나란히 들으면 실력이 는 게 들려요. 튜너·메트로놈·구간 반복 플레이어도 함께!
+**프로모션 문구 (170자)**: 오늘 무엇을 연습할지 선언하고, 타이머로 시간을 재고, 앨범에 도장을 모으며 연속 기록을 이어 가세요. 처음 녹음과 지금을 나란히 들으면 실력이 는 게 들려요. 튜너·메트로놈·구간 반복 플레이어도 함께!
 
 **키워드 (100자)**: 연습,악기,기타,베이스,드럼,피아노,보컬,튜너,메트로놈,구간반복,연주,음악,연습일지,녹음,타이머,연속기록
 
@@ -29,13 +29,22 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 교재·앨범·곡·릭 중에서 오늘 연습할 것을 정하고 선언하세요. 선언은 스스로에게 강한 동기가 돼요.
 
 🎙️ 카운트인 후 녹음
-메트로놈이 4박 또는 8박을 세어 준 뒤 녹음이 시작돼요. 다 하면 "일일연습 완료!" 도장!
+메트로놈이 1~2마디를 세어 준 뒤 녹음이 시작돼요. 녹음하는 동안 메트로놈을 계속 들을 수도 있어요. 다 하면 "일일연습 완료!" 도장!
+
+📖 도장 앨범
+받은 도장은 앨범에 차곡차곡 모여요. 도장 색도 고를 수 있어요. 가끔은 평소와 다른 도장이 찍히기도 해요!
+
+🐣 내 비둘기
+연습한 날이 쌓이면 자라는 작은 친구. 며칠 쉬어도 작아지지 않고 기다려 줘요.
 
 🎸 튜너
-기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을. 귀로 맞추는 기준음은 줄 튕기기·사인파·바이올린·더블베이스 소리 중에 골라요.
+기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을. 귀로 맞추는 기준음은 줄 튕기기·오르간·바이올린·더블베이스 소리 중에 골라요.
 
 🥁 메트로놈
 30~300 BPM, 다양한 박자와 잇단음, 소리 4종, 탭 템포.
+
+🎛 Rig
+가지고 있는 NAM 앰프 모델과 IR 파일을 불러와 그 소리로 연습하고 녹음하세요. 아이폰·아이패드에서는 AUv3 효과 앱도 함께 쓸 수 있어요. 유선 이어폰과 오디오 인터페이스를 추천해요.
 
 🎧 연습 플레이어
 노래 파일을 불러와 A-B 구간 반복, 50~150% 속도 조절(음 높이 유지), 노래에 맞춰 톡톡 두드려 박자(BPM) 재기.
@@ -54,6 +63,9 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 🔒 계정 없이, 내 폰에만
 모든 기록은 내 기기에만 저장돼요. 회원가입이 필요 없어요.
+
+💾 기록 백업
+목표·도장·연습 기록을 파일 하나로 저장해 두었다가 새 폰에서 되살릴 수 있어요. (녹음 파일은 들어가지 않아요)
 
 🌐 14개 언어 지원
 한국어, English, 日本語, 简体中文, Español, Русский, Português, हिन्दी, Deutsch, Français, Nederlands, Italiano, Bahasa Indonesia, ไทย
@@ -78,13 +90,22 @@ Practice and peace is a motivation app for musicians.
 Pick what you'll practice today — a method book, an album, a song or a lick — and declare it. A declared goal is a promise that keeps you going.
 
 🎙️ Count-in, then record
-The metronome counts 4 or 8 beats, then recording starts. Finish your goal and get a "Daily practice done!" stamp.
+The metronome counts one or two bars, then recording starts. Keep the click playing while you record if you like. Finish your goal and get a "Daily practice done!" stamp.
+
+📖 Stamp album
+Every stamp you earn is kept in your album. Pick your ink color — and now and then, a different stamp may surprise you!
+
+🐣 Your dove
+A little friend that grows as your practice days add up. Take a break and it simply waits for you.
 
 🎸 Tuner
-Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once. Tune by ear with a reference tone: plucked string, sine wave, violin or double bass.
+Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once. Tune by ear with a reference tone: plucked string, organ, violin or double bass.
 
 🥁 Metronome
 30–300 BPM, many time signatures and tuplets, 4 sounds, tap tempo.
+
+🎛 Rig
+Load your own NAM amp models and IR files, then practice and record with that sound. On iPhone and iPad you can also use AUv3 effect apps. Wired headphones and an audio interface are recommended.
 
 🎧 Practice player
 Open a song file, loop A-B sections, change speed from 50% to 150% without changing pitch, and tap along to measure the tempo (BPM).
@@ -103,6 +124,9 @@ A daily reminder at the exact time you choose, down to the minute — skipped on
 
 🔒 No account, stays on your phone
 Everything is stored on your device. No sign-up needed.
+
+💾 Backup
+Save your goals, stamps and practice log to one file and restore them on a new phone. (Recordings are not included.)
 
 🌐 14 languages
 

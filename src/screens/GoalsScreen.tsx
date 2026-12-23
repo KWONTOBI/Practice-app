@@ -7,6 +7,7 @@ import {
   addToBook, champAt, champDue, EMPTY_ALBUM, fillAlbum, fillBook, INK_KEY, parseInk, parseStampAlbum, parseStampBook, rollInk, rollStamp, sectionDone, sectionOf,
   STAMP_ALBUM_KEY, STAMP_BOOK_KEY, stick, unstick, type InkChoice, type StampAlbum, type StampBook,
 } from '../stamps';
+import { makeBackup, mergeRecords, type Records } from '../backup';
 import { parsePet, PET_KEY, visitPet, type Pet } from '../pet';
 import { PetRow } from '../components/PetRow';
 import { AlbumSheet } from '../components/AlbumSheet';
@@ -180,6 +181,18 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       return showDialog(t('알림 권한이 필요해요'), t('설정 > 알림에서 이 앱의 알림을 허용해 주세요.'));
     }
     setReminder(next);
+  };
+
+  // 💾 백업 만들기·합치기. 파일을 고르는 동안 기록이 바뀔 수 있어서, 부르는 순간의 최신 기록을 씀
+  const recordsRef = useRef<Records>({ goals, log, book: stampBook, album, pet });
+  useEffect(() => { recordsRef.current = { goals, log, book: stampBook, album, pet }; });
+  const backup = {
+    make: () => makeBackup(recordsRef.current, new Date().toISOString()),
+    restore: (b: Records) => {
+      const old = recordsRef.current, m = mergeRecords(old, b);
+      setGoals(m.goals); setLog(m.log); setStampBook(m.book); setAlbum(m.album); setPet(m.pet);
+      return { goals: m.goals.length - old.goals.length, stamps: m.album.items.length - old.album.items.length };
+    },
   };
 
   // ⏱ 연습 타이머: 한 번에 하나만. 멈추면 목표의 연습 시간과 그날 기록에 더함
@@ -503,7 +516,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
-          reminder={reminder} onReminderChange={changeReminder} ink={ink} onInkChange={changeInk}
+          reminder={reminder} onReminderChange={changeReminder} ink={ink} onInkChange={changeInk} backup={backup}
           onShowOnboarding={() => {
             // 창 두 개를 겹쳐 띄우면 아이폰에서 안 열려서, 설정 창이 닫힌 뒤에 안내를 띄움
             setSettingsOpen(false);

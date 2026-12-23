@@ -26,6 +26,9 @@
   - 사용자는 '고지라'라고 했지만 상표·저작권이 있어서 우리가 그린 괴수로 함. 그림·이름·문구에 고지라(Godzilla)를 쓰지 말 것
   - 애플은 숨은 기능을 심사 메모에 적으라고 함(심사 지침 2.3.1) → store/listing.md·CHECKLIST.md 메모에 한 줄 넣음
 - 내 비둘기 (2026-12-23, `src/pet.ts`·`PetRow.tsx`, `practice-app/pet/v1`): 목표 화면 위쪽. 연습한 날 0·1·3·10·30·100일에 알 → 금 간 알 → 아기 → 병아리 → 어린 비둘기 → 헤드폰 비둘기. 쉬어도 작아지지 않고 재촉하는 말도 하지 않음(즐거움이 목적). 3일 이상 만에 앱을 열면 "보고 싶었어요!"
+- 💾 기록 백업 (2026-12-23, `src/backup.ts` 규칙, `src/backupFile.ts`·`.web.ts` 파일 저장, `BackupBox.tsx`): ⚙️ 설정에서 목표·연습 기록·도장 앨범·도감·비둘기를 `practice-and-peace-날짜.json` 하나로 저장. 되살리기는 **합치기만** 함(지금 기록을 지우지 않음, 두 번 해도 늘어나지 않음). 녹음 파일은 안 들어감. 더 새로운 앱이 만든 파일은 업데이트 안내
+- 📄 오픈소스 라이선스 (`Licenses.tsx`, `src/licenses.json`): ⚙️ 설정 → 약관 및 정책. **패키지를 더하거나 빼면** `store/make-licenses.cjs`로 다시 만들기(쓰는 법은 파일 맨 위, 빠진 패키지는 goals 테스트가 알려 줌)
+- 녹음 주소: 아이폰은 앱을 업데이트하면 앱 폴더 위치가 바뀔 수 있음 → 저장된 주소는 그대로 두고 쓸 때만 지금 폴더로 바꿔 읽음(`recordingFiles.ts` `recordingFileUri`). 녹음 파일을 열 때는 꼭 이 함수를 거칠 것
 - 디자인: 크레용 느낌(종이 배경, 삐뚤한 테두리, 개구(Gaegu) 글씨체), 동물이 가끔 화면 가장자리에서 빼꼼, 톡 누르면 간지럼을 타며 웃음 (움직임 줄이기 설정이면 꺼짐)
 - 웹 주의: Pressable에 onPressIn만 주면 0.05초보다 짧은 톡을 무시함 → onPress도 같이 줄 것 (CButton은 자동)
 - 화면 위아래 여백 (2026-12-23, 사용자 동의로 `react-native-safe-area-context` 추가): 요즘 안드로이드는 앱이 시계·홈 버튼 줄 밑까지 그려져서(edge-to-edge) 위아래가 겹치고 누르기 어려웠음. 이 라이브러리가 실제 높이를 재서 비켜 줌
@@ -270,7 +273,7 @@
   - 새 문장 17개 × 13개 언어. 테스트: src/tone.test.ts에 AUv3 설정 읽기·rigParams
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
-  2. ✅ 스토어 스크린샷 20장 (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
+  2. ✅ 스토어 스크린샷 24장(2026-12-23 새로 찍음, 도장 앨범 추가) (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
   3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK + 아이폰 빌드 + TestFlight 제출). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
   4. GitHub Pages 켜기(Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
 - [x] **🌏 1.1 나눔(공유) 구현 (2026-12-22, 사용자 "진도 쭉쭉, 어려운 것부터")** — ⚠️ 실제 Supabase·아이폰 확인 전. 스위치 `EXPO_PUBLIC_SHARING=on`일 때만 켜짐 (꺼지면 1.0과 같음)
@@ -309,6 +312,9 @@
 ### 📱 아이폰에서 한 번에 확인할 것 (새 개발용 빌드 1번이면 됨)
 1. **AUv3**: Rig → 🔌 다른 앱 효과 → 목록에 효과가 나옴 → 고르기 → 화면 열기·닫기 → 소리가 바뀜 → 녹음 → 재생에도 효과 소리 → 앱 껐다 켜도 노브 설정 그대로
 2. **NAM**: .nam 불러오기 (전에 안 되던 파일로)
+   - **옛 녹음**: 새 빌드를 덮어 설치한 뒤 전에 한 녹음이 그대로 들리는지
+   - **백업**: ⚙️ → 💾 저장(파일 앱에 저장) → 되살리기 → "이미 있어요" 안내
+   - **라이선스**: ⚙️ → 약관 및 정책 → 오픈소스 라이선스 열고 닫기
 3. **나눔** (`.env`에 `EXPO_PUBLIC_SHARING=on`, Supabase에 SQL 4개 실행한 뒤)
    - 가입: 나이 → 이메일 코드 → 약속 → 프로필 / 14세 미만: 보호자 코드 → 아이 로그인 (메일 앱에 다녀와도 이어짐)
    - 이미 가입한 14세 미만이 보호자 화면에서 바로 로그인

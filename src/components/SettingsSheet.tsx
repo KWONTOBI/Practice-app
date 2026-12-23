@@ -1,8 +1,11 @@
-// ⚙️ 설정 창: 🔌 소리 장치, 언어 고르기 (폰 언어 따라가기 + 14개 언어), 도장 색, ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 약관·개인정보처리방침.
+// ⚙️ 설정 창: 🔌 소리 장치, 언어 고르기 (폰 언어 따라가기 + 14개 언어), 도장 색, ⏰ 연습 알림, 처음 안내 다시 보기, 이 앱을 만든 이유, 💾 기록 백업, 약관·개인정보처리방침, 📜 오픈소스 라이선스.
+import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
 import { LEGAL_URLS, PURPOSE } from '../onboarding';
+import { BackupBox, type BackupActions } from './BackupBox';
 import { DeviceBox } from './DeviceBox';
+import { Licenses } from './Licenses';
 import { Sheet } from './Sheet';
 import { StampFace } from './Stamp';
 import { INKS, type InkChoice } from '../stamps';
@@ -18,17 +21,27 @@ const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m
 
 export const APP_NAME = 'Practice and peace';
 
-export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange, ink, onInkChange }: {
+export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange, ink, onInkChange, backup }: {
   visible: boolean; onClose: () => void; onShowOnboarding: () => void; reminder: Reminder; onReminderChange: (r: Reminder) => void;
-  ink: InkChoice; onInkChange: (ink: InkChoice) => void;
+  ink: InkChoice; onInkChange: (ink: InkChoice) => void; backup: BackupActions;
 }) {
   const { t, choice, setChoice, deviceLang } = useI18n();
+  const [licenses, setLicenses] = useState(false); // 📜 라이선스 쪽을 보는 중
+  const close = () => { setLicenses(false); onClose(); };
   const options: { id: LangChoice; label: string }[] = [
     { id: 'auto', label: `📱 ${t('폰 언어 따라가기')} (${languageName(deviceLang)})` },
     ...LANGUAGES.map((l) => ({ id: l.code, label: l.name })),
   ];
+  // 창 위에 창을 겹치지 않고 같은 창의 내용만 바꿈. 안드로이드 뒤로 가기는 설정으로
+  if (licenses) {
+    return (
+      <Sheet visible={visible} onClose={close} onBack={() => setLicenses(false)} title={`📜 ${t('오픈소스 라이선스')}`} page="licenses">
+        <Licenses onBack={() => setLicenses(false)} />
+      </Sheet>
+    );
+  }
   return (
-    <Sheet visible={visible} onClose={onClose} title={`⚙️ ${t('설정')}`}>
+    <Sheet visible={visible} onClose={close} title={`⚙️ ${t('설정')}`} page="settings">
       <DeviceBox />
 
       <CrayonBox color={colors.card} shadow={colors.green} style={s.gap}>
@@ -110,6 +123,8 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
         </CrayonBox>
       )}
 
+      <BackupBox actions={backup} />
+
       <CrayonBox color={colors.card} shadow={colors.yellow} shape={1} style={s.gap}>
         <CText bold style={s.h2} accessibilityRole="header">📖 {t('처음 안내')}</CText>
         <CText style={s.note}>{t('앱 사용법을 카드 4장으로 다시 볼 수 있어요.')}</CText>
@@ -127,6 +142,7 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           <CButton small label={t('개인정보처리방침')} onPress={() => Linking.openURL(LEGAL_URLS.privacy)} color={colors.card} />
           <CButton small label={t('이용약관')} onPress={() => Linking.openURL(LEGAL_URLS.terms)} color={colors.card} />
           <CButton small label={t('문의하기')} onPress={() => Linking.openURL(LEGAL_URLS.support)} color={colors.card} />
+          <CButton small label={t('오픈소스 라이선스')} onPress={() => setLicenses(true)} color={colors.card} />
         </View>
       </CrayonBox>
       <CText style={s.about}>{APP_NAME}</CText>

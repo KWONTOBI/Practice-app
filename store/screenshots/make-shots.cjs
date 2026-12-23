@@ -30,11 +30,11 @@ const T = LANG === 'ko' ? {
   book: 'Hanon', part: 'No. 1–5',
 };
 const goals = [
-  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), recordingUri: 'idb:g1', practiceSec: 2460,
+  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), stamp: 'electric', ink: 'blue', recordingUri: 'idb:g1', practiceSec: 2460,
     details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
   { id: 'g2', title: T.g2, type: '교재', instrument: '피아노', visibility: '나만', done: false, date: ago(0), practiceSec: 1320,
     details: { book: T.book, bookPart: T.part } },
-  { id: 'g3', title: T.g3, type: '릭', instrument: '베이스 기타', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), recordingUri: 'idb:g3', practiceSec: 900,
+  { id: 'g3', title: T.g3, type: '릭', instrument: '베이스 기타', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), ink: 'green', recordingUri: 'idb:g3', practiceSec: 900,
     details: { lickFrom: '곡', artist: 'Lucky Hands', song: 'Midnight Shuffle' } },
   { id: 'g4', title: T.g4, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(20), doneAt: ago(20), recordingUri: 'idb:g4', practiceSec: 1500,
     details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
@@ -42,10 +42,19 @@ const goals = [
 const log = {};
 for (let i = 0; i < 12; i++) log[ago(i)] = 1200 + ((i * 737) % 2400);
 for (const i of [14, 15, 17, 18, 20]) log[ago(i)] = 900 + i * 60;
-const L = LANG === 'ko' ? { mine: '내 목표', count: '녹음 전 박자 세기', listen: '듣기 시작', stopListen: '그만 듣기', start: '▶️ 시작', stop: '■ 멈춤', load: '노래 불러오기', fwd: '5초 앞으로', back: '5초 뒤로', setA: '지금 위치를 A로', setB: '지금 위치를 B로', p80: '80%', loopOff: '반복 꺼짐' }
-  : { mine: 'My goals', count: 'Count-in before recording', listen: 'Start listening', stopListen: 'Stop listening', start: '▶️ Start', stop: '■ Pause', load: 'Load a song', fwd: 'Forward 5 seconds', back: 'Back 5 seconds', setA: 'Set current position as A', setB: 'Set current position as B', p80: '80%', loopOff: 'Loop off' };
+// 도장 앨범: 여러 그림과 색이 골고루 보이게
+const KINDS = ['dove', 'piano', 'dove', 'drums', 'dove', 'golden', 'vocal', 'dove', 'owl', 'dove', 'violin', 'rocker', 'dove', 'bass', 'dove', 'acoustic', 'dove', 'drums', 'dove', 'piano', 'dove'];
+const COLORS = ['red', 'blue', 'green', 'purple', 'pink', 'brown'];
+const album = { champ: 0, items: [
+  ...KINDS.map((kind, i) => ({ id: `s${i}`, kind, day: ago(23 - i), ink: COLORS[(i * 5 + 1) % 6] })),
+  { id: 'g4', kind: 'dove', day: ago(20) }, { id: 'g3', kind: 'dove', day: ago(1), ink: 'green' }, { id: 'g1', kind: 'electric', day: ago(0), ink: 'blue' },
+].sort((a, b) => (a.day < b.day ? -1 : 1)) };
+const book = Object.fromEntries(album.items.filter((x) => x.kind !== 'dove').map((x) => [x.kind, { first: x.day, last: x.day, n: 1 }]));
+const L = LANG === 'ko' ? { mine: '내 목표', count: '녹음 전 박자 세기', listen: '듣기 시작', stopListen: '그만 듣기', start: '▶️ 시작', stop: '■ 멈춤', load: '노래 불러오기', add: '파일 넣기', fwd: '5초 앞으로', back: '5초 뒤로', setA: '지금 위치를 A로', setB: '지금 위치를 B로', p80: '80%', loopOff: '반복 꺼짐' }
+  : { mine: 'My goals', count: 'Count-in before recording', listen: 'Start listening', stopListen: 'Stop listening', start: '▶️ Start', stop: '■ Pause', load: 'Load a song', add: 'Add files', fwd: 'Forward 5 seconds', back: 'Back 5 seconds', setA: 'Set current position as A', setB: 'Set current position as B', p80: '80%', loopOff: 'Loop off' };
 const store = {
   'practice-app/goals/v1': goals, 'practice-app/practice-log/v1': log, 'practice-app/onboarding/v1': true, 'practice-app/language/v1': LANG,
+  'practice-app/stamp-album/v1': album, 'practice-app/stamp-book/v1': book, 'practice-app/pet/v1': { seen: 3, visit: ago(0) },
 };
 const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad: { width: 1032, height: 1376, deviceScaleFactor: 2 } };
 (async () => {
@@ -53,6 +62,8 @@ const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad:
   for (const [name, vp] of Object.entries(sizes)) {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.deviceScaleFactor, locale: LANG, hasTouch: true, permissions: ['microphone'] });
     await ctx.addInitScript(s => { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded', '1'); } }, store);
+    // 튜너의 '입력:' 이름이 시험용 장치 이름 대신 진짜 폰처럼 보이게
+    await ctx.addInitScript((n) => Object.defineProperty(MediaStreamTrack.prototype, 'label', { get: () => n }), LANG === 'ko' ? '내장 마이크' : 'Built-in microphone');
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.goto('http://localhost:8765/'); await page.waitForTimeout(3000);
@@ -60,19 +71,22 @@ const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad:
     if (name === 'iphone') await page.getByText(L.mine, { exact: false }).first().evaluate(el => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(600);
     await shot('1-goals');
+    await page.getByRole('button', { name: LANG === 'ko' ? '도장 앨범' : 'Stamp album' }).first().click(); await page.waitForTimeout(1200); await shot('2-album');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     const rec = page.getByRole('button', { name: LANG === 'ko' ? '연습 기록 보기' : 'View practice log' });
-    await rec.click(); await page.waitForTimeout(1200); await shot('2-record');
+    await rec.click(); await page.waitForTimeout(1200); await shot('3-record');
     await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     await page.reload(); await page.waitForTimeout(2500);
     const tabs = page.getByRole('tab');
     await tabs.nth(1).click(); await page.waitForTimeout(800);
-    await page.getByText(L.listen).first().click(); await page.waitForTimeout(3500); await shot('3-tuner');
+    await page.getByText(L.listen).first().click(); await page.waitForTimeout(3500); await shot('4-tuner');
     await page.getByText(L.stopListen).first().click().catch(() => {});
     await tabs.nth(2).click(); await page.waitForTimeout(800);
-    await page.getByText(L.start, { exact: true }).first().click(); await page.waitForTimeout(1700); await shot('4-metronome');
+    await page.getByText(L.start, { exact: true }).first().click(); await page.waitForTimeout(1700); await shot('5-metronome');
     await page.getByText(L.stop, { exact: true }).first().click().catch(() => {});
     await tabs.nth(3).click(); await page.waitForTimeout(800);
-    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '📂 ' + L.load, exact: true }).click()]);
+    await page.getByRole('button', { name: '📚 ' + L.load, exact: true }).click(); await page.waitForTimeout(600); // 보관함 창 → 파일 넣기 (하나만 넣으면 바로 골라짐)
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '＋ ' + L.add, exact: true }).click()]);
     await fc.setFiles(SONG_WAV); await page.waitForTimeout(2500);
     const fwd = page.getByRole('button', { name: L.fwd, exact: true });
     for (let k = 0; k < 2; k++) { await fwd.click(); await page.waitForTimeout(250); }
@@ -83,7 +97,7 @@ const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad:
     await page.getByText(L.loopOff).first().click().catch(() => {});
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(200);
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(800);
-    await shot('5-player');
+    await shot('6-player');
     if (errs.length) console.log('errors', errs);
     await ctx.close();
   }

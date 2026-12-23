@@ -196,3 +196,14 @@ export function parseGoals(raw: string | null): Goal[] {
     return [];
   }
 }
+
+/**
+ * 녹음 파일의 지금 주소. 아이폰은 앱을 업데이트하면 앱 폴더 이름(중간의 긴 번호)이 바뀔 수 있어서,
+ * 저장해 둔 주소의 앞부분을 지금 문서 폴더로 바꿔 줌. 안드로이드·웹 주소는 바뀌지 않으니 그대로
+ */
+export function currentFileUri(uri: string, documentUri: string): string {
+  const mark = '/Documents/';
+  const doc = documentUri.endsWith('/') ? documentUri : `${documentUri}/`;
+  const at = uri.indexOf(mark);
+  return at >= 0 && uri.startsWith('file:') && doc.endsWith(mark) ? doc + uri.slice(at + mark.length) : uri;
+}

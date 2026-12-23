@@ -19,17 +19,19 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-export function Sheet({ visible, onClose, title, children, overlay }: {
+export function Sheet({ visible, onClose, title, children, overlay, page, onBack }: {
   visible: boolean; onClose: () => void; title: string; children: ReactNode; overlay?: ReactNode;
+  page?: string; // 창 안의 쪽 이름. 바뀌면 맨 위부터 보여 줌
+  onBack?: () => void; // 안드로이드 뒤로 가기·Esc (없으면 창 닫기)
 }) {
   const { t } = useI18n();
   return (
-    <Modal visible={visible} animationType={WEB ? 'fade' : 'slide'} presentationStyle={WEB ? undefined : 'pageSheet'} onRequestClose={onClose}
+    <Modal visible={visible} animationType={WEB ? 'fade' : 'slide'} presentationStyle={WEB ? undefined : 'pageSheet'} onRequestClose={onBack ?? onClose}
       transparent={WEB}>
       <Frame>
       <KeyboardAvoidingView style={s.backdrop} behavior={WEB ? undefined : 'padding'}>
         <View style={s.sheet}>
-          <ScrollView keyboardShouldPersistTaps="handled" style={WEB ? { flexGrow: 0 } : undefined} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
+          <ScrollView key={page} keyboardShouldPersistTaps="handled" style={WEB ? { flexGrow: 0 } : undefined} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
             <View style={s.head}>
               <CText bold style={s.h1} accessibilityRole="header">{title}</CText>
               <CButton label={t('닫기')} small onPress={onClose} color={colors.card} />

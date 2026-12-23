@@ -1,10 +1,12 @@
-import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
+import { currentFileUri, parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
 import {
   inkInfo, INKS, parseInk, pickInk, rollInk, SECRET_INKS,
   addToBook, champAt, champDue, CHUSEOK, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, pickStamp, sectionDone, SEOLLAL, STAMP_SECTIONS,
   stick, toNextChamp, unstick, type StampAlbum,
 } from './stamps.ts';
+import { backupName, makeBackup, mergeRecords, readBackup, type Records } from './backup.ts';
 import { daysToGrow, parsePet, petStage, visitPet } from './pet.ts';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
@@ -205,6 +207,76 @@ assert.equal(DETAIL_MAX, 100);
   assert.equal(stampOf('badger'), 'badger');
   assert.equal(stampOf('용'), undefined);
   assert.equal(stampOf(undefined), undefined, '예전 목표는 비둘기');
+}
+
+// 아이폰 앱 업데이트로 앱 폴더 이름이 바뀌어도 녹음을 찾음
+{
+  const doc = 'file:///var/mobile/Containers/Data/Application/NEW-222/Documents/';
+  const old = 'file:///var/mobile/Containers/Data/Application/OLD-111/Documents/';
+  assert.equal(currentFileUri(`${old}ExpoAudio/recording-1.m4a`, doc), `${doc}ExpoAudio/recording-1.m4a`);
+  assert.equal(currentFileUri(`${old}ToneRecordings/tone-1.m4a`, doc.slice(0, -1)), `${doc}ToneRecordings/tone-1.m4a`, '끝에 /가 없어도');
+  assert.equal(currentFileUri(`${old}a/Documents/b.m4a`, doc), `${doc}a/Documents/b.m4a`, '안쪽에 같은 이름의 폴더가 있어도');
+  assert.equal(currentFileUri(`${doc}ExpoAudio/r.m4a`, doc), `${doc}ExpoAudio/r.m4a`);
+  const android = 'file:///data/user/0/com.x/files/';
+  assert.equal(currentFileUri(`${android}Audio/r.m4a`, android), `${android}Audio/r.m4a`, '안드로이드는 그대로');
+  assert.equal(currentFileUri('idb:1-2', doc), 'idb:1-2', '웹은 그대로');
+}
+
+// 💾 백업: 묶기 → 읽기 → 합치기
+{
+  const g = (id: string, done: boolean, more = {}) => ({ id, title: `목표${id}`, type: '곡', instrument: '드럼', visibility: '나만', done, date: '2026-12-01', ...more });
+  const old: Records = {
+    goals: [g('300', true, { stamp: 'king', doneAt: '2026-12-03', ink: 'blue', recordingUri: 'file:///x/Documents/a.m4a', recordingSec: 9, practiceSec: 60,
+      share: { postId: 'p', ownerId: 'o', visibility: '모두', teamId: null, recordingUri: 'u', status: 'ready', sharedAt: 's' } }), g('100', true, { doneAt: '2026-12-01' })],
+    log: { '2026-12-01': 600, '2026-12-03': 60 },
+    book: { owl: { first: '2026-12-01', last: '2026-12-03', n: 3 } },
+    album: { items: [{ id: '50', kind: 'dove', day: '2026-11-01' }, { id: '100', kind: 'dove', day: '2026-12-01' }, { id: '300', kind: 'owl', day: '2026-12-03', ink: 'blue' }], champ: 1 },
+    pet: { seen: 3, visit: '2026-12-03' },
+  };
+  old.goals[0].stamp = 'owl';
+  const text = makeBackup(old, '2026-12-23T00:00:00Z');
+  assert.ok(!/recording|share|postId|visit"/.test(text), '녹음 주소·공유 기록은 안 들어감');
+  const b = readBackup(`\uFEFF${text}`) as Records;
+  assert.deepEqual(b.goals.map((x) => [x.id, x.stamp, x.ink, x.practiceSec, x.doneAt]), [['300', 'owl', 'blue', 60, '2026-12-03'], ['100', undefined, undefined, undefined, '2026-12-01']]);
+
+  // 새 폰: 그대로 돌아옴
+  const empty: Records = { goals: [], log: {}, book: {}, album: { items: [], champ: 0 }, pet: { seen: 0, visit: '2026-12-23' } };
+  const fresh = mergeRecords(empty, b);
+  assert.deepEqual(fresh.goals, b.goals);
+  assert.deepEqual([fresh.log, fresh.book, fresh.album], [old.log, old.book, old.album]);
+  assert.deepEqual(fresh.pet, { seen: 3, visit: '2026-12-23' });
+  assert.deepEqual(mergeRecords(fresh, b), fresh, '두 번 넣어도 같음');
+
+  // 쓰던 폰: 이 폰 기록이 이김, 지운 도장은 안 돌아옴
+  const mine: Records = {
+    goals: [g('400', true, { doneAt: '2026-12-02' }), g('300', false, { title: '바꾼 이름', recordingUri: 'file:///mine' })],
+    log: { '2026-12-01': 700, '2026-12-02': 5 },
+    book: { owl: { first: '2026-12-02', last: '2026-12-09', n: 1 } },
+    album: { items: [{ id: '400', kind: 'dove', day: '2026-12-02' }], champ: 0 },
+    pet: { seen: 4 },
+  };
+  const m = mergeRecords(mine, b);
+  assert.deepEqual(m.goals.map((x) => x.id), ['400', '300', '100']);
+  assert.equal(m.goals[1], mine.goals[1], '이 폰의 목표와 녹음은 그대로');
+  assert.deepEqual(m.log, { '2026-12-01': 700, '2026-12-02': 5, '2026-12-03': 60 });
+  assert.deepEqual(m.book, { owl: { first: '2026-12-01', last: '2026-12-09', n: 3 } });
+  assert.deepEqual(m.album.items.map((x) => x.id), ['50', '100', '400']);
+  assert.deepEqual([m.album.champ, m.pet.seen], [1, 4]);
+
+  // 이상한 파일
+  for (const bad of ['', '{', 'null', '[]', '{"app":"other","v":1,"goals":[]}', '{"app":"practice-and-peace","v":1}']) assert.equal(readBackup(bad), 'bad', bad);
+  assert.equal(readBackup('{"app":"practice-and-peace","v":2,"goals":[]}'), 'newer');
+  const evil = readBackup(JSON.stringify({ app: 'practice-and-peace', v: 1, goals: [g('1', true, { recordingUri: 'file:///etc/x' }), null, 5], log: 3, album: 'x', pet: [] })) as Records;
+  assert.deepEqual([evil.goals.length, evil.goals[0].recordingUri, evil.log, evil.album.items, evil.pet], [1, undefined, {}, [], { seen: 0 }]);
+  assert.equal(backupName('2026-12-23'), 'practice-and-peace-2026-12-23.json');
+}
+
+// 📜 앱이 쓰는 패키지는 모두 오픈소스 라이선스 화면에 있어야 함 (빠졌으면 store/make-licenses.cjs 다시 실행)
+{
+  const json = (f: string) => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const { items, texts } = json('./licenses.json') as { items: { name: string; t: number }[]; texts: string[] };
+  for (const name of Object.keys(json('../package.json').dependencies)) assert.ok(items.some((x) => x.name === name), `라이선스 없음: ${name}`);
+  for (const x of items) assert.ok(texts[x.t]?.length > 100, x.name);
 }
 
 console.log('목표 저장 테스트 통과 ✅');

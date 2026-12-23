@@ -1,6 +1,7 @@
 // 1.1 나눔: 올릴 녹음 읽기 (휴대폰·아이패드·맥). 웹·윈도우 앱은 upload.web.ts 가 대신 쓰임.
 // Blob 으로 올리면 storage-js 가 FormData 로 보내면서 contentType 을 무시해서, 둘 다 ArrayBuffer 로 보냄.
 import { File } from 'expo-file-system';
+import { recordingFileUri } from '../recordingFiles';
 import { audioKind, MAX_UPLOAD_BYTES, type AudioKind } from './rules';
 
 export type UploadBody = { body: ArrayBuffer; kind: AudioKind; size: number };
@@ -8,7 +9,7 @@ export type UploadBody = { body: ArrayBuffer; kind: AudioKind; size: number };
 export async function readRecording(uri: string): Promise<UploadBody> {
   let f: File;
   try {
-    f = new File(uri);
+    f = new File(recordingFileUri(uri));
   } catch {
     throw new Error('recording_missing'); // 주소가 이상함
   }
