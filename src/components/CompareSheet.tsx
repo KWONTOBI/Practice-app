@@ -5,7 +5,9 @@ import { StyleSheet, View } from 'react-native';
 import { AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText } from './crayon';
+import { Knob } from './Knob';
 import { fmt } from './PlayerBar';
+import { applyListenVolume, setListenVolume, useListenGain, useListenVolume } from '../audio/listenVolume';
 import { describeGoal, Goal } from '../goals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -18,6 +20,10 @@ export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onCl
   const a = useAudioPlayer();
   const b = useAudioPlayer();
   const c = useAudioPlayer();
+  const volume = useListenVolume(); // 셋을 같은 크기로 들어야 비교가 되니 노브는 하나
+  useListenGain(a);
+  useListenGain(b);
+  useListenGain(c);
   const firstUri = pair?.first.recordingUri;
   const prevUri = pair?.previous?.recordingUri;
   const nowUri = pair?.now.recordingUri;
@@ -25,7 +31,7 @@ export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onCl
   useEffect(() => {
     // 웹·윈도우는 저장소에서 꺼내 와야 해서 기다렸다가 넣음 (휴대폰은 바로)
     const load = (p: AudioPlayer, uri?: string) => {
-      if (uri) playableUri(uri).then((u) => p.replace({ uri: u })).catch(() => {});
+      if (uri) playableUri(uri).then((u) => { p.replace({ uri: u }); applyListenVolume(p); }).catch(() => {});
     };
     load(a, firstUri);
     load(c, prevUri);
@@ -38,6 +44,7 @@ export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onCl
   return (
     <Sheet visible onClose={close} title={`🆚 ${pair.previous ? t('처음 · 직전 · 지금') : t('처음 vs 지금')}`}>
       <CText style={s.what}>{pair.now.title}{desc ? `\n${desc}` : ''}{`\n${tx(pair.now.instrument)}`}</CText>
+      <View style={s.volume}><Knob small label={t('음량')} value={volume} onChange={setListenVolume} color={colors.green} /></View>
       <Side label={`🌱 ${t('처음')}`} date={pair.first.date} player={a} others={[b, c]} color={colors.sky} />
       {pair.previous && <Side label={`🌿 ${t('직전')}`} date={pair.previous.date} player={c} others={[a, b]} color={colors.green} />}
       <Side label={`🌳 ${t('지금')}`} date={pair.now.date} player={b} others={[a, c]} color={colors.yellow} />
@@ -74,6 +81,7 @@ function Side({ label, date, player, others, color }: { label: string; date: str
 
 const s = StyleSheet.create({
   what: { fontSize: 19, marginVertical: 8, lineHeight: 24 },
+  volume: { alignItems: 'center' },
   box: { marginTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { fontSize: 24 },

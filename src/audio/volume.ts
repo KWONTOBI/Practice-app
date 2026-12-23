@@ -1,6 +1,7 @@
 // 음량 노브 계산: 0~1 (5%씩). 테스트: node src/player.test.ts
 export const VOLUME_STEP = 0.05;
 export const PLAYER_VOLUME_KEY = 'practice-app/player/volume/v1';
+export const LISTEN_VOLUME_KEY = 'practice-app/listen/volume/v1'; // 녹음 듣기
 
 /** 0~1 사이, 5% 칸에 맞추기. 숫자가 아니면 최대(지금까지와 같은 크기) */
 export const cleanVolume = (v: unknown): number =>

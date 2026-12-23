@@ -7,6 +7,7 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import { useAuth } from '../auth/AuthProvider';
 import { CButton, CText, OptionChips } from '../components/crayon';
 import { FeedCard } from '../components/FeedCard';
@@ -158,6 +159,7 @@ export function FeedScreen({ active }: { active: boolean }) {
   // ── 재생 (재생기 하나) ──
   const player = useAudioPlayer(null, { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
+  useListenGain(player);
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [rate, setRate] = useState(1);
   const rateRef = useRef(1); // 늦게 끝나는 일(주소 받기)에서도 지금 속도를 쓰려고
@@ -198,6 +200,7 @@ export function FeedScreen({ active }: { active: boolean }) {
   const loadAt = (url: string, pos: number, my: number) => new Promise<void>((resolve) => {
     srcUrl.current = url;
     player.replace({ uri: url });
+    applyListenVolume(player);
     const start = () => {
       if (playSeq.current !== my) return resolve();
       const seek = pos > 0 ? player.seekTo(pos).catch(() => {}) : Promise.resolve();

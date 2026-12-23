@@ -1,6 +1,8 @@
-// 녹음 듣기 조절: 5초 뒤로 / 재생·일시정지 / 5초 앞으로, 진행 막대, 속도 조절(0.1배씩)
+// 녹음 듣기 조절: 재생·일시정지 + 음량 노브 / 진행 막대 / 5초 뒤로·앞으로 / 속도 조절(0.1배씩)
 import { StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
+import { Knob } from './Knob';
+import { setListenVolume, useListenVolume } from '../audio/listenVolume';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -21,20 +23,24 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
   onToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
 }) {
   const { t } = useI18n();
+  const volume = useListenVolume();
   const pct = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
   return (
     <View style={s.wrap}>
       <View style={s.row}>
-        <CButton small label={`⏪ ${t('{n}초', { n: SKIP_SECONDS })}`} color={colors.sky} onPress={() => onSkip(-SKIP_SECONDS)}
-          accessibilityLabel={t('{n}초 뒤로', { n: SKIP_SECONDS })} />
         <CButton label={playing ? `⏸ ${t('멈춤')}` : `▶️ ${t('듣기')}`} color={colors.green} onPress={onToggle} shape={0} />
-        <CButton small label={`${t('{n}초', { n: SKIP_SECONDS })} ⏩`} color={colors.sky} onPress={() => onSkip(SKIP_SECONDS)}
-          accessibilityLabel={t('{n}초 앞으로', { n: SKIP_SECONDS })} />
+        <Knob small label={t('음량')} value={volume} onChange={setListenVolume} color={colors.green} />
       </View>
       <View style={s.track} accessibilityLabel={t('재생 위치 {now} / {total}', { now: fmt(current), total: fmt(duration) })}>
         <View style={[s.fill, { width: `${pct}%` }]} />
       </View>
-      <CText style={s.time}>{fmt(current)} / {fmt(duration)}</CText>
+      <View style={s.row}>
+        <CButton small label={`⏪ ${t('{n}초', { n: SKIP_SECONDS })}`} color={colors.sky} onPress={() => onSkip(-SKIP_SECONDS)}
+          accessibilityLabel={t('{n}초 뒤로', { n: SKIP_SECONDS })} />
+        <CButton small label={`${t('{n}초', { n: SKIP_SECONDS })} ⏩`} color={colors.sky} onPress={() => onSkip(SKIP_SECONDS)}
+          accessibilityLabel={t('{n}초 앞으로', { n: SKIP_SECONDS })} />
+        <CText style={s.time}>{fmt(current)} / {fmt(duration)}</CText>
+      </View>
       <View style={s.row}>
         <CText style={{ fontSize: 16, color: colors.inkSoft }}>{t('속도')}</CText>
         <CButton small label="−0.1" color={colors.card} onPress={() => onRate(stepRate(rate, -1))} disabled={rate <= RATE_MIN}
@@ -53,5 +59,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   track: { height: 12, borderWidth: 2, borderColor: colors.ink, borderRadius: 8, backgroundColor: '#fff', overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.green },
-  time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right' },
+  time: { fontSize: 15, color: colors.inkSoft, marginLeft: 'auto' },
 });

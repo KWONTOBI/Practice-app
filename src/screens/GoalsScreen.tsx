@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
+import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
   addPractice, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
@@ -87,6 +88,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
+  useListenGain(player);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rate, setRate] = useState(1);
 
@@ -262,6 +264,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       return showDialog(t('녹음을 찾을 수 없어요'), t('다시 녹음해 주세요.'));
     }
     player.replace({ uri });
+    applyListenVolume(player);
     player.setPlaybackRate(rate, 'high'); // 'high': 속도를 바꿔도 음 높이는 그대로
     setSelectedId(goal.id);
     player.play();
