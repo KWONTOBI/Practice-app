@@ -830,4 +830,6 @@ export const de: Dict = {
   '장치 찾기': 'Geräte suchen',
   '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'In diesem Browser lässt sich kein Ausgabegerät wählen. Ändere es in den Toneinstellungen des Computers.',
   '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'Ein- und Ausgabegeräte kannst du in den ⚙️ Einstellungen ändern.',
+  '괴수': 'Riesenmonster',
+  '벌꿀오소리': 'Honigdachs',
 };

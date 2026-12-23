@@ -3,6 +3,7 @@ import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } fro
 import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
+import { rollStamp } from '../stamps';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
   addPractice, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
@@ -285,10 +286,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
+    const stamp = g?.stamp ?? rollStamp(); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
     setGoals((prev) => prev.map((x) => {
       if (x.id !== id) return x;
       if (x.done) { const { doneAt: _drop, ...rest } = x; return { ...rest, done: false }; }
-      return { ...x, done: true, doneAt: dayKey(new Date()) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
+      return { ...x, done: true, stamp, doneAt: dayKey(new Date()) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
     }));
   };
   // 폰에서 목표 지우기 (녹음 파일도). 연습한 시간은 기록에 남김

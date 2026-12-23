@@ -833,6 +833,9 @@ export const KO_MESSAGES = [
   '장치 찾기',
   '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.',
   '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.',
+  // ── 숨은 도장 (화면 읽기용 이름) ──
+  '괴수',
+  '벌꿀오소리',
 ] as const;
 
 export type Msg = (typeof KO_MESSAGES)[number];

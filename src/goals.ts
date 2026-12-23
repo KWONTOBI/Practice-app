@@ -3,6 +3,7 @@
 
 import { koT, msg, type Translate } from './i18n/fill.ts';
 import type { Msg } from './i18n/messages.ts';
+import { isStampKind, type StampKind } from './stamps.ts';
 
 // 아래 목록의 글자(교재·앨범·악기 이름 등)는 저장되는 값이라 한국어 그대로 저장하고, 화면에 보일 때만 번역함 (useI18n().tx)
 export const GOAL_TYPES = ['교재', '앨범', '곡', '릭', '기타'] as const;
@@ -46,6 +47,7 @@ export type Goal = {
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
   recordingSec?: number; // 녹음 길이(초). 나눌 때 서버에 보냄
   doneAt?: string; // 도장 받은 날 'YYYY-MM-DD' (연속 기록·달력용. 옛 데이터엔 없어서 date로 대신함)
+  stamp?: StampKind; // 뽑힌 도장 그림 (없으면 비둘기). 도장을 지워도 남겨서 다시 뽑지 못하게 함
   practiceSec?: number; // ⏱ 타이머로 연습한 시간 합계(초)
   share?: GoalShare; // 1.1 나눔 기록
 };
@@ -176,6 +178,7 @@ function toGoal(v: unknown): Goal | null {
     ...(isText(g.recordingUri) ? { recordingUri: g.recordingUri } : {}),
     ...(recordingSec !== undefined ? { recordingSec } : {}),
     ...(g.done === true && typeof g.doneAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
+    ...(isStampKind(g.stamp) ? { stamp: g.stamp } : {}),
     ...(typeof g.practiceSec === 'number' && Number.isFinite(g.practiceSec) && g.practiceSec > 0 ? { practiceSec: Math.round(g.practiceSec) } : {}),
     ...(share ? { share } : {}),
   };

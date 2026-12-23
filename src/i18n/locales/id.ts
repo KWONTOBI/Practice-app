@@ -830,4 +830,6 @@ export const id: Dict = {
   '장치 찾기': 'Cari perangkat',
   '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'Browser ini tidak bisa memilih perangkat output. Ubah di setelan suara komputer.',
   '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'Perangkat input dan output bisa diubah di ⚙️ Pengaturan.',
+  '괴수': 'monster raksasa',
+  '벌꿀오소리': 'ratel madu',
 };

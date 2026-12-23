@@ -115,6 +115,7 @@ Sharing — listening to players around the world and cheering their daily pract
 ```
 - No account or login is needed. All data is stored on the device only.
 - Microphone is used for practice recording and the tuner.
+- Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
 - Notifications are optional (Settings ⚙️ → Practice reminder) and are local only.
 ```
 
@@ -125,4 +126,5 @@ Sharing — listening to players around the world and cheering their daily pract
   (심사용 Gmail 주소와 비밀번호는 여기 App Store Connect 화면에만 직접 적기 — 깃·채팅에 적지 않기)
 - Account deletion: Goals tab → 👤 (top right) → Delete account.
 - Microphone is used for practice recording and the tuner.
+- Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
 ```

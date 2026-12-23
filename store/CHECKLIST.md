@@ -333,6 +333,7 @@
   - The Terms of Use (zero tolerance for objectionable content) are accepted with the 🤝 Sharing pledge before sharing; also linked in ⚙️ Settings.
   - Reports are reviewed within 24 hours. Contact: everypracticeandpeace@gmail.com
   - Account deletion: 👤 → Delete account (available at every step).
+  - Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
   ```
 - ⬜ **App Privacy 라벨** (1.1, 위 6번 표를 대신함)
 

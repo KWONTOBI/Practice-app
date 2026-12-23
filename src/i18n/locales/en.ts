@@ -830,4 +830,6 @@ export const en: Dict = {
   '장치 찾기': 'Find devices',
   '이 브라우저에서는 출력 장치를 고를 수 없어요. 컴퓨터 소리 설정에서 바꿔 주세요.': 'This browser can’t choose an output device. Change it in your computer’s sound settings.',
   '입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.': 'You can change input and output devices in ⚙️ Settings.',
+  '괴수': 'monster',
+  '벌꿀오소리': 'honey badger',
 };

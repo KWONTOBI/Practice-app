@@ -74,7 +74,7 @@ export function GoalCard(p: {
             {goal.practiceSec ? ` · ⏱ ${formatDuration(goal.practiceSec)}` : ''}
           </CText>
         </View>
-        <Stamp done={goal.done} animate={p.stampAnimate} reduceMotion={p.reduceMotion} />
+        <Stamp done={goal.done} kind={goal.stamp} animate={p.stampAnimate} reduceMotion={p.reduceMotion} />
       </Pressable>
       {/* 윗줄: 녹음·듣기 / 아랫줄: 타이머·비교·고치기·지우기 (타이머 글자 길이가 바뀌어도 줄이 바뀌지 않게) */}
       <View style={s.audioRow}>

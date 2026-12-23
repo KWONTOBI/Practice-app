@@ -1,4 +1,5 @@
 import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
+import { pickStamp } from './stamps.ts';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
@@ -93,5 +94,20 @@ assert.deepEqual(toDetails({ artist: '아이유', song: '밤편지', x: 1, lickF
 assert.equal(toDetails('x'), undefined);
 assert.equal(toDetails({}), undefined);
 assert.equal(DETAIL_MAX, 100);
+
+// 숨은 도장: 괴수 1/50, 벌꿀오소리 1/80, 나머지는 비둘기
+{
+  const N = 400_000;
+  const count = { dove: 0, monster: 0, badger: 0 };
+  for (let i = 0; i < N; i++) count[pickStamp(i / N)]++;
+  assert.deepEqual(count, { monster: N / 50, badger: N / 80, dove: N - N / 50 - N / 80 });
+  assert.equal(pickStamp(0.999999), 'dove');
+  const g = { id: 'a', title: 'x', type: '곡', instrument: '드럼', visibility: '나만', date: '2026-12-23', done: false };
+  const stampOf = (stamp: unknown) => parseGoals(JSON.stringify([{ ...g, stamp }]))[0].stamp;
+  assert.equal(stampOf('monster'), 'monster', '도장을 지운 상태여도 뽑은 그림은 기억');
+  assert.equal(stampOf('badger'), 'badger');
+  assert.equal(stampOf('용'), undefined);
+  assert.equal(stampOf(undefined), undefined, '예전 목표는 비둘기');
+}
 
 console.log('목표 저장 테스트 통과 ✅');
