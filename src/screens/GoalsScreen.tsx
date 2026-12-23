@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
-import { rollStamp } from '../stamps';
+import { addToBook, fillBook, parseStampBook, rollStamp, STAMP_BOOK_KEY, type StampBook } from '../stamps';
+import { useStampParty } from '../components/StampParty';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
 import {
-  addPractice, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
+  addPractice, crownDue, currentStreak, dayKey, firstRecordingFor, previousRecordingFor, parsePracticeLog, parseReminder, parseTimer, practiceDays,
   PRACTICE_LOG_KEY, REMINDER_KEY, sessionSeconds, TIMER_KEY, DEFAULT_REMINDER, type PracticeLog, type Reminder, type RunningTimer,
 } from '../practice';
 import { askReminderPermission, syncReminders } from '../reminders';
@@ -53,7 +54,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [loaded, setLoaded] = useState(false);
   const [countIn, setCountIn] = useState<CountInSettings>(DEFAULT_COUNT_IN);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion); // 숨은 도장 등장 효과
   const [lastStamped, setLastStamped] = useState<string | null>(null);
+  const [stampBook, setStampBook] = useState<StampBook>({}); // 찾은 숨은 도장 (비밀 도감)
   const { showDialog, dialogView } = useDialog();
   const auth = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -97,8 +100,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     Promise.all([
       loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
-      loadSetting(RIG_KEY, parseRig),
-    ]).then(([g, c, l, tm, r, tn]) => {
+      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook),
+    ]).then(([g, c, l, tm, r, tn, book]) => {
+      setStampBook(fillBook(book, g));
       setGoals(g); setCountIn(c); setLog(l); setReminder(r); setRig(tn);
       setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
       setLoaded(true);
@@ -126,6 +130,9 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     if (loaded) saveSetting(RIG_KEY, rig).catch(() => {});
   }, [rig, loaded]);
+  useEffect(() => {
+    if (loaded) saveSetting(STAMP_BOOK_KEY, stampBook).catch(() => {});
+  }, [stampBook, loaded]);
   // 타이머가 도는 동안 1초마다 화면 갱신 (시간 자체는 시작 시각으로 계산해서, 앱이 잠깐 꺼져도 정확함)
   useEffect(() => {
     if (!timer) return;
@@ -286,11 +293,16 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
     setLastStamped(g && !g.done ? id : null); // 도장을 새로 찍을 때만 쾅! 애니메이션
-    const stamp = g?.stamp ?? rollStamp(); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
+    const at = new Date();
+    const stamp = g?.stamp ?? rollStamp(at, crownDue(days, dayKey(at), stampBook.crown?.last)); // 숨은 도장: 처음 찍을 때 한 번만 뽑음
+    if (g && !g.done && stamp !== 'dove') {
+      celebrate(stamp, !stampBook[stamp]);
+      if (!g.stamp) setStampBook((b) => addToBook(b, stamp, dayKey(at)));
+    }
     setGoals((prev) => prev.map((x) => {
       if (x.id !== id) return x;
       if (x.done) { const { doneAt: _drop, ...rest } = x; return { ...rest, done: false }; }
-      return { ...x, done: true, stamp, doneAt: dayKey(new Date()) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
+      return { ...x, done: true, stamp, doneAt: dayKey(at) }; // 도장 받은 날 = 연습한 날 (🔥 연속 기록)
     }));
   };
   // 폰에서 목표 지우기 (녹음 파일도). 연습한 시간은 기록에 남김
@@ -401,7 +413,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   return (
     <View style={{ flex: 1 }}>
-        <View style={s.inner}>
+        <Animated.View style={[s.inner, shakeStyle]}>
           <FlatList
             data={goals}
             keyExtractor={(g) => g.id}
@@ -447,7 +459,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
               />
             )}
           />
-        </View>
+        </Animated.View>
+        {partyView}
         <PeekingAnimals enabled={active && !reduceMotion && !busy} />
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countInBeats(countIn)} preview={!countingId} onCancel={cancelCountIn} />}
         {dialogView}
@@ -455,7 +468,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         {SHARING_ENABLED && (
           <ShareSheet visible={shareOpen && !!shareGoal} goal={shareGoal} onClose={() => setShareOpen(false)} onSaved={saveShared} />
         )}
-        <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
+        <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} book={stampBook} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}

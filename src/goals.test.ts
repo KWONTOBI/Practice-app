@@ -1,5 +1,5 @@
 import { parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
-import { pickStamp } from './stamps.ts';
+import { addToBook, fillBook, parseStampBook, pickStamp } from './stamps.ts';
 import assert from 'node:assert';
 
 // 저장 데이터 불러오기
@@ -95,13 +95,28 @@ assert.equal(toDetails('x'), undefined);
 assert.equal(toDetails({}), undefined);
 assert.equal(DETAIL_MAX, 100);
 
-// 숨은 도장: 괴수 1/50, 벌꿀오소리 1/80, 나머지는 비둘기
+// 숨은 도장: 정한 확률대로 나오나
 {
-  const N = 400_000;
-  const count = { dove: 0, monster: 0, badger: 0 };
-  for (let i = 0; i < N; i++) count[pickStamp(i / N)]++;
-  assert.deepEqual(count, { monster: N / 50, badger: N / 80, dove: N - N / 50 - N / 80 });
-  assert.equal(pickStamp(0.999999), 'dove');
+  const noon = new Date(2026, 5, 10, 12), N = 600_000;
+  const count: Record<string, number> = {};
+  for (let i = 0; i < N; i++) { const k = pickStamp((i + 0.5) / N, 0, noon, false); count[k] = (count[k] ?? 0) + 1; }
+  assert.deepEqual(count, { rocker: N / 30, monster: N / 50, badger: N / 80, golden: N / 300, dove: N - N / 30 - N / 50 - N / 80 - N / 300 });
+  const at = (m: number, d: number, h: number, owl = 0.1, r = 0.9, crown = false) => pickStamp(r, owl, new Date(2026, m - 1, d, h, 30), crown);
+  assert.equal(at(12, 25, 12), 'santa');
+  assert.equal(at(12, 24, 12), 'dove');
+  assert.equal(at(1, 1, 0), 'newyear', '새해 자정에는 올빼미보다 새해');
+  assert.deepEqual([22, 23, 0, 3, 4].map((h) => at(6, 10, h)), ['dove', 'owl', 'owl', 'owl', 'dove']);
+  assert.equal(at(6, 10, 2, 0.2), 'dove', '올빼미는 밤에도 5번에 1번');
+  assert.equal(at(12, 25, 12, 0, 0.001), 'rocker', '기념일에도 희귀 도장이 나올 수 있음');
+  assert.equal(at(12, 25, 12, 0, 0.001, true), 'crown');
+  // 도감: 처음 받은 날은 그대로, 횟수는 늘어남. 깨진 저장값은 버림
+  const b = addToBook(addToBook({}, 'owl', '2026-01-02'), 'owl', '2026-02-03');
+  assert.deepEqual(b, { owl: { first: '2026-01-02', last: '2026-02-03', n: 2 } });
+  assert.deepEqual(parseStampBook(JSON.stringify(b)), b);
+  assert.deepEqual(parseStampBook(JSON.stringify({ owl: 1, crown: { first: 'x' }, 용: b.owl, golden: { first: '2026-01-02', n: -1 } })), { golden: { first: '2026-01-02', last: '2026-01-02', n: 1 } });
+  for (const bad of [null, '', 'null', '[]', '3', '{']) assert.deepEqual(parseStampBook(bad), {});
+  assert.deepEqual(fillBook(b, [{ stamp: 'owl', date: '2026-03-01' }, { stamp: 'dove', date: '2026-03-01' }, { stamp: 'monster', date: '2026-03-01', doneAt: '2026-03-02' }]),
+    { ...b, monster: { first: '2026-03-02', last: '2026-03-02', n: 1 } });
   const g = { id: 'a', title: 'x', type: '곡', instrument: '드럼', visibility: '나만', date: '2026-12-23', done: false };
   const stampOf = (stamp: unknown) => parseGoals(JSON.stringify([{ ...g, stamp }]))[0].stamp;
   assert.equal(stampOf('monster'), 'monster', '도장을 지운 상태여도 뽑은 그림은 기억');

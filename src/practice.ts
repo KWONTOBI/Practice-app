@@ -112,6 +112,16 @@ export function bestStreak(days: Set<string>): number {
   return best;
 }
 
+/**
+ * 연속 7일·30일·100일(그 뒤로는 100일마다)을 채우고 처음 찍는 도장이면 왕관 비둘기 (숨은 도장, src/stamps.ts).
+ * 오늘 도장을 찍는다고 보고 셈. lastCrown: 마지막으로 왕관을 받은 날
+ */
+export function crownDue(days: Set<string>, today: string, lastCrown?: string): boolean {
+  const streak = currentStreak(new Set(days).add(today), today);
+  const goal = streak >= 100 ? Math.floor(streak / 100) * 100 : streak >= 30 ? 30 : streak >= 7 ? 7 : 0;
+  return goal > 0 && (!lastCrown || lastCrown < addDays(today, goal - streak));
+}
+
 /** 달력 한 달: 일요일부터 시작하는 주 단위 칸. 빈칸은 null */
 export function monthGrid(year: number, month: number): (string | null)[][] {
   const first = new Date(Date.UTC(year, month, 1)).getUTCDay();

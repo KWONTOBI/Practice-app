@@ -333,7 +333,7 @@
   - The Terms of Use (zero tolerance for objectionable content) are accepted with the 🤝 Sharing pledge before sharing; also linked in ⚙️ Settings.
   - Reports are reviewed within 24 hours. Contact: everypracticeandpeace@gmail.com
   - Account deletion: 👤 → Delete account (available at every step).
-  - Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
+  - Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), crowned dove (7/30/100-day practice streak), owl (11 pm-4 am, 1 in 5), Santa dove (Dec 25), New Year dove (Jan 1). Found stamps are listed at the bottom of the Practice log. Cosmetic only; no purchase, currency or reward.
   ```
 - ⬜ **App Privacy 라벨** (1.1, 위 6번 표를 대신함)
 

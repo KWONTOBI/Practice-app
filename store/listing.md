@@ -115,7 +115,7 @@ Sharing — listening to players around the world and cheering their daily pract
 ```
 - No account or login is needed. All data is stored on the device only.
 - Microphone is used for practice recording and the tuner.
-- Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), crowned dove (7/30/100-day practice streak), owl (11 pm-4 am, 1 in 5), Santa dove (Dec 25), New Year dove (Jan 1). Found stamps are listed at the bottom of the Practice log. Cosmetic only; no purchase, currency or reward.
 - Notifications are optional (Settings ⚙️ → Practice reminder) and are local only.
 ```
 
@@ -126,5 +126,5 @@ Sharing — listening to players around the world and cheering their daily pract
   (심사용 Gmail 주소와 비밀번호는 여기 App Store Connect 화면에만 직접 적기 — 깃·채팅에 적지 않기)
 - Account deletion: Goals tab → 👤 (top right) → Delete account.
 - Microphone is used for practice recording and the tuner.
-- Easter egg: the completion stamp occasionally (about 1 in 50 / 1 in 80) shows a monster or a honey badger instead of a dove. Cosmetic only; no purchase or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), crowned dove (7/30/100-day practice streak), owl (11 pm-4 am, 1 in 5), Santa dove (Dec 25), New Year dove (Jan 1). Found stamps are listed at the bottom of the Practice log. Cosmetic only; no purchase, currency or reward.
 ```

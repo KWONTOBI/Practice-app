@@ -1,7 +1,7 @@
 // 연습 기록 계산 테스트. 실행: node src/practice.test.ts
 import assert from 'node:assert/strict';
 import {
-  addDays, addPractice, bestStreak, currentStreak, dayKey, DEFAULT_REMINDER, firstRecordingFor, formatDuration, hoursMinutes,
+  addDays, addPractice, bestStreak, crownDue, currentStreak, dayKey, DEFAULT_REMINDER, firstRecordingFor, formatDuration, hoursMinutes,
   MAX_SESSION_SEC, monthGrid, previousRecordingFor, monthSummary, parsePracticeLog, parseReminder, parseTimer, pieceKey, practiceDays,
   reminderPlan, sessionSeconds, shiftReminderTime,
 } from './practice.ts';
@@ -107,5 +107,21 @@ assert.ok(morning.slice(1).every((r) => r.kind === 'daily'));
 assert.equal(reminderPlan(rem, new Date(2026, 11, 20, 9), true, 2)[0].at.getDate(), 21); // 오늘 연습했으면 오늘은 건너뜀
 assert.equal(reminderPlan(rem, new Date(2026, 11, 20, 21), false, 0)[0].at.getDate(), 21); // 이미 지난 시간도 건너뜀
 assert.equal(reminderPlan(rem, new Date(2026, 11, 30, 9), false, 0)[2].at.getMonth(), 0); // 해 넘어가기 (1월 1일)
+
+// 왕관 비둘기: 연속 7·30·100일(그 뒤 100일마다)에 한 번씩
+{
+  const T = '2026-12-23';
+  const run = (n: number) => new Set(Array.from({ length: n }, (_, i) => addDays(T, -i))); // 오늘까지 n일
+  assert.equal(crownDue(new Set([...run(7)].slice(1)), T), true, '오늘 도장으로 7일째');
+  assert.equal(crownDue(run(6), T), false);
+  assert.equal(crownDue(run(7), T, T), false, '오늘 이미 받음');
+  assert.equal(crownDue(run(9), T, addDays(T, -2)), false, '7일째에 받았으면 30일까지 기다림');
+  assert.equal(crownDue(run(9), T), true, '7일째에 도장을 안 찍었으면 다음 도장 때');
+  assert.equal(crownDue(run(30), T, addDays(T, -23)), true);
+  assert.equal(crownDue(run(100), T, addDays(T, -70)), true);
+  assert.equal(crownDue(run(150), T, addDays(T, -50)), false);
+  assert.equal(crownDue(run(200), T, addDays(T, -100)), true);
+  assert.equal(crownDue(run(7), T, addDays(T, -40)), true, '끊겼다가 다시 7일');
+}
 
 console.log('연습 기록 테스트 통과 ✅');
