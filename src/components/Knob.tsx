@@ -1,8 +1,9 @@
 // 음량 노브: 위·오른쪽으로 끌면 커지고, 아래·왼쪽으로 끌면 작아짐. −·+ 버튼은 5%씩.
 // small: 버튼 옆에 한 줄로 놓는 작은 노브 (이름은 안 보이고 화면 읽기에만)
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { CButton, CText } from './crayon';
+import { useScrollLock } from './ScrollLock';
 import { cleanVolume, VOLUME_STEP } from '../audio/volume';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -20,12 +21,15 @@ export function Knob({ label, value, onChange, color = colors.yellow, small }: {
 }) {
   const { t } = useI18n();
   const drag = useRef<{ x: number; y: number; from: number; last: number } | null>(null);
+  const lockScroll = useScrollLock();
+  useEffect(() => () => lockScroll(false), [lockScroll]); // 끄는 중에 노브가 사라져도 스크롤이 잠긴 채 남지 않게
   const pct = Math.round(value * 100);
   const step = (dir: 1 | -1) => onChange(cleanVolume(value + dir * VOLUME_STEP));
 
   const grant = (e: GestureResponderEvent) => {
     drag.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, from: value, last: value };
-    return true; // 끄는 동안 화면이 위아래로 밀리지 않게
+    lockScroll(true);
+    return true; // 끄는 동안 화면이 위아래로 밀리지 않게 (안드로이드는 이것만으로 막힘)
   };
   const move = (e: GestureResponderEvent) => {
     const d = drag.current;
@@ -35,7 +39,7 @@ export function Knob({ label, value, onChange, color = colors.yellow, small }: {
     d.last = next;
     onChange(next);
   };
-  const end = () => { drag.current = null; };
+  const end = () => { drag.current = null; lockScroll(false); };
 
   const minus = <CButton small label="−" color={colors.card} disabled={value <= 0} onPress={() => step(-1)} accessibilityLabel={`${label}: ${t('음량 줄이기')}`} />;
   const plus = <CButton small label="+" color={colors.card} disabled={value >= 1} onPress={() => step(1)} accessibilityLabel={`${label}: ${t('음량 키우기')}`} />;

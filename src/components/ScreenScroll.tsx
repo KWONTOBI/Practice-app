@@ -1,16 +1,17 @@
 // 연습 도구 화면 공통 틀: 제목 + 세로 스크롤
 import { ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { CText } from './crayon';
+import { LockScrollView } from './ScrollLock';
 import { colors } from '../theme';
 
 export function ScreenScroll({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={s.inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <LockScrollView style={{ flex: 1 }} contentContainerStyle={s.inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <CText bold style={s.h1} accessibilityRole="header">{title}</CText>
       {!!sub && <CText style={s.sub}>{sub}</CText>}
       {children}
-    </ScrollView>
+    </LockScrollView>
   );
 }
 

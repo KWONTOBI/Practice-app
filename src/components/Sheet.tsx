@@ -1,7 +1,8 @@
 // 아래에서 올라오는 창 틀 (휴대폰: 시트 / 웹: 가운데 뜨는 창). 내 계정·설정 창이 같이 씀.
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
+import { LockScrollView } from './ScrollLock';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -31,13 +32,13 @@ export function Sheet({ visible, onClose, title, children, overlay, page, onBack
       <Frame>
       <KeyboardAvoidingView style={s.backdrop} behavior={WEB ? undefined : 'padding'}>
         <View style={s.sheet}>
-          <ScrollView key={page} keyboardShouldPersistTaps="handled" style={WEB ? { flexGrow: 0 } : undefined} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
+          <LockScrollView key={page} keyboardShouldPersistTaps="handled" style={WEB ? { flexGrow: 0 } : undefined} contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
             <View style={s.head}>
               <CText bold style={s.h1} accessibilityRole="header">{title}</CText>
               <CButton label={t('닫기')} small onPress={onClose} color={colors.card} />
             </View>
             {children}
-          </ScrollView>
+          </LockScrollView>
         </View>
         {overlay}
       </KeyboardAvoidingView>

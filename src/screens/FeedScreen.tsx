@@ -10,6 +10,7 @@ import { ActivityIndicator, FlatList, Linking, Platform, Pressable, RefreshContr
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import { useAuth } from '../auth/AuthProvider';
 import { CButton, CText, OptionChips } from '../components/crayon';
+import { renderLockScroll } from '../components/ScrollLock';
 import { FeedCard } from '../components/FeedCard';
 import { FriendsSheet } from '../components/FriendsSheet';
 import { SharingGate } from '../components/SharingGate';
@@ -576,6 +577,7 @@ export function FeedScreen({ active }: { active: boolean }) {
     <View style={s.flex}>
       <View style={s.inner}>
         <FlatList
+          renderScrollComponent={renderLockScroll} // 노브를 끄는 동안 목록이 밀리지 않게
           data={posts}
           keyExtractor={(p) => p.id}
           keyboardShouldPersistTaps="handled"

@@ -26,6 +26,7 @@ import { deleteRecording, keepRecording, playableUri } from '../recordingFiles';
 import { CountInSettings, countInBeats, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
 import { CButton, CText } from '../components/crayon';
+import { renderLockScroll } from '../components/ScrollLock';
 import { AccountSheet } from '../components/AccountSheet';
 import { useAuth } from '../auth/AuthProvider';
 import { useShare } from '../sharing/ShareProvider';
@@ -454,6 +455,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     <View style={{ flex: 1 }}>
         <Animated.View style={[s.inner, shakeStyle]}>
           <FlatList
+            renderScrollComponent={renderLockScroll} // 노브를 끄는 동안 목록이 밀리지 않게
             data={goals}
             keyExtractor={(g) => g.id}
             keyboardShouldPersistTaps="handled"
