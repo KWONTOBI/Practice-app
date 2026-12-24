@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "需要使用麦克风来录制练习和进行调音。"
+    "NSMicrophoneUsageDescription": "需要使用麦克风来录制练习、进行调音，以及使用 Rig（音箱音色）。"
   },
   "android": {
     "app_name": "Practice&P's"

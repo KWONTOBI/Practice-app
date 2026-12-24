@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Das Mikrofon wird für Übungsaufnahmen und den Tuner verwendet."
+    "NSMicrophoneUsageDescription": "Das Mikrofon wird für Übungsaufnahmen, den Tuner und das Rig (Verstärker-Sounds) verwendet."
   },
   "android": {
     "app_name": "Practice&P's"

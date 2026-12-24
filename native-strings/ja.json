@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "練習の録音とチューナーのためにマイクを使います。"
+    "NSMicrophoneUsageDescription": "練習の録音、チューナー、Rig(アンプの音)のためにマイクを使います。"
   },
   "android": {
     "app_name": "Practice&P's"

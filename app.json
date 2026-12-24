@@ -58,7 +58,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "연습 녹음과 튜너(음 높이 확인)에 마이크를 사용해요.",
+          "microphonePermission": "연습 녹음, 튜너(음 높이 확인), Rig(앰프 소리)에 마이크를 사용해요.",
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
         }

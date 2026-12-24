@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "De microfoon wordt gebruikt om je oefening op te nemen en voor de stemmer."
+    "NSMicrophoneUsageDescription": "De microfoon wordt gebruikt om je oefening op te nemen, voor de stemmer en voor de Rig (versterkergeluiden)."
   },
   "android": {
     "app_name": "Practice&P's"

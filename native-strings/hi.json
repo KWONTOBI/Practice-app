@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "अभ्यास रिकॉर्ड करने और ट्यूनर के लिए माइक्रोफ़ोन का उपयोग होता है।"
+    "NSMicrophoneUsageDescription": "अभ्यास रिकॉर्ड करने, ट्यूनर और Rig (एम्प की आवाज़) के लिए माइक्रोफ़ोन का उपयोग होता है।"
   },
   "android": {
     "app_name": "Practice&P's"

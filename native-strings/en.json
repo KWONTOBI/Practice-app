@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "The microphone is used to record your practice and for the tuner."
+    "NSMicrophoneUsageDescription": "The microphone is used to record your practice, for the tuner, and to play your instrument through the Rig (amp sounds)."
   },
   "android": {
     "app_name": "Practice&P's"

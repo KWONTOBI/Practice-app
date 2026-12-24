@@ -1,7 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Il microfono serve per registrare la tua pratica e per l'accordatore."
+    "NSMicrophoneUsageDescription": "Il microfono serve per registrare la tua pratica, per l'accordatore e per suonare con il Rig (suoni di amplificatore)."
   },
   "android": {
     "app_name": "Practice&P's"

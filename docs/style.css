@@ -13,3 +13,5 @@ table { border-collapse: collapse; width: 100%; font-size: .95em; }
 th, td { border: 1.5px solid var(--soft); padding: 6px 8px; text-align: left; vertical-align: top; }
 .muted { color: var(--soft); font-size: .92em; }
 hr { border: none; border-top: 2.5px dashed var(--soft); margin: 48px 0; }
+/* 좁은 폰 화면: 표가 화면 밖으로 나가면 표만 옆으로 밀어 보기 */
+@media (max-width: 600px) { table { display: block; overflow-x: auto; } }

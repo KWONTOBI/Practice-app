@@ -56,7 +56,7 @@
   - 확인함(크로미움, 가짜 장치 2개로 소리 높이를 달리해 어느 쪽이 녹음됐는지 잼). 확인 못 함: 진짜 인터페이스, 사파리·파이어폭스, 윈도우 설치 앱
 - 🎚 음량 노브 (2026-12-23, 사용자 요청): 메트로놈 탭 1개, 플레이어 탭 2개(노래·메트로놈, 메트로놈 값은 두 탭이 같음). src/components/Knob.tsx (위·오른쪽으로 끌면 커짐, −/+ 5%), src/audio/volume.ts. 귀에 고르게 들리게 제곱으로 줄임. 녹음 전 카운트인 음량은 예전 그대로 따로. 아이폰 '사파리 브라우저'는 앱이 음량을 못 바꾸게 막음(설치한 앱은 됨)
   - 녹음 듣기 음량 (2026-12-23, 사용자 요청): 목표 카드의 듣기 버튼 옆 작은 노브 + 처음 vs 지금 비교 창 노브 1개(셋을 같은 크기로). src/audio/listenVolume.ts 한 값을 같이 쓰고 기억, 공유 글 듣기도 같은 값(공유는 아직 꺼져 있어 화면 확인은 못 함). 플레이어·메트로놈 노브와는 따로. 재생기에 `replace()`한 뒤엔 `applyListenVolume`을 꼭 부를 것 (웹은 음량이 처음으로 돌아감). 5초 뒤로·앞으로 버튼은 진행 막대 아래로 옮김
-  - 노브를 끌 때 화면도 같이 밀리던 문제 (2026-12-25, 아이폰에서 발견): 아이폰은 안쪽에서 손가락을 잡아도 바깥 스크롤이 움직임 → 노브를 잡는 순간 스크롤을 끄고 놓으면 켬. src/components/ScrollLock.tsx (`LockScrollView`, 목록은 `renderScrollComponent={renderLockScroll}`). **노브를 새 스크롤 화면에 넣을 때는 ScrollView 대신 이것을 쓸 것**. 브라우저에서 재현·수정 확인, 아이폰 확인은 아직. JS만 바뀌어 새 빌드 필요 없음. 되돌릴 커밋: `6fb21b8`
+  - 노브를 끌 때 화면도 같이 밀리던 문제 (2026-12-25, 아이폰에서 발견): 아이폰은 안쪽에서 손가락을 잡아도 바깥 스크롤이 움직임 → 노브를 잡는 순간 스크롤을 끄고 놓으면 켬. src/components/ScrollLock.tsx (`LockScrollView`, 목록은 `renderScrollComponent={renderLockScroll}`). **노브를 새 스크롤 화면에 넣을 때는 ScrollView 대신 이것을 쓸 것**. 브라우저에서 재현·수정 확인, 아이폰에서도 확인됨(2026-12-25, 사용자). JS만 바뀌어 새 빌드 필요 없음. 되돌릴 커밋: `6fb21b8`
 - 메트로놈: 30~300 BPM, 2/4~7/4, 4분·8분·16분·셋잇단·육연음, 소리 4종(전자음·드럼스틱·우드블록·카우벨), 첫 박 강조, 탭 템포
   - 탭 템포(src/metronome/metronome.ts tapInterval·tapTempo, 버튼 src/components/TapTempoButton.tsx): 손가락이 닿는 순간(onPressIn + 터치 시각)으로 재고, 최근 16번을 직선 맞추기(회귀)로 계산. 한 박 건너뛰면 두 박으로 셈, 손 떨림 두 번 눌림은 무시, 빠르기가 확 바뀌면 새로 잼, 2초 쉬면 처음부터
   - 방식: 한 마디 이상(8초)을 소리 파일로 미리 그려서 끊김 없이 반복 (타이밍이 정확함)
@@ -272,17 +272,21 @@
   - AmpliTube 본 앱(id373750924)은 AUv3가 아니라 목록에 안 나올 수 있음. AUv3를 지원하는 AmpliTube TONEX(id1613359930) 같은 앱은 나와야 함
   - 새 검사: `test/objc_check.sh` = .mm 파일 문법 검사(애플 헤더 대신 `test/apple-stubs/`의 가짜 헤더, clang++). run.sh 끝에서 같이 돌림. ⚠️ Swift는 여기서 검사 못 함 → EAS 빌드에서 확인
   - 새 문장 17개 × 13개 언어. 테스트: src/tone.test.ts에 AUv3 설정 읽기·rigParams
-- [x] **🔌 외부 이펙트가 하나도 안 나오던 문제 (2026-12-25, 아이폰 확인에서 발견)** — ⚠️ 새 개발용 빌드로 확인해야 함
+- [x] **🔌 외부 이펙트가 하나도 안 나오던 문제 (2026-12-25, 아이폰 확인에서 발견)** — ✅ 새 개발용 빌드에서 잘 불러와짐 (2026-12-25, 사용자 확인)
   - 원인: 앱에 `inter-app-audio` 권한이 없었음. iOS 11부터 이 권한이 없으면 다른 회사 AUv3를 목록에서 숨김(애플 것만 보임, 우리는 애플 것을 빼서 빈 목록). iOS 26에서도 필요
   - 고침: app.json `ios.entitlements`에 `inter-app-audio: true`. EAS 빌드 때 Apple 로그인을 하면 권한을 알아서 켜고 프로필을 새로 만듦. 이름만 Inter-App Audio이고 그 옛 기능 자체는 쓰지 않음
   - 같이 튼튼하게: 목록이 비면 최대 1.5초 다시 물음, 소리 모양(스테레오·모노)을 4가지로 해 보고 준비까지 되는 것을 씀
   - AmpliTube 본 앱은 AUv3가 아님(App Store 설명에 Inter-App Audio·Audiobus만 있음) → 목록에 안 나오는 게 정상. TONEX·TH-U는 AUv3 지원
   - 문구(사용자 요청): '다른 앱 효과' → '외부 이펙트', '효과 고르기' → '외부 이펙트 불러오기'. 같은 칸의 다른 문장도 '이펙트'로 맞춤
+- [x] **🚀 새 TestFlight 빌드 준비 (2026-12-25)** — 빌드·제출은 사용자가 맥에서 (`store/CHECKLIST.md` "새 TestFlight 빌드")
+  - 마이크 권한 안내문(14개 언어)·개인정보처리방침(시행일 2027-01-01, 모으는 정보는 그대로)·지원 페이지(외부 이펙트·하울링·백업 질문)·심사원 메모(Rig, inter-app-audio를 쓰는 이유)에 Rig를 더함
+  - 만들어 본 아이폰 설정(prebuild)에서 권한·개인정보 매니페스트 확인. GitHub Pages는 이미 열려 있음 → `docs/`를 올리면 바로 공개됨
+  - 안내문은 앱을 새로 빌드해야 바뀜 (JS가 아님)
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 24장(2026-12-23 새로 찍음, 도장 앨범 추가) (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
   3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK + 아이폰 빌드 + TestFlight 제출). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
-  4. GitHub Pages 켜기(Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
+  4. ✅ GitHub Pages 켜짐(2026-12-25 확인. Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
 - [x] **🌏 1.1 나눔(공유) 구현 (2026-12-22, 사용자 "진도 쭉쭉, 어려운 것부터")** — ⚠️ 실제 Supabase·아이폰 확인 전. 스위치 `EXPO_PUBLIC_SHARING=on`일 때만 켜짐 (꺼지면 1.0과 같음)
   - 설계서(약속): `supabase/SHARING.md` — 표·함수·에러 코드·화면 흐름·문장·문서·주인 대신 정한 것(§E)이 다 여기 있음. 바꿀 땐 설계서부터
   - 서버 SQL (대시보드 SQL Editor에서 **이 순서로**): `20261220000000_profiles.sql`(000, 1.1용으로 고침: 프로필은 본인만 봄) → `20261222000100_sharing_base.sql` → `..._000200_sharing_social.sql` → `..._000300_sharing_ops.sql`. 여러 번 실행해도 안전
@@ -318,9 +322,9 @@
 
 ### 📱 아이폰에서 한 번에 확인할 것 (새 개발용 빌드 1번이면 됨)
 - 2026-12-23 첫 빌드 실패: `AUAudioUnit has no member 'requestViewController'` → `PracticeToneModule.swift`에 `import CoreAudioKit`이 빠져 있었음(AUv3 커밋 `71af36d`부터). 고침, 2026-12-25 빌드·설치 성공. `71af36d` ~ `99c337e` 사이 커밋은 아이폰 빌드가 안 되므로 되돌릴 곳으로 쓰지 말 것 (아이폰용으로 되돌릴 곳 = `bdce66a`)
-1. **AUv3**: Rig → 🔌 외부 이펙트 → 불러오기 → 목록에 TONEX·TH-U가 나옴 → 고르기 → 화면 열기·닫기 → 소리가 바뀜 → 녹음 → 재생에도 효과 소리 → 앱 껐다 켜도 노브 설정 그대로
+1. **AUv3** (✅ 불러오기 확인 2026-12-25, 나머지는 아직): Rig → 🔌 외부 이펙트 → 불러오기 → 목록에 TONEX·TH-U가 나옴 → 고르기 → 화면 열기·닫기 → 소리가 바뀜 → 녹음 → 재생에도 효과 소리 → 앱 껐다 켜도 노브 설정 그대로
 2. **NAM**: .nam 불러오기 (전에 안 되던 파일로)
-   - **노브**: 목표(녹음 듣기 옆)·비교 창·메트로놈·플레이어에서 노브를 위아래로 끌 때 화면이 안 움직이고, 놓으면 다시 스크롤되는지
+   - ✅ **노브** (2026-12-25 확인): 목표(녹음 듣기 옆)·비교 창·메트로놈·플레이어에서 노브를 위아래로 끌 때 화면이 안 움직이고, 놓으면 다시 스크롤되는지
    - **옛 녹음**: 새 빌드를 덮어 설치한 뒤 전에 한 녹음이 그대로 들리는지
    - **백업**: ⚙️ → 💾 저장(파일 앱에 저장) → 되살리기 → "이미 있어요" 안내
    - **라이선스**: ⚙️ → 약관 및 정책 → 오픈소스 라이선스 열고 닫기
