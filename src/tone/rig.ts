@@ -15,7 +15,7 @@ export const CHANNEL_MIX = -1;
 export const MAX_CHANNEL = 7;
 
 export type NamSlot = { id: string | null; lite: boolean };
-/** 🔌 다른 앱 효과(AUv3). id = 종류-세부-만든 곳, name = 보여 줄 이름, post = 맨 뒤(true) / NAM 앞(false) */
+/** 🔌 외부 이펙트(AUv3). id = 종류-세부-만든 곳, name = 보여 줄 이름, post = 맨 뒤(true) / NAM 앞(false) */
 export type AuSlot = { id: string | null; name: string; on: boolean; post: boolean };
 export const DEFAULT_AU: AuSlot = { id: null, name: '', on: true, post: true };
 const AU_ID = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/;

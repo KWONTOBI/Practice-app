@@ -49,29 +49,30 @@ bool AuHost::configure(double rate, NSString **why) {
   AVAudioFormat *mono = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:1];
   AUAudioUnitBus *inBus = au_.inputBusses[0];
   AUAudioUnitBus *outBus = au_.outputBusses[0];
-  NSError *err = nil;
-  // 스테레오를 먼저, 안 되면 모노
-  inCh_ = 2;
-  if (!stereo || ![inBus setFormat:stereo error:&err]) {
-    inCh_ = 1;
-    if (!mono || ![inBus setFormat:mono error:&err]) {
-      if (why) *why = @"format";
-      return false;
-    }
-  }
   // 버스를 켜 둠: 꺼진 채로 만들어지는 효과는 그대로 돌리면 매번 실패하고 원래 소리만 나옴
   if (!inBus.enabled) inBus.enabled = YES;
   if (!outBus.enabled) outBus.enabled = YES;
-  outCh_ = 2;
-  if (!stereo || ![outBus setFormat:stereo error:&err]) {
-    outCh_ = 1;
-    if (!mono || ![outBus setFormat:mono error:&err]) {
-      if (why) *why = @"format";
-      return false;
+  // 앰프 앱마다 받는 모양이 달라서 차례로 해 봄 (들어가는 쪽 → 나오는 쪽).
+  // 모양은 받아 놓고 준비(allocate)에서 거절하는 앱도 있어서, 준비까지 된 것을 씀
+  const int shapes[][2] = {{2, 2}, {1, 2}, {1, 1}, {2, 1}};
+  NSString *failed = @"format";
+  bool allocated = false;
+  for (const auto &shape : shapes) {
+    AVAudioFormat *inFormat = shape[0] == 2 ? stereo : mono;
+    AVAudioFormat *outFormat = shape[1] == 2 ? stereo : mono;
+    NSError *err = nil;
+    if (!inFormat || !outFormat || ![inBus setFormat:inFormat error:&err] || ![outBus setFormat:outFormat error:&err]) continue;
+    if (![au_ allocateRenderResourcesAndReturnError:&err]) {
+      failed = err.localizedDescription ?: @"allocate";
+      continue;
     }
+    inCh_ = shape[0];
+    outCh_ = shape[1];
+    allocated = true;
+    break;
   }
-  if (![au_ allocateRenderResourcesAndReturnError:&err]) {
-    if (why) *why = err.localizedDescription ?: @"allocate";
+  if (!allocated) {
+    if (why) *why = failed;
     return false;
   }
   // 효과가 한 번에 받을 수 있는 개수를 줄였으면 그 크기로 나눔

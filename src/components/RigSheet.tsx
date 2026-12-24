@@ -1,6 +1,6 @@
 // 🎸 Rig 창: 입력(인터페이스·폰 마이크) 확인 + 데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 음량 → 들어보기·녹음
 // 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (같은 NAM 엔진을 wasm으로)
-// 🔌 다른 앱 효과(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
+// 🔌 외부 이펙트(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
@@ -162,7 +162,7 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     onChange({ ...rig, irId: id, ...(turnOn ? { on: true } : {}) });
     reloadIr(id);
   };
-  // ---------- 🔌 다른 앱 효과 (AUv3)
+  // ---------- 🔌 외부 이펙트 (AUv3)
   const reloadAu = async (id: string | null) => {
     const l = live.current;
     if (!l) return;
@@ -191,12 +191,12 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
     setAuBusy(true);
     const r = await l.showAuView().catch(() => ({ ok: false as const, reason: 'none' as const }));
     setAuBusy(false);
-    if (!r.ok && r.reason === 'noView') setAuNote(t('이 효과는 따로 화면이 없어요.'));
-    else if (!r.ok && r.reason !== 'stopped') setAuNote(t('효과를 불러오지 못해서 화면을 열 수 없어요.'));
+    if (!r.ok && r.reason === 'noView') setAuNote(t('이 이펙트는 따로 화면이 없어요.'));
+    else if (!r.ok && r.reason !== 'stopped') setAuNote(t('이펙트를 불러오지 못해서 화면을 열 수 없어요.'));
   };
   const auLoadText = (r: AuLoad | undefined) => {
     if (!r || r.ok || r.reason === 'stopped') return null;
-    if (r.reason === 'timeout') return t('효과 앱이 너무 늦게 떠요. 다시 골라 보세요.');
+    if (r.reason === 'timeout') return t('이펙트 앱이 너무 늦게 떠요. 다시 골라 보세요.');
     if (r.reason === 'noInput') return t('소리를 받지 않는 앱(악기)이라 쓸 수 없어요.');
     return `${t('불러오지 못했어요')}${r.detail ? ` (${t('자세히')}: ${r.detail})` : ''}`;
   };
@@ -272,11 +272,11 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   const auPicker = (
     <View>
       <CButton small label={`← ${t('Rig로 돌아가기')}`} onPress={() => setPicking(null)} color={colors.card} style={{ alignSelf: 'flex-start' }} />
-      <CText bold style={[s.file, { marginTop: 10 }]}>{t('효과 고르기')}</CText>
+      <CText bold style={[s.file, { marginTop: 10 }]}>{t('외부 이펙트 불러오기')}</CText>
       {auList === null ? (
         <CText style={s.small}>{t('찾는 중…')}</CText>
       ) : auList.length === 0 ? (
-        <CText style={s.small}>{t('설치된 효과 앱이 없어요. AUv3를 지원하는 앱(예: AmpliTube TONEX)을 설치하고 한 번 열어 주세요.')}</CText>
+        <CText style={s.small}>{t('설치된 이펙트 앱이 없어요. AUv3를 지원하는 앱(예: AmpliTube TONEX, TH-U)을 설치하고 한 번 열어 주세요.')}</CText>
       ) : (
         auList.map((a) => (
           <CrayonBox key={a.id} color={colors.card} shadow={a.id === rig.au.id ? colors.green : colors.inkSoft} style={{ marginTop: 10 }}>
@@ -394,26 +394,26 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
         </>
       )}
 
-      {/* ---------- 🔌 다른 앱 효과 (AUv3) */}
+      {/* ---------- 🔌 외부 이펙트 (AUv3) */}
       {AU_SUPPORTED && (
         <>
-          <Label>{`🔌 ${t('다른 앱 효과')} (AUv3)`}</Label>
+          <Label>{`🔌 ${t('외부 이펙트')} (AUv3)`}</Label>
           <CrayonBox color={colors.card} shadow={rig.au.id ? colors.green : colors.inkSoft}>
             <CText bold style={s.file} numberOfLines={2}>{rig.au.id ? `🔌 ${rig.au.name || rig.au.id}` : t('비어 있어요')}</CText>
-            {auBusy && <CText style={s.small}>{t('효과 앱을 기다리는 중…')}</CText>}
+            {auBusy && <CText style={s.small}>{t('이펙트 앱을 기다리는 중…')}</CText>}
             {auText && <CText style={s.warn}>⚠️ {auText}</CText>}
-            {meter?.auDead && <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('효과 앱이 멈췄어요. 효과 없이 계속돼요. 다시 고르면 다시 켜져요.')}</CText>}
+            {meter?.auDead && <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('이펙트 앱이 멈췄어요. 이펙트 없이 계속돼요. 다시 고르면 다시 켜져요.')}</CText>}
             {auNote && <CText style={s.small}>{auNote}</CText>}
             <View style={s.row}>
-              <CButton small label={`🔌 ${t('효과 고르기')}`} onPress={pickAu} disabled={auBusy} color={colors.yellow} />
+              <CButton small label={`🔌 ${t('외부 이펙트 불러오기')}`} onPress={pickAu} disabled={auBusy} color={colors.yellow} />
               {rig.au.id && <CButton small label={`🎛 ${t('화면 열기')}`} onPress={openAuView} disabled={busy || auBusy || starting} color={colors.sky} />}
               {rig.au.id && <CButton small label={t('비우기')} onPress={() => setAu(null)} disabled={auBusy} color={colors.card} />}
             </View>
-            <CText style={s.small}>{t('이 기기에 설치된 효과 앱(AUv3)을 Rig 안에서 써요. 화면 열기로 노브를 돌리면 다음에도 그대로 기억해요.')}</CText>
+            <CText style={s.small}>{t('이 기기에 설치된 이펙트 앱(AUv3)을 Rig 안에서 써요. 화면 열기로 노브를 돌리면 다음에도 그대로 기억해요.')}</CText>
           </CrayonBox>
           {rig.au.id && (
             <>
-              <OptionChips options={onOff} value={rig.au.on ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, au: { ...rig.au, on: v === 'on' } })} label={t('다른 앱 효과')} />
+              <OptionChips options={onOff} value={rig.au.on ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, au: { ...rig.au, on: v === 'on' } })} label={t('외부 이펙트')} />
               <Label>{t('위치')}</Label>
               <OptionChips options={[{ id: 'pre', label: t('NAM 앞') }, { id: 'post', label: t('맨 뒤') }] as const}
                 value={rig.au.post ? 'post' : 'pre'} onChange={(v) => onChange({ ...rig, au: { ...rig.au, post: v === 'post' } })} label={t('위치')} />

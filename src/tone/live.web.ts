@@ -14,7 +14,7 @@ import { followOutput, outputInfo } from '../audio/webOutput';
 export const TONE_SUPPORTED = true;
 /** 오래된 브라우저에서는 NAM만 못 씀 (IR·미터는 됨) */
 export const NAM_SUPPORTED = namAvailable();
-/** 다른 앱 효과(AUv3)는 아이폰·아이패드만 */
+/** 외부 이펙트(AUv3)는 아이폰·아이패드만 */
 export const AU_SUPPORTED = false;
 export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
 

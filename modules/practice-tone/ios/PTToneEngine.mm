@@ -395,7 +395,18 @@ NSString *auStatePath(NSString *ident) {
   };
 }
 
+// ⚠️ 앱에 inter-app-audio 권한(app.json의 ios.entitlements)이 없으면 iOS가 다른 회사 효과를 숨겨서 늘 빈 목록이 됨
 + (NSArray<NSDictionary<NSString *, id> *> *)audioUnits {
+  // 앱을 켠 뒤 처음 물으면 목록이 아직 안 채워졌을 수 있어서, 비어 있으면 잠깐씩 기다렸다가 다시 물음 (최대 1.5초)
+  NSArray<NSDictionary<NSString *, id> *> *list = [self scanAudioUnits];
+  for (int i = 0; i < 5 && list.count == 0 && !NSThread.isMainThread; i++) {
+    usleep(300 * 1000);
+    list = [self scanAudioUnits];
+  }
+  return list;
+}
+
++ (NSArray<NSDictionary<NSString *, id> *> *)scanAudioUnits {
   NSMutableArray<NSDictionary<NSString *, id> *> *list = [NSMutableArray array];
   const OSType types[] = {kAudioUnitType_Effect, kAudioUnitType_MusicEffect};
   for (OSType type : types) {

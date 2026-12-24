@@ -1,6 +1,6 @@
 // 🎸 Rig (아이폰·아이패드·안드로이드): 네이티브 모듈(modules/practice-tone)로
 //   입력(폰 마이크·오디오 인터페이스) → 입력 게인 → NAM A·B → IR → 음량 → 녹음 / 이어폰
-//   🔌 다른 앱 효과(AUv3)는 NAM 앞이나 맨 뒤에 하나 끼울 수 있음 (아이폰·아이패드만)
+//   🔌 외부 이펙트(AUv3)는 NAM 앞이나 맨 뒤에 하나 끼울 수 있음 (아이폰·아이패드만)
 // 웹·윈도우는 live.web.ts. 모듈이 없는 빌드(Expo Go·예전 개발용 빌드)에서는 Rig 버튼이 안 보임.
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 '음량을 낮춰 주세요'만 알려 줌.
 import { Platform } from 'react-native';
@@ -12,7 +12,7 @@ import type { IrError } from './tone';
 export const TONE_SUPPORTED = Native !== null;
 /** NAM을 돌릴 수 있는지 (웹은 live.web.ts) */
 export const NAM_SUPPORTED = TONE_SUPPORTED;
-/** 다른 앱 효과(AUv3)를 끼울 수 있는지 (아이폰·아이패드만) */
+/** 외부 이펙트(AUv3)를 끼울 수 있는지 (아이폰·아이패드만) */
 export const AU_SUPPORTED = Platform.OS === 'ios' && TONE_SUPPORTED;
 export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
 

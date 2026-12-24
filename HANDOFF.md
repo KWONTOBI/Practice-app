@@ -267,10 +267,16 @@
   - 노브 설정 기억: 효과의 fullState를 `문서/AudioUnitStates/<id>.plist`에 저장(화면 닫을 때·효과 바꿀 때·끌 때) → 다음에 불러올 때 되살림
   - 맨 뒤 효과가 있으면 스테레오로 녹음. 맨 뒤 효과 뒤에도 너무 큰 소리 검사
   - Swift: listAudioUnits / loadAu / showAuView(효과 화면을 전체 화면으로 + 닫기 단추), open에 au, set에 auOn·auPost. 모듈 함수는 모두 모듈 전용 줄(queue)에서 차례로(오래 걸려도 다른 Expo 모듈을 막지 않음), 화면만 main
-  - JS: `RigSettings.au {id,name,on,post}` (id는 16진수 8자리×3만 받음), `AU_SUPPORTED`(아이폰·아이패드만, 웹은 숨김), Rig 창에 '🔌 다른 앱 효과' 칸(효과 고르기·화면 열기·비우기, 켜기/끄기, 위치 NAM 앞/맨 뒤, 실패·멈춤 안내). 화면 열기는 엔진이 꺼져 있으면 켜고, 이어폰·인터페이스면 내 소리 듣기도 켬
+  - JS: `RigSettings.au {id,name,on,post}` (id는 16진수 8자리×3만 받음), `AU_SUPPORTED`(아이폰·아이패드만, 웹은 숨김), Rig 창에 '🔌 외부 이펙트' 칸(외부 이펙트 불러오기·화면 열기·비우기, 켜기/끄기, 위치 NAM 앞/맨 뒤, 실패·멈춤 안내). 화면 열기는 엔진이 꺼져 있으면 켜고, 이어폰·인터페이스면 내 소리 듣기도 켬
   - AmpliTube 본 앱(id373750924)은 AUv3가 아니라 목록에 안 나올 수 있음. AUv3를 지원하는 AmpliTube TONEX(id1613359930) 같은 앱은 나와야 함
   - 새 검사: `test/objc_check.sh` = .mm 파일 문법 검사(애플 헤더 대신 `test/apple-stubs/`의 가짜 헤더, clang++). run.sh 끝에서 같이 돌림. ⚠️ Swift는 여기서 검사 못 함 → EAS 빌드에서 확인
   - 새 문장 17개 × 13개 언어. 테스트: src/tone.test.ts에 AUv3 설정 읽기·rigParams
+- [x] **🔌 외부 이펙트가 하나도 안 나오던 문제 (2026-12-25, 아이폰 확인에서 발견)** — ⚠️ 새 개발용 빌드로 확인해야 함
+  - 원인: 앱에 `inter-app-audio` 권한이 없었음. iOS 11부터 이 권한이 없으면 다른 회사 AUv3를 목록에서 숨김(애플 것만 보임, 우리는 애플 것을 빼서 빈 목록). iOS 26에서도 필요
+  - 고침: app.json `ios.entitlements`에 `inter-app-audio: true`. EAS 빌드 때 Apple 로그인을 하면 권한을 알아서 켜고 프로필을 새로 만듦. 이름만 Inter-App Audio이고 그 옛 기능 자체는 쓰지 않음
+  - 같이 튼튼하게: 목록이 비면 최대 1.5초 다시 물음, 소리 모양(스테레오·모노)을 4가지로 해 보고 준비까지 되는 것을 씀
+  - AmpliTube 본 앱은 AUv3가 아님(App Store 설명에 Inter-App Audio·Audiobus만 있음) → 목록에 안 나오는 게 정상. TONEX·TH-U는 AUv3 지원
+  - 문구(사용자 요청): '다른 앱 효과' → '외부 이펙트', '효과 고르기' → '외부 이펙트 불러오기'. 같은 칸의 다른 문장도 '이펙트'로 맞춤
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 24장(2026-12-23 새로 찍음, 도장 앨범 추가) (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
@@ -310,8 +316,8 @@
   - 되돌릴 커밋: 나눔 전 = `71af36d`(AUv3까지), AUv3 빌드가 안 되면 = `bdce66a`
 
 ### 📱 아이폰에서 한 번에 확인할 것 (새 개발용 빌드 1번이면 됨)
-- 2026-12-23 첫 빌드 실패: `AUAudioUnit has no member 'requestViewController'` → `PracticeToneModule.swift`에 `import CoreAudioKit`이 빠져 있었음(AUv3 커밋 `71af36d`부터). 고침, 다시 빌드해서 확인 필요. `71af36d` ~ `99c337e` 사이 커밋은 아이폰 빌드가 안 되므로 되돌릴 곳으로 쓰지 말 것 (아이폰용으로 되돌릴 곳 = `bdce66a`)
-1. **AUv3**: Rig → 🔌 다른 앱 효과 → 목록에 효과가 나옴 → 고르기 → 화면 열기·닫기 → 소리가 바뀜 → 녹음 → 재생에도 효과 소리 → 앱 껐다 켜도 노브 설정 그대로
+- 2026-12-23 첫 빌드 실패: `AUAudioUnit has no member 'requestViewController'` → `PracticeToneModule.swift`에 `import CoreAudioKit`이 빠져 있었음(AUv3 커밋 `71af36d`부터). 고침, 2026-12-25 빌드·설치 성공. `71af36d` ~ `99c337e` 사이 커밋은 아이폰 빌드가 안 되므로 되돌릴 곳으로 쓰지 말 것 (아이폰용으로 되돌릴 곳 = `bdce66a`)
+1. **AUv3**: Rig → 🔌 외부 이펙트 → 불러오기 → 목록에 TONEX·TH-U가 나옴 → 고르기 → 화면 열기·닫기 → 소리가 바뀜 → 녹음 → 재생에도 효과 소리 → 앱 껐다 켜도 노브 설정 그대로
 2. **NAM**: .nam 불러오기 (전에 안 되던 파일로)
    - **옛 녹음**: 새 빌드를 덮어 설치한 뒤 전에 한 녹음이 그대로 들리는지
    - **백업**: ⚙️ → 💾 저장(파일 앱에 저장) → 되살리기 → "이미 있어요" 안내

@@ -15,6 +15,9 @@
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true
       },
+      "entitlements": {
+        "inter-app-audio": true
+      },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {
