@@ -7,16 +7,21 @@ import { MAX_BACKUP_BYTES } from './backup';
 // 안드로이드 폴더 고르기 창이 '문서' 폴더에서 열리게
 const ANDROID_DOCUMENTS = 'content://com.android.externalstorage.documents/document/primary%3ADocuments';
 
+/** 폴더 고르기 창. 취소하면 null (아이폰은 이 창에서 새 폴더를 만들 수도 있음) */
+export async function pickFolder(): Promise<Directory | null> {
+  try {
+    return await Directory.pickDirectoryAsync(Platform.OS === 'android' ? ANDROID_DOCUMENTS : undefined);
+  } catch (e) {
+    if (/cancel/i.test(String(e))) return null;
+    throw e;
+  }
+}
+
 /** 저장했으면 true, 취소했으면 false. 실패하면 오류를 던짐 */
 export async function saveBackupFile(name: string, text: string): Promise<boolean> {
   if (Platform.OS === 'android') {
-    let dir: Directory;
-    try {
-      dir = await Directory.pickDirectoryAsync(ANDROID_DOCUMENTS);
-    } catch (e) {
-      if (/cancel/i.test(String(e))) return false;
-      throw e;
-    }
+    const dir = await pickFolder();
+    if (!dir) return false;
     await dir.createFile(name, 'application/json').write(text);
     return true;
   }

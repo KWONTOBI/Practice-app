@@ -2,8 +2,9 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { MAX_BACKUP_BYTES } from './backup';
 
-export async function saveBackupFile(name: string, text: string): Promise<boolean> {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+/** 브라우저 내려받기 */
+export function download(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -11,6 +12,10 @@ export async function saveBackupFile(name: string, text: string): Promise<boolea
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // 바로 없애면 내려받기가 끊기는 브라우저가 있음
+}
+
+export async function saveBackupFile(name: string, text: string): Promise<boolean> {
+  download(name, new Blob([text], { type: 'application/json' }));
   return true;
 }
 

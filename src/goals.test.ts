@@ -5,6 +5,7 @@ import {
   stick, toNextChamp, unstick, type StampAlbum,
 } from './stamps.ts';
 import { backupName, makeBackup, mergeRecords, readBackup, type Records } from './backup.ts';
+import { exportFolder, exportName, nameMaker, uniqueName } from './recordingExport.ts';
 import { daysToGrow, parsePet, petStage, visitPet } from './pet.ts';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
@@ -220,6 +221,23 @@ assert.equal(DETAIL_MAX, 100);
   const android = 'file:///data/user/0/com.x/files/';
   assert.equal(currentFileUri(`${android}Audio/r.m4a`, android), `${android}Audio/r.m4a`, '안드로이드는 그대로');
   assert.equal(currentFileUri('idb:1-2', doc), 'idb:1-2', '웹은 그대로');
+}
+
+// 📦 녹음 내보내기: 파일 이름
+{
+  const n = (title: string) => exportName({ date: '2026-12-25', title });
+  assert.equal(n('밤편지 1절'), '2026-12-25 밤편지 1절');
+  assert.equal(n('AC/DC: "Back" <1>?'), '2026-12-25 AC-DC- -Back- -1-', '파일 이름에 못 쓰는 글자');
+  assert.equal(n('C# 스케일 100%'), '2026-12-25 C# 스케일 100%', '#과 %는 쓸 수 있음');
+  assert.equal(n('../../위로'), '2026-12-25 ..-..-위로', '다른 폴더로 빠져나가지 못함');
+  assert.equal(n('줄\n바꿈\u0000'), '2026-12-25 줄 바꿈');
+  assert.equal(n(`${'가'.repeat(59)}😀`.slice(0, 60)), `2026-12-25 ${'가'.repeat(59)}`, '반쪽 이모지');
+  assert.equal(n('끝 😀'), '2026-12-25 끝 😀');
+  const next = nameMaker();
+  assert.deepEqual(['Solo', 'solo', 'Solo', 'Solo (2)', 'Lick'].map(next), ['Solo', 'solo (2)', 'Solo (3)', 'Solo (2) (2)', 'Lick'], '겹치는 이름');
+  assert.equal(uniqueName('a', (x) => ['a', 'a (2)'].includes(x)), 'a (3)');
+  assert.equal(exportFolder('2026-12-25'), 'Practice and peace 2026-12-25');
+  assert.ok(Buffer.byteLength(`${n('ก'.repeat(TITLE_MAX))} (99).webm`) <= 255, '가장 긴 이름도 파일 이름 한도(255바이트) 안');
 }
 
 // 💾 백업: 묶기 → 읽기 → 합치기

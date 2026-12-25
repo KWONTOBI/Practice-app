@@ -22,7 +22,8 @@ import { SHARING_ENABLED } from '../features';
 import { RecordSheet } from '../components/RecordSheet';
 import { CompareSheet, type ComparePair } from '../components/CompareSheet';
 import { useDialog } from '../dialog';
-import { deleteRecording, keepRecording, playableUri } from '../recordingFiles';
+import { deleteRecording, exportRecording, exportRecordings, keepRecording, playableUri } from '../recordingFiles';
+import { exportFolder, exportName } from '../recordingExport';
 import { CountInSettings, countInBeats, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
 import { CButton, CText } from '../components/crayon';
@@ -194,6 +195,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       setGoals(m.goals); setLog(m.log); setStampBook(m.book); setAlbum(m.album); setPet(m.pet);
       return { goals: m.goals.length - old.goals.length, stamps: m.album.items.length - old.album.items.length };
     },
+    recordings: goals.filter((g) => g.recordingUri).length,
+    exportAll: async (onProgress: (done: number, total: number) => void) => {
+      const items = recordsRef.current.goals.flatMap((g) => (g.recordingUri ? [{ uri: g.recordingUri, name: exportName(g) }] : []));
+      const saved = await exportRecordings(items, exportFolder(dayKey(new Date())), (n) => onProgress(n, items.length));
+      return saved === null ? null : { saved, failed: items.length - saved };
+    },
   };
 
   // ⏱ 연습 타이머: 한 번에 하나만. 멈추면 목표의 연습 시간과 그날 기록에 더함
@@ -321,6 +328,19 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     player.seekTo(Math.max(0, Math.min(max, status.currentTime + sec)));
   };
   const changeRate = (r: number) => { setRate(r); player.setPlaybackRate(r, 'high'); };
+
+  // 📦 이 목표의 녹음 하나 내보내기. 빠르게 두 번 누르면 한 번만
+  // (끝날 때까지 잠그지 않음: 아이폰 공유 창은 앱을 골랐다가 취소하면 끝났다고 알려 주지 않을 때가 있음)
+  const exportAt = useRef(0);
+  const exportOne = async (goal: Goal) => {
+    if (!goal.recordingUri || nowMs() - exportAt.current < 1000) return;
+    exportAt.current = nowMs();
+    try {
+      if (await exportRecording({ uri: goal.recordingUri, name: exportName(goal) })) showDialog(t('녹음을 저장했어요.'));
+    } catch {
+      showDialog(t('녹음을 내보내지 못했어요'), t('잘 안 됐어요. 다시 시도해 주세요.'));
+    }
+  };
 
   const addGoal = (g: Goal) => setGoals((prev) => [g, ...prev]);
   const rename = (id: string, title: string) => setGoals((prev) => renameGoal(prev, id, title));
@@ -497,7 +517,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 onTimer={() => onTimerPress(item)} onCompare={() => openCompare(item)}
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
-                onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate}
+                onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate} onExport={() => exportOne(item)}
                 shareState={SHARING_ENABLED ? goalShareState(item, userId) : 'none'} likeCount={SHARING_ENABLED ? likeCountOf(item) : null}
                 onShare={() => { setShareId(item.id); setShareOpen(true); }}
               />

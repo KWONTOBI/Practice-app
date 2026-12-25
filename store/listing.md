@@ -65,7 +65,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 모든 기록은 내 기기에만 저장돼요. 회원가입이 필요 없어요.
 
 💾 기록 백업
-목표·도장·연습 기록을 파일 하나로 저장해 두었다가 새 폰에서 되살릴 수 있어요. (녹음 파일은 들어가지 않아요)
+목표·도장·연습 기록을 파일 하나로 저장해 두었다가 새 폰에서 되살릴 수 있어요. 녹음은 📦 내보내기로 따로 저장하거나 다른 앱으로 보낼 수 있어요.
 
 🌐 14개 언어 지원
 한국어, English, 日本語, 简体中文, Español, Русский, Português, हिन्दी, Deutsch, Français, Nederlands, Italiano, Bahasa Indonesia, ไทย
@@ -126,7 +126,7 @@ A daily reminder at the exact time you choose, down to the minute — skipped on
 Everything is stored on your device. No sign-up needed.
 
 💾 Backup
-Save your goals, stamps and practice log to one file and restore them on a new phone. (Recordings are not included.)
+Save your goals, stamps and practice log to one file and restore them on a new phone. Recordings can be exported separately to a folder or another app.
 
 🌐 14 languages
 

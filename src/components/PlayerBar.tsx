@@ -1,4 +1,4 @@
-// 녹음 듣기 조절: 재생·일시정지 + 음량 노브 / 진행 막대 / 5초 뒤로·앞으로 / 속도 조절(0.1배씩)
+// 녹음 듣기 조절: 재생·일시정지 + 음량 노브 / 진행 막대 / 5초 뒤로·앞으로 / 속도 조절(0.1배씩) / 📦 내보내기(내 녹음만)
 import { StyleSheet, View } from 'react-native';
 import { CButton, CText } from './crayon';
 import { Knob } from './Knob';
@@ -18,9 +18,10 @@ export const fmt = (sec: number) => {
   return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 };
 
-export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, onRate }: {
+export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, onRate, onExport }: {
   playing: boolean; current: number; duration: number; rate: number;
   onToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
+  onExport?: () => void; // 내 녹음일 때만: 📦 녹음 내보내기
 }) {
   const { t } = useI18n();
   const volume = useListenVolume();
@@ -50,6 +51,11 @@ export function PlayerBar({ playing, current, duration, rate, onToggle, onSkip, 
         <CButton small label="+0.1" color={colors.card} onPress={() => onRate(stepRate(rate, 1))} disabled={rate >= RATE_MAX}
           accessibilityLabel={t('0.1배 빠르게')} />
       </View>
+      {onExport && (
+        <View style={s.row}>
+          <CButton small label={`📦 ${t('녹음 내보내기')}`} color={colors.card} onPress={onExport} />
+        </View>
+      )}
     </View>
   );
 }

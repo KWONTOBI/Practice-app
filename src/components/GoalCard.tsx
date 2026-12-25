@@ -22,7 +22,7 @@ export function GoalCard(p: {
   compare: 'none' | 'first' | 'three'; // 같은 곡의 더 이전 녹음: 없음 / 처음 것만 / 처음·직전 둘 다 → 🆚 비교 버튼
   onTimer: () => void; onCompare: () => void;
   onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void; onRename: (title: string) => void;
-  onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
+  onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void; onExport: () => void;
   // 1.1 나눔 (스위치가 켜졌을 때만 보임): 나눔 상태, 좋아요 수(모르면 null), 나눔 시트 열기
   shareState: 'none' | 'uploading' | 'shared' | 'stale'; likeCount: number | null; onShare: () => void;
 }) {
@@ -106,7 +106,7 @@ export function GoalCard(p: {
         )}
       </View>
       {p.selected && goal.recordingUri && (
-        <PlayerBar {...p.player} onToggle={p.onPlayToggle} onSkip={p.onSkip} onRate={p.onRate} />
+        <PlayerBar {...p.player} onToggle={p.onPlayToggle} onSkip={p.onSkip} onRate={p.onRate} onExport={p.onExport} />
       )}
     </CrayonBox>
   );
