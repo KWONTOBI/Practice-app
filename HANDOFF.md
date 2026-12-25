@@ -331,6 +331,11 @@
   - ✅ 제출 전 조건 통과: 다른 앱·화면 잠금 때 Rig 소리가 남 (2026-12-25 사용자 확인)
   - 크로매틱 튜너로 바뀌어서 소개 글과 튜너 사진 6장도 새로 만듦 → **새 빌드를 올린 뒤** 제출 (예전 빌드로 내면 사진과 앱이 다름)
   - ❓ 주인이 정할 것: 유럽 거래자 여부(DSA), 중국 본토 빼기(추천)
+- [ ] **🍎 아이폰 빌드를 GitHub의 맥에서 무료로 (2026-12-26, 사용자 선택 "GitHub 무료 빌드 만들기")** — Expo 무료 빌드(한 달 15번)를 다 써서. `.github/workflows/ios-app.yml`
+  - `testflight` 작업: 수동 실행(workflow_dispatch) 또는 `ios-*` 태그 → `eas build --local`(횟수를 안 씀) → `eas submit --path`. 서명 인증서·App Store Connect 열쇠는 Expo 서버에서 받아 씀. 저장소 비밀값 `EXPO_TOKEN`(Expo 로봇 사용자, Developer 역할) 필요. 넣는 방법은 `store/CHECKLIST.md` "새 빌드 올리기"
+  - Claude가 시작하는 법: `gh api -X POST repos/KWONTOBI/Practice-app/actions/workflows/ios-app.yml/dispatches -f ref=claude/magical-bardeen-0cxqer` (사용자가 빌드해 달라고 할 때만)
+  - `check` 작업: `modules/practice-tone`·`app.json`·`package-lock.json` 등이 바뀐 채 푸시되면 서명 없이 아이폰용으로 컴파일 → **Swift 오류를 EAS 빌드 없이 미리 찾을 수 있음**
+  - 저장소가 공개라 빌드 기록도 공개 → 전체 기록은 화면에 안 보이고(`.github/scripts/ci-log.mjs`), 실패하면 오류 줄만 이름·팀·이메일·열쇠 번호를 가려서 보여 줌. 앱 파일(.ipa)도 Actions에 보관하지 않음
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 42장 (2026-12-25 새로 찍음, 위 "1.0 심사 제출 준비" 참고)

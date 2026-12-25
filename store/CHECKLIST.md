@@ -41,12 +41,23 @@
 | 4 | ⬜ **폰에서 새 기능 확인** | 알림·타이머·비교는 웹에서 다 못 봄 | 아래 "새 TestFlight 빌드"와 "폰 확인 목록" |
 | 5 | ⬜ **심사 제출** | 여기까지 되면 출시 준비 끝 | **5-1** 순서대로 |
 
-### 새 TestFlight 빌드 (Rig·도장 앨범·외부 이펙트가 든 첫 스토어용 빌드)
-지금 TestFlight의 1.0.0(1)은 2026-12-21 것이라 위 기능이 없어요. 빌드 번호는 자동으로 올라가요.
-1. 맥 터미널에서 빌드하고 바로 TestFlight에 올리기. **Apple 로그인을 물으면 꼭 로그인** (스토어용 서명에 외부 이펙트 권한을 새로 넣어야 해서. 그래서 이번 한 번은 태그 자동 빌드 말고 직접)
+### 새 빌드 올리기 (GitHub의 맥에서 무료로, 2026-12-26부터)
+Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12월 것을 다 썼어요(1월 1일에 다시 채워짐). 그래서 GitHub가 빌려주는 맥에서 만들어요. 공개 저장소라 무료이고 횟수 제한도 없어요. 설정 파일은 `.github/workflows/ios-app.yml`.
+
+**처음 한 번만: 열쇠(토큰) 넣기** ⬜ — 토큰은 "내 Expo 계정에서 빌드해도 돼"라는 긴 비밀번호예요. **채팅·코드·스크린샷에 남기지 않기**
+1. https://expo.dev/accounts/kwontobis-team/settings/access-tokens 열기 → **Robot users**에서 로봇 사용자 만들기 (이름 예: github-build, 역할 **Developer**) → 그 로봇의 토큰 만들기 → 복사 (한 번만 보여 줘요)
+2. https://github.com/KWONTOBI/Practice-app/settings/secrets/actions/new 열기 → Name에 `EXPO_TOKEN`, Secret에 붙여넣기 → **Add secret**
+- 토큰이 새어 나간 것 같으면 1번 화면에서 지우고 새로 만들면 돼요
+
+**빌드할 때마다**: Claude에게 "새 빌드 올려줘"라고 하기 (GitHub의 '아이폰 앱' 작업을 시작해 줘요). 진행 상황은 https://github.com/KWONTOBI/Practice-app/actions
+- 나중에 이 브랜치를 main에 합치면 그 화면에 **Run workflow** 버튼이 생겨서 직접 누를 수도 있어요
+- Expo 횟수가 남아 있을 땐 예전 방법(맥 터미널)도 그대로 돼요
    ```bash
    cd ~/Practice-app && git pull && npx eas-cli@latest build --platform ios --profile production --auto-submit
    ```
+
+### 새 TestFlight 빌드 확인
+1. 위 방법으로 새 빌드 올리기. 빌드 번호는 자동으로 올라가요
 2. TestFlight 앱에서 새 빌드 설치 → 아래 확인
    - ⬜ 맥 서버 없이 앱이 혼자 켜지는지 (개발용 앱과 달리 서버 고르는 화면이 없어야 함)
    - ⬜ 마이크를 처음 물을 때 Rig가 들어간 새 문구인지 (이미 허락한 폰은 안 물어봄)
@@ -108,10 +119,7 @@
 ### 5-1. 1.0 심사 제출 (이 순서대로) ⬜
 > 쉬운 말: **App Store Connect**(애플의 앱 관리 웹사이트, https://appstoreconnect.apple.com) · ④의 메뉴 이름은 2026-12-25 애플 한국어 도움말에서 옮겼고, "콘텐츠 권한"과 ⑤의 이름은 도움말에서 못 찾아 화면과 조금 다를 수 있어요. 막히면 화면을 캡처해서 물어보기 (전화번호·주소는 가리고)
 
-**① 새 빌드 올리기** (맥 터미널)
-```bash
-cd ~/Practice-app && git pull && npx eas-cli@latest build --platform ios --profile production --auto-submit
-```
+**① 새 빌드 올리기**: 위 "새 빌드 올리기" (GitHub의 맥, 무료)
 
 **② TestFlight로 확인**: 위 2번의 "새 TestFlight 빌드" 목록. 특히 **새 크로매틱 튜너**
 - ⚠️ 심사에는 **꼭 이 새 빌드**를 고르기. 예전 빌드는 튜너 화면이 달라서 스토어 사진·글과 안 맞아요
@@ -212,7 +220,7 @@ cd ~/Practice-app && git pull && npx eas-cli@latest metadata:push
 3. 기다리기: 윈도우 설치 파일(GitHub Releases 초안), APK·아이폰 빌드(expo.dev → Workflows), TestFlight(메일 알림)
 4. APK를 expo.dev에서 받아 Releases 초안에 올리고 Publish, App Store Connect에서 심사 제출
 
-⚠️ 무료 요금제는 한 달 빌드 횟수 제한이 있어요. 태그를 올릴 때만 빌드되게 해 둠 (코드 올릴 때마다 X)
+⚠️ 무료 요금제는 한 달 빌드 횟수 제한이 있어요(아이폰 15번, 안드로이드 15번). 태그를 올릴 때만 빌드되게 해 둠 (코드 올릴 때마다 X). 아이폰은 횟수를 다 썼으면 위 "새 빌드 올리기"(GitHub의 맥)로
 
 ### 안드로이드·윈도우 (GitHub Releases로 배포, 스토어 X)
 1. 버전 태그 올리기 → GitHub가 윈도우 설치 파일을 만들어 Releases에 **초안**으로 올림 (10~20분)
