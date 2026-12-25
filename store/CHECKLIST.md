@@ -302,7 +302,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
    - Rate Limits: **이메일 발송 한도 올리기** (보호자 흐름은 메일이 2통: 보호자 + 아이). Gmail 하루 약 500통 한도도 함께 생각 (4번 표)
    - 이메일 인증번호(Email OTP) 만료: **600초(10분) 이하**, 길이: **6자리** (앱 화면과 메일에 "6자리"라고 적혀 있음)
    - **익명 로그인(Anonymous sign-ins) 꺼짐**
-   - ⬜ **Sign In / Providers → Email**: **Confirm email 켜짐**, **Secure email change 켜짐** (꺼져 있으면 남의 부모 이메일로 확인 없이 계정을 만들어 보호자 동의를 흉내 낼 수 있어요 — SQL로는 못 막음, RLS-1)
+   - ⬜ **Sign In / Providers**: 화면 위쪽 User Signups의 **Confirm email 켜짐**, Email을 펼친 곳의 **Secure email change 켜짐** (꺼져 있으면 남의 부모 이메일로 확인 없이 계정을 만들어 보호자 동의를 흉내 낼 수 있어요 — SQL로는 못 막음, RLS-1)
      - 확인: `.env`에 주소와 publishable 키를 넣은 뒤 아래를 실행 → 모두 ✅ (주소·키는 화면에 안 나와요)
        ```bash
        cd ~/Practice-app && node supabase/check-app.mjs
