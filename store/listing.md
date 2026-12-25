@@ -2,6 +2,7 @@
 
 > **고치는 법**: 이 파일을 고친 뒤 `node store/make-config.cjs` → 글자 수를 검사하고 `store.config.json`을 다시 만들어요. 그 파일을 `npx eas-cli@latest metadata:push`가 앱스토어에 올려요 (순서는 CHECKLIST.md 5번).
 > 글자 수 제한: 이름 30자 · 부제 30자 · 프로모션 문구 170자 · 설명 4000자 · **키워드 100바이트** (애플 도움말 기준. 한글은 한 글자가 3바이트라 약 30글자. 쉼표로 구분, 띄어쓰기 없이. 이름·부제에 있는 낱말은 이미 검색되니 빼기)
+> **이모지(그림글자) 쓰지 않기**: 애플이 소개 글의 이모지를 받지 않아서 설명·키워드·지원 URL이 통째로 안 채워져요 (2026-12-25에 겪음. `make-config.cjs`가 미리 검사해요)
 > "곧 나올 기능"은 소개 글에 쓰지 않기: 지금 버전에 없는 기능을 적으면 심사에서 걸릴 수 있어요 (심사 지침 2.3)
 > 다른 언어(일본어·스페인어 등)는 출시 국가를 정한 뒤 추가하면 돼요.
 
@@ -28,52 +29,52 @@
 ```
 Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
-🎵 오늘의 연습 목표 선언
+[오늘의 연습 목표 선언]
 교재·앨범·곡·릭 중에서 오늘 연습할 것을 정하고 선언하세요. 선언은 스스로에게 강한 동기가 돼요.
 
-🎙️ 카운트인 후 녹음
+[카운트인 후 녹음]
 메트로놈이 1~2마디를 세어 준 뒤 녹음이 시작돼요. 녹음하는 동안 메트로놈을 계속 들을 수도 있어요. 다 하면 "일일연습 완료!" 도장!
 
-📖 도장 앨범
+[도장 앨범]
 받은 도장은 앨범에 차곡차곡 모여요. 도장 색도 고를 수 있어요. 가끔은 평소와 다른 도장이 찍히기도 해요!
 
-🐣 내 비둘기
+[내 비둘기]
 연습한 날이 쌓이면 자라는 작은 친구. 며칠 쉬어도 작아지지 않고 기다려 줘요.
 
-🎸 크로매틱 튜너
+[크로매틱 튜너]
 악기든 노래든 한 음만 내면 음 이름과 몇 센트 벗어났는지 바로 보여 줘요. 5현 베이스의 가장 낮은 줄부터 피아노 맨 끝 건반까지. 기타·베이스·우쿨렐레는 '줄 맞추기'로 드롭 D, 오픈 G, DADGAD 같은 튜닝을 한 줄씩, 또는 한 번에 맞춰요. 귀로 맞추는 기준음은 줄 튕기기·오르간·바이올린·더블베이스 소리 중에 골라요.
 
-🥁 메트로놈
+[메트로놈]
 30~300 BPM, 다양한 박자와 잇단음, 소리 4종, 탭 템포.
 
-🎛 Rig
+[Rig]
 노이즈 게이트·컴프레서·오토와우·코러스·딜레이 2종·리버브 3종이 들어 있어요. 가지고 있는 NAM 앰프 모델과 IR 파일도 불러와 그 소리로 연습하고 녹음하세요. 마음에 드는 소리는 '내 톤'으로 저장하고, 연습 목표에 연결해 두면 연습을 시작할 때 저절로 켜져요. 아이폰·아이패드에서는 외부 이펙트(AUv3) 앱도 불러와 함께 쓸 수 있어요. 유선 이어폰과 오디오 인터페이스를 추천해요.
 
-🎧 연습 플레이어
+[연습 플레이어]
 노래 파일을 불러와 A-B 구간 반복, 50~150% 속도 조절(음 높이 유지), 노래에 맞춰 톡톡 두드려 박자(BPM) 재기.
 
-⏱ 연습 타이머
-목표마다 ⏱ 버튼으로 연습 시간을 재요. 모은 시간이 목표 카드와 기록에 남아요.
+[연습 타이머]
+목표마다 있는 스톱워치 버튼으로 연습 시간을 재요. 모은 시간이 목표 카드와 기록에 남아요.
 
-🔥 연속 기록과 도장 달력
+[연속 기록과 도장 달력]
 연습한 날마다 달력에 도장이 찍혀요. 연속 기록, 최고 기록, 이번 달 연습 시간을 한눈에.
 
-🆚 처음 vs 지금
+[처음 vs 지금]
 같은 곡을 다시 녹음하면 처음 녹음과 지금 녹음을 나란히 들어 볼 수 있어요. 그동안 얼마나 늘었는지 귀로 확인하세요.
 
-⏰ 연습 알림
+[연습 알림]
 매일 원하는 시각(몇 시 몇 분까지)에 알려 드려요. 그날 이미 연습했다면 알림이 오지 않아요.
 
-🔒 계정 없이, 내 폰에만
+[계정 없이, 내 폰에만]
 모든 기록은 내 기기에만 저장돼요. 회원가입이 필요 없어요.
 
-💾 기록 백업
-목표·도장·연습 기록을 파일 하나로 저장해 두었다가 새 폰에서 되살릴 수 있어요. 녹음은 📦 내보내기로 따로 저장했다가 새 폰의 목표에 다시 넣을 수 있어요.
+[기록 백업]
+목표·도장·연습 기록을 파일 하나로 저장해 두었다가 새 폰에서 되살릴 수 있어요. 녹음은 '내보내기'로 따로 저장했다가 새 폰의 목표에 다시 넣을 수 있어요.
 
-🌐 14개 언어 지원
+[14개 언어 지원]
 한국어, English, 日本語, 简体中文, Español, Русский, Português, हिन्दी, Deutsch, Français, Nederlands, Italiano, Bahasa Indonesia, ไทย
 
-이 앱을 만든 이유
+[이 앱을 만든 이유]
 연습하겠다고 마음만 먹고 악기를 케이스에 고이 모셔 둔 적, 다들 있잖아요? 오늘 뭘 연습할지 콕 집어 선언하면, 그 약속이 슬쩍 등을 떠밀어 줘요. 선언하고, 녹음하고, 도장 쾅!
 ```
 
@@ -88,51 +89,51 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 ```
 Practice and peace is a motivation app for musicians.
 
-🎵 Declare today's practice goal
+DECLARE TODAY'S PRACTICE GOAL
 Pick what you'll practice today — a method book, an album, a song or a lick — and declare it. A declared goal is a promise that keeps you going.
 
-🎙️ Count-in, then record
+COUNT-IN, THEN RECORD
 The metronome counts one or two bars, then recording starts. Keep the click playing while you record if you like. Finish your goal and get a "Daily practice done!" stamp.
 
-📖 Stamp album
+STAMP ALBUM
 Every stamp you earn is kept in your album. Pick your ink color — and now and then, a different stamp may surprise you!
 
-🐣 Your dove
+YOUR DOVE
 A little friend that grows as your practice days add up. Take a break and it simply waits for you.
 
-🎸 Chromatic tuner
+CHROMATIC TUNER
 Play or sing one note and see its name and how many cents off it is, from the lowest string of a 5-string bass to the last key of a piano. For guitar, bass and ukulele, switch to “By string” for tunings like Drop D, Open G and DADGAD, one string at a time or all at once. Tune by ear with a reference tone: plucked string, organ, violin or double bass.
 
-🥁 Metronome
+METRONOME
 30–300 BPM, many time signatures and tuplets, 4 sounds, tap tempo.
 
-🎛 Rig
+RIG
 Built-in noise gate, compressor, auto-wah, chorus, 2 delays and 3 reverbs. Load your own NAM amp models and IR files, then practice and record with that sound. Save your favorite sounds as tones and link one to a practice goal — it turns on when you start practicing. On iPhone and iPad you can also use AUv3 effect apps. Wired headphones and an audio interface are recommended.
 
-🎧 Practice player
+PRACTICE PLAYER
 Open a song file, loop A-B sections, change speed from 50% to 150% without changing pitch, and tap along to measure the tempo (BPM).
 
-⏱ Practice timer
-Time each goal with the ⏱ button. Your minutes add up on the goal card and in your log.
+PRACTICE TIMER
+Time each goal with the stopwatch button. Your minutes add up on the goal card and in your log.
 
-🔥 Streaks and a stamp calendar
+STREAKS AND A STAMP CALENDAR
 Every practice day gets a stamp on the calendar. See your current streak, best streak and this month's practice time at a glance.
 
-🆚 First vs Now
+FIRST VS NOW
 Record the same song again and play your first recording side by side with today's. Hear how far you've come.
 
-⏰ Practice reminder
+PRACTICE REMINDER
 A daily reminder at the exact time you choose, down to the minute — skipped on days you've already practiced.
 
-🔒 No account, stays on your phone
+NO ACCOUNT, STAYS ON YOUR PHONE
 Everything is stored on your device. No sign-up needed.
 
-💾 Backup
+BACKUP
 Save your goals, stamps and practice log to one file and restore them on a new phone. Recordings can be exported separately and put back into your goals on the new phone.
 
-🌐 14 languages
+14 LANGUAGES
 
-Why we made this app
+WHY WE MADE THIS APP
 We've all promised to practice and then left the instrument snoozing in its case, right? Declare exactly what you'll practice today, and that promise gives you a gentle push. Declare, record, stamp!
 ```
 
@@ -141,11 +142,11 @@ We've all promised to practice and then left the instrument snoozing in its case
 - No account or login is needed. All data is stored on the device only.
 - Sharing between users, which the welcome card mentions as a future update, is not part of this version: there is no sign-in, upload or server connection. It is switched off when the app is built and cannot be switched on remotely.
 - Microphone is used for practice recording, the tuner, and the Rig (amp and effect sounds for a connected instrument).
-- Rig (Goals tab → 🎸 Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
-- Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab → 🎸 Rig → turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
+- Rig (Goals tab > Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
+- Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab > Rig > turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
 - The inter-app-audio entitlement is used only so that iOS lists third-party AUv3 effects (hosting). The app does not publish or connect Inter-App Audio nodes.
-- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab → Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
-- Notifications are optional (Settings ⚙️ → Practice reminder) and are local only.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab > Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
+- Notifications are optional (Settings (gear icon) > Practice reminder) and are local only.
 ```
 
 1.1(공유 기능)부터는 아래 메모로 바꾸기:
@@ -153,10 +154,10 @@ We've all promised to practice and then left the instrument snoozing in its case
 - Login is only needed for sharing. Goals, tuner, metronome and player work without an account.
 - Login uses a 6-digit code sent by email. Please use this test inbox to receive the code:
   (심사용 Gmail 주소와 비밀번호는 여기 App Store Connect 화면에만 직접 적기 — 깃·채팅에 적지 않기)
-- Account deletion: Goals tab → 👤 (top right) → Delete account.
+- Account deletion: Goals tab > person icon (top right) > Delete account.
 - Microphone is used for practice recording, the tuner, and the Rig (amp and effect sounds for a connected instrument).
-- Rig (Goals tab → 🎸 Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
-- Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab → 🎸 Rig → turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
+- Rig (Goals tab > Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
+- Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab > Rig > turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
 - The inter-app-audio entitlement is used only so that iOS lists third-party AUv3 effects (hosting). The app does not publish or connect Inter-App Audio nodes.
-- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab → Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab > Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
 ```

@@ -44,6 +44,9 @@ function info(lang, heading, [subtitle, promo, keywords, description]) {
     if (!now || now > max) bad.push(`${lang} ${name}: ${now} (최대 ${max})`);
   }
   if (/\s/.test(words) || new Set(it.keywords).size !== it.keywords.length) bad.push(`${lang} 키워드: 띄어쓰기나 겹치는 낱말이 있음`);
+  // 애플은 소개 글의 이모지를 받지 않음 → 그 언어의 설명·키워드·지원 URL이 통째로 안 올라감
+  const emoji = `${it.title}${it.subtitle}${it.promoText}${words}${it.description}`.match(/\p{Extended_Pictographic}|\uFE0F/gu);
+  if (emoji) bad.push(`${lang}: 이모지를 빼 주세요 (${[...new Set(emoji)].join(' ')})`);
   if (/곧 업데이트|coming soon/i.test(it.description + it.promoText)) bad.push(`${lang}: 아직 없는 기능을 소개함`);
   return it;
 }
