@@ -1,0 +1,123 @@
+# 아이폰·아이패드 앱 만들기 (GitHub가 클라우드 맥에서 대신 빌드해 줌. 공개 저장소라 무료, Expo의 한 달 빌드 횟수를 안 씀)
+# - "Run workflow" 버튼을 누르거나 ios-로 시작하는 태그를 올리면 → 스토어용 앱을 만들어 TestFlight에 올림
+# - 아이폰 네이티브 코드가 바뀌면 → 서명 없이 컴파일만 해 보고 오류를 알려 줌 (열쇠 필요 없음)
+# 필요한 비밀값: 저장소 Settings → Secrets and variables → Actions 의 EXPO_TOKEN (store/CHECKLIST.md "새 빌드 올리기")
+# 서명 인증서와 App Store Connect 열쇠는 Expo 서버에 있고, 빌드할 때만 잠깐 받아 씀
+name: 아이폰 앱
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['ios-*']
+    branches: ['**']
+    paths:
+      - 'modules/practice-tone/**'
+      - 'app.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios-app.yml'
+      - '.github/scripts/**'
+
+permissions:
+  contents: read
+
+env:
+  EAS: eas-cli@28.5.0
+
+defaults:
+  run:
+    shell: bash # 중간에 실패하면 바로 멈추게 (pipefail)
+
+jobs:
+  check:
+    name: 컴파일 확인
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: 도구 버전
+        run: |
+          sw_vers; xcodebuild -version; node -v; pod --version; fastlane --version | tail -1; df -h / | tail -1
+      - run: npm ci
+      - name: 아이폰 프로젝트 만들기
+        run: npx expo prebuild --platform ios --no-install
+      - name: CocoaPods (아이폰 부품 설치)
+        working-directory: ios
+        run: |
+          pod install > "$RUNNER_TEMP/pod.log" 2>&1 || { tail -60 "$RUNNER_TEMP/pod.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/pod.log"
+      - name: 컴파일 (서명 없이)
+        working-directory: ios
+        run: |
+          name=$(basename ./*.xcworkspace .xcworkspace)
+          xcodebuild -workspace "$name.xcworkspace" -scheme "$name" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 \
+            | node ../.github/scripts/ci-log.mjs stream "$RUNNER_TEMP/build.log"
+          grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/build.log"
+      - name: 오류 보기
+        if: failure()
+        run: test -f "$RUNNER_TEMP/build.log" && node .github/scripts/ci-log.mjs errors "$RUNNER_TEMP/build.log" || true
+
+  testflight:
+    name: TestFlight에 올리기
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/ios-')
+    runs-on: macos-26
+    timeout-minutes: 120
+    concurrency: testflight # 한 번에 하나씩 (빌드 번호가 엉키지 않게)
+    steps:
+      - name: 열쇠가 있는지 먼저 확인
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN이 없어요. 저장소 Settings → Secrets and variables → Actions → New repository secret 에 넣어 주세요."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: 앱 만들기 (서명까지)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes "$EAS" build --platform ios --profile production --local --non-interactive \
+            --output "$RUNNER_TEMP/app.ipa" 2>&1 \
+            | node .github/scripts/ci-log.mjs stream "$RUNNER_TEMP/build.log"
+          test -s "$RUNNER_TEMP/app.ipa"
+      - name: 버전 확인
+        id: app
+        run: |
+          unzip -q -o "$RUNNER_TEMP/app.ipa" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
+          plist=$(ls "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
+          v="$(plutil -extract CFBundleShortVersionString raw "$plist") ($(plutil -extract CFBundleVersion raw "$plist"))"
+          echo "version=$v" >> "$GITHUB_OUTPUT"; echo "$v"
+      - name: TestFlight에 올리기
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes "$EAS" submit --platform ios --profile production --path "$RUNNER_TEMP/app.ipa" \
+            --non-interactive --wait 2>&1 \
+            | node .github/scripts/ci-log.mjs stream "$RUNNER_TEMP/submit.log"
+          echo "✅ TestFlight에 올렸어요: ${{ steps.app.outputs.version }} (애플이 처리하는 데 5~30분쯤 걸려요)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 오류 보기
+        if: failure()
+        run: |
+          for f in build submit; do
+            if [ -f "$RUNNER_TEMP/$f.log" ]; then node .github/scripts/ci-log.mjs errors "$RUNNER_TEMP/$f.log"; fi
+          done
