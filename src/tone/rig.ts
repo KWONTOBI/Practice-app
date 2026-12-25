@@ -21,7 +21,9 @@ export const DEFAULT_AU: AuSlot = { id: null, name: '', on: true, post: true };
 const AU_ID = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/;
 
 export type RigSettings = {
-  /** 녹음할 때 Rig 소리로 녹음 */
+  /** 소리 켜기: 창을 닫아도·다른 탭에서도 계속 남. 앱을 다시 켜면 저절로 켜짐 */
+  live: boolean;
+  /** 녹음할 때 Rig 소리로 녹음 (끄면 효과를 거치지 않은 소리로) */
   on: boolean;
   namA: NamSlot;
   namB: NamSlot;
@@ -32,13 +34,14 @@ export type RigSettings = {
   irMix: number;
   inputGainDb: number;
   levelDb: number;
-  /** 녹음하는 동안 이어폰·인터페이스로 내 소리 듣기 */
+  /** 소리를 꺼 두고 녹음할 때, 녹음하는 동안만 내 소리 듣기 */
   monitor: boolean;
   channel: number;
   au: AuSlot;
 };
 
 export const DEFAULT_RIG: RigSettings = {
+  live: false,
   on: false,
   namA: { id: null, lite: false },
   namB: { id: null, lite: false },
@@ -77,7 +80,7 @@ export function parseRig(raw: string | null): RigSettings {
     const d = JSON.parse(raw) as Record<string, unknown>;
     if (typeof d !== 'object' || d === null) return DEFAULT_RIG;
     const ch = d.channel;
-    return {
+    const rig = {
       on: d.on === true,
       namA: slot(d.namA),
       namB: slot(d.namB),
@@ -92,6 +95,9 @@ export function parseRig(raw: string | null): RigSettings {
       channel: typeof ch === 'number' && Number.isInteger(ch) && ch >= CHANNEL_AUTO && ch <= MAX_CHANNEL ? ch : CHANNEL_AUTO,
       au: auSlot(d.au),
     };
+    // 옛 버전에는 이 값이 없음 → Rig로 녹음하면서 앰프·캐비닛·이펙트를 골라 둔 사람은 켜 둠
+    const picked = !!(rig.namA.id || rig.namB.id || rig.irId || rig.au.id);
+    return { live: typeof d.live === 'boolean' ? d.live : rig.on && picked, ...rig };
   } catch {
     return DEFAULT_RIG;
   }
@@ -113,6 +119,9 @@ export function effectiveMix(rig: RigSettings): number {
   return b ? 1 : 0;
 }
 
+/** 마이크 권한이 없어서 못 켬 (다른 까닭으로 못 켠 것과 안내가 다름) */
+export class MicDenied extends Error {}
+
 /** 엔진에 넘길 값. monitor는 상황(들어보기 / 녹음)에 따라 따로 */
 export function rigParams(rig: RigSettings, monitor: boolean) {
   return {
@@ -126,6 +135,21 @@ export function rigParams(rig: RigSettings, monitor: boolean) {
     channel: rig.channel,
     auOn: rig.au.on && !!rig.au.id,
     auPost: rig.au.post,
+  };
+}
+
+/** 🔌 이펙트에 소리는 들어가는데(-40dB 넘게) 나오는 소리가 없는 시간이 이만큼(미터 60번 = 3초) 쌓이면 알려 줌 */
+export const AU_SILENT_TICKS = 60;
+export function createSilentCheck() {
+  let ticks = 0;
+  return {
+    /** 미터 값 하나 넣기 → 이펙트가 소리를 안 내고 있는지 */
+    push(m: { auIn?: number; auOut?: number }): boolean {
+      if ((m.auOut ?? 0) > 0.0003) ticks = 0;
+      else if ((m.auIn ?? 0) > 0.01) ticks++;
+      return ticks >= AU_SILENT_TICKS;
+    },
+    reset() { ticks = 0; },
   };
 }
 

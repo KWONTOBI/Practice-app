@@ -1,5 +1,7 @@
 // 🎸 Rig 네이티브 모듈 (안드로이드): 자바스크립트(src/tone/live.ts)와 Rig 엔진(RigEngine)을 잇는 곳
 // 아이폰의 PracticeToneModule.swift와 같은 이름·같은 결과. 다른 점: AUv3(다른 앱 효과)는 애플에만 있음
+// - 한 번 켜면(open) 끌 때까지(stop) 계속 소리가 남. 녹음은 켜진 채로 prepareRecording → startRecording → finishRecording
+// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함 (꺼지면 마이크가 막힘)
 // - 녹음 파일: 앱 문서 폴더(files/ToneRecordings/tone-시각.m4a)
 // - 켜져 있는 동안 0.05초마다 onMeter, 장치가 바뀌면 다시 연결하고 onRoute
 package expo.modules.practicetone
@@ -11,6 +13,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -42,7 +45,6 @@ class OpenConfig : Record {
   @Field val liteB: Boolean = false
   @Field val ir: String? = null
   @Field val params: RigParams = RigParams()
-  @Field val record: Boolean = false
 }
 
 class ToneException(message: String) : CodedException(message)
@@ -59,6 +61,8 @@ class PracticeToneModule : Module() {
   /** 폰 마이크 + 폰 스피커면 내 소리 듣기를 막음 (하울링) */
   @Volatile private var loop = false
   @Volatile private var restarting = false
+  /** 튜너를 쓰는 중이거나 앱이 뒤에 있음 */
+  @Volatile private var paused = false
   private var recording: File? = null
   private var picked: Picked? = null
   private var nextTry = 0L
@@ -102,18 +106,38 @@ class PracticeToneModule : Module() {
 
     Function("startRecording") { engine?.startRecording() }
 
-    AsyncFunction("stop") {
-      val file = recording
-      recording = null
-      val s = takeEngine()?.stop() ?: RigEngine.Stopped()
-      val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted)
-      if (file != null) {
-        if (s.saved && file.exists()) result["uri"] = Uri.fromFile(file).toString() else file.delete()
+    AsyncFunction("prepareRecording") { dry: Boolean ->
+      val e = engine ?: throw ToneException("stopped")
+      finish(keep = false)  // 쓰지 않은 준비가 남아 있으면 지움
+      val dir = File((appContext.reactContext ?: throw Exceptions.ReactContextLost()).filesDir, "ToneRecordings")
+      dir.mkdirs()
+      val file = File(dir, "tone-${System.currentTimeMillis()}.m4a")
+      if (!e.prepareRecording(file.path, dry)) {
+        file.delete()
+        throw ToneException("cannot create recording file")
       }
-      result
+      recording = file
     }.runOnQueue(queue)
 
-    AsyncFunction("release") { close() }.runOnQueue(queue)
+    AsyncFunction("finishRecording") { keep: Boolean -> finish(keep) }.runOnQueue(queue)
+
+    AsyncFunction("pause") {
+      paused = true
+      engine?.pause()
+      keepScreenOn(false)
+    }.runOnQueue(queue)
+
+    AsyncFunction("resume") {
+      if (paused) {
+        paused = false
+        if (engine != null) {
+          keepScreenOn(true)
+          reopen(force = true)
+        }
+      }
+    }.runOnQueue(queue)
+
+    AsyncFunction("stop") { close() }.runOnQueue(queue)
 
     OnDestroy {
       queue.launch {
@@ -132,11 +156,6 @@ class PracticeToneModule : Module() {
       m.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 0,
       m.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 0,
     )
-    val file = if (config.record) {
-      val dir = File((appContext.reactContext ?: throw Exceptions.ReactContextLost()).filesDir, "ToneRecordings")
-      dir.mkdirs()
-      File(dir, "tone-${System.currentTimeMillis()}.m4a")
-    } else null
     val e = RigEngine()
     val result = mutableMapOf<String, Any>()
     try {
@@ -146,16 +165,16 @@ class PracticeToneModule : Module() {
       params = config.params
       e.set(params, false)  // 듣기는 어떤 장치로 열렸는지 본 다음에
       val p = devices.pick()
-      val why = e.start(file?.path, p)
+      val why = e.start(p)
       if (why.isNotEmpty()) throw ToneException(why)
       picked = p
     } catch (err: Throwable) {
       e.stop()
-      file?.delete()
       throw err
     }
-    recording = file
+    paused = false
     engine = e
+    keepScreenOn(true)
     val route = routeNow()
     loop = AudioDevices.speakerLoop(route)
     apply()
@@ -169,20 +188,33 @@ class PracticeToneModule : Module() {
     engine?.set(p, p.monitor && !loop)
   }
 
-  private fun takeEngine(): RigEngine? {
-    val e = engine
-    engine = null
-    picked = null
-    main.post { unwatch() }
-    return e
+  /** 녹음 마무리 (소리는 계속 남). keep이면 파일 주소를 돌려주고, 아니면 지움 */
+  private fun finish(keep: Boolean): Map<String, Any> {
+    val file = recording
+    recording = null
+    val s = engine?.finishRecording() ?: RigEngine.Finished(interrupted = true)
+    val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted)
+    if (file != null) {
+      if (keep && s.saved && file.exists()) result["uri"] = Uri.fromFile(file).toString() else file.delete()
+    }
+    return result
   }
 
   /** 끄고, 만들던 녹음 파일은 지움 */
   private fun close() {
-    val file = recording
-    recording = null
-    takeEngine()?.stop()
-    file?.delete()
+    finish(keep = false)
+    val e = engine ?: return
+    engine = null
+    picked = null
+    main.post { unwatch() }
+    keepScreenOn(false)
+    e.stop()
+  }
+
+  private fun keepScreenOn(on: Boolean) = main.post {
+    val window = appContext.currentActivity?.window ?: return@post
+    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 
   // ---------- 켜져 있는 동안 (화면 스레드)
@@ -197,7 +229,7 @@ class PracticeToneModule : Module() {
       val e = engine ?: return
       e.meter()?.let { sendEvent("onMeter", it) }
       // 장치가 빠져서 멈췄으면 다시 연결 (안 되면 1초마다 다시)
-      if (e.status().dead && !restarting && SystemClock.elapsedRealtime() >= nextTry) reconnect(force = true)
+      if (e.status().dead && !paused && !restarting && SystemClock.elapsedRealtime() >= nextTry) reconnect(force = true)
       main.postDelayed(this, 50)
     }
   }
@@ -219,22 +251,27 @@ class PracticeToneModule : Module() {
     restarting = true
     queue.launch {
       try {
-        val e = engine ?: return@launch
-        val p = devices.pick()
-        if (force || p != picked) {
-          e.set(params, false)  // 스피커로 바뀌는 순간 삐- 소리가 나지 않게 잠깐 끔
-          e.restart(p)
-          picked = p
-        }
-        val route = routeNow()
-        loop = AudioDevices.speakerLoop(route)
-        apply()
-        sendEvent("onRoute", route)
+        if (!paused) reopen(force)
       } finally {
         nextTry = SystemClock.elapsedRealtime() + 1000
         restarting = false
       }
     }
+  }
+
+  /** queue에서만 */
+  private fun reopen(force: Boolean) {
+    val e = engine ?: return
+    val p = devices.pick()
+    if (force || p != picked) {
+      e.set(params, false)  // 스피커로 바뀌는 순간 삐- 소리가 나지 않게 잠깐 끔
+      e.restart(p)
+      picked = p
+    }
+    val route = routeNow()
+    loop = AudioDevices.speakerLoop(route)
+    apply()
+    sendEvent("onRoute", route)
   }
 
   private fun watch() {

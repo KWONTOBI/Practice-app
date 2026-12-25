@@ -1,12 +1,12 @@
 // 메트로놈 엔진: 설정이 바뀌면 소리 파일을 새로 그리고, 끊김 없이 반복 재생.
 // 앱 맨 위(App)에서 한 번만 만들어서, 메트로놈 탭과 플레이어 탭이 같이 씀 (탭을 바꿔도 계속 울림).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { beatAt, MetronomeSettings, renderLoop } from './metronome';
 import { writeTempWav } from '../audio/tempSound';
 import { volumeGain } from '../audio/volume';
+import { KEEP_ALIVE, setMode, SOUND_MODE } from '../audio/session';
 
-const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 // 플레이어를 "계속 반복"으로 (React 화면 코드 밖에서 바꿔야 검사기가 허락함)
 function enableLoop(p: AudioPlayer) {
   p.loop = true;
@@ -17,7 +17,7 @@ function setGain(p: AudioPlayer, v: number) {
 const keyOf = (s: MetronomeSettings) => `${s.bpm}/${s.beatsPerBar}/${s.subdivision}/${s.sound}/${s.accent}`;
 
 export function useMetronome(settings: MetronomeSettings) {
-  const player = useAudioPlayer(null, { updateInterval: 40 });
+  const player = useAudioPlayer(null, { updateInterval: 40, ...KEEP_ALIVE });
   const status = useAudioPlayerStatus(player);
   const [running, setRunning] = useState(false);
   const loaded = useRef<string | null>(null);
@@ -33,7 +33,7 @@ export function useMetronome(settings: MetronomeSettings) {
   }, [player]);
 
   const start = useCallback(async () => {
-    await setAudioModeAsync(PLAY_MODE).catch(() => {});
+    await setMode(SOUND_MODE).catch(() => {});
     load(settings);
     player.seekTo(0);
     player.play();

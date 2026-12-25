@@ -10,6 +10,7 @@ import { fmt } from './PlayerBar';
 import { applyListenVolume, setListenVolume, useListenGain, useListenVolume } from '../audio/listenVolume';
 import { describeGoal, Goal } from '../goals';
 import { colors } from '../theme';
+import { KEEP_ALIVE } from '../audio/session';
 import { useI18n } from '../i18n/I18nProvider';
 import { playableUri } from '../recordingFiles';
 
@@ -17,9 +18,9 @@ export type ComparePair = { first: Goal; previous: Goal | null; now: Goal };
 
 export function CompareSheet({ pair, onClose }: { pair: ComparePair | null; onClose: () => void }) {
   const { t, tx } = useI18n();
-  const a = useAudioPlayer();
-  const b = useAudioPlayer();
-  const c = useAudioPlayer();
+  const a = useAudioPlayer(null, KEEP_ALIVE);
+  const b = useAudioPlayer(null, KEEP_ALIVE);
+  const c = useAudioPlayer(null, KEEP_ALIVE);
   const volume = useListenVolume(); // 셋을 같은 크기로 들어야 비교가 되니 노브는 하나
   useListenGain(a);
   useListenGain(b);

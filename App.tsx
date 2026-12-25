@@ -18,6 +18,7 @@ import { AuthProvider } from './src/auth/AuthProvider';
 import { ShareProvider, useShare } from './src/sharing/ShareProvider';
 import { SHARING_ENABLED } from './src/features';
 import { LibraryProvider } from './src/library/LibraryProvider';
+import { RigProvider, useRig } from './src/tone/RigProvider';
 import { I18nProvider, useI18n } from './src/i18n/I18nProvider';
 import { Onboarding } from './src/components/Onboarding';
 import { ONBOARDING_KEY, parseOnboardingSeen } from './src/onboarding';
@@ -75,6 +76,8 @@ function Main() {
     {/* 1.1 나눔 상태: 항상 붙어 있지만 나눔 스위치가 꺼져 있으면 아무 일도 안 함 */}
     <ShareProvider>
     <LibraryProvider>
+    {/* 🎸 Rig 엔진: 창을 닫거나 탭을 바꿔도 소리가 계속 나게 맨 위에 둠 */}
+    <RigProvider>
     <ImageBackground source={require('./assets/paper.png')} resizeMode="repeat" style={s.bg} imageStyle={s.paperTile}>
       {/* 위(시계·배터리)와 아래(홈 버튼·손짓 줄)를 비켜서 그림. 화면마다의 여백은 각 화면 안쪽에 줌 */}
       <SafeAreaView style={{ flex: 1 }}>
@@ -92,6 +95,7 @@ function Main() {
         <Onboarding visible={onboarding} onDone={finishOnboarding} />
       </SafeAreaView>
     </ImageBackground>
+    </RigProvider>
     </LibraryProvider>
     </ShareProvider>
     </AuthProvider>
@@ -100,10 +104,11 @@ function Main() {
 
 /** 아래 탭 + 배지. 함께 탭 배지(받은 친구 요청 수)는 나눔 상태에서 꺼내므로 ShareProvider 안에서 그림 */
 function Tabs({ value, onChange, metronomeOn }: { value: TabId; onChange: (t: TabId) => void; metronomeOn: boolean }) {
-  const { incomingRequests } = useShare(); // 나눔이 꺼져 있으면 늘 0
+  const { incomingRequests } = useShare(); // 공유가 꺼져 있으면 늘 0
+  const { phase } = useRig();
   return (
     <TabBar value={value} onChange={onChange}
-      badges={{ metronome: metronomeOn ? '🔊' : undefined, feed: incomingRequests > 0 ? String(incomingRequests) : undefined }} />
+      badges={{ goals: phase === 'on' ? '🔊' : undefined, metronome: metronomeOn ? '🔊' : undefined, feed: incomingRequests > 0 ? String(incomingRequests) : undefined }} />
   );
 }
 

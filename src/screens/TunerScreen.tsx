@@ -1,7 +1,9 @@
 // 튜너 탭: 한 줄씩(정밀) / 한 번에(폴리) 튜닝, 튜닝 레퍼런스, 기준음 듣기
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer } from 'expo-audio';
+import { KEEP_ALIVE, PLAY_MODE, setMode } from '../audio/session';
+import { useRig } from '../tone/RigProvider';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { useDialog } from '../dialog';
@@ -30,8 +32,9 @@ export function TunerScreen({ active }: { active: boolean }) {
   const [reading, setReading] = useState<Reading | null>(null);
   const [poly, setPoly] = useState<(PolyString & { at: number })[]>([]);
   const { showDialog, dialogView } = useDialog();
-  const refPlayer = useAudioPlayer();
+  const refPlayer = useAudioPlayer(null, KEEP_ALIVE);
   const { t } = useI18n();
+  const { host: rigHost, phase: rigPhase } = useRig();
 
   const tuning = cfg.instrument === 'chromatic' ? undefined : findTuning(cfg.instrument, cfg.tuningId);
   const midis = tuning ? tuningMidis(tuning) : [];
@@ -99,24 +102,31 @@ export function TunerScreen({ active }: { active: boolean }) {
   };
   useEffect(() => cancelResume, []);
 
+  // 폰은 마이크를 한 곳에서만 쓸 수 있어서, 튜너가 듣는 동안만 🎸 Rig 소리를 잠깐 멈춤 (끝나면 저절로 다시 남)
+  const giveBack = useCallback(() => { rigHost.release('tuner', 300); }, [rigHost]);
+
   // 다른 탭으로 가면 마이크를 끔 (배터리·개인정보)
   useEffect(() => {
     if (active) return;
     cancelResume();
     if (listening) stopMic();
-  }, [active, listening, stopMic]);
+    giveBack();
+  }, [active, listening, stopMic, giveBack]);
 
   const beginListening = async () => {
     ring.current.clear();
     smoother.current.reset();
     setLevel(0);
-    return startMic();
+    if (Platform.OS !== 'web') await rigHost.hold('tuner');
+    const r = await startMic();
+    if (r !== 'ok') giveBack();
+    return r;
   };
 
   const toggleMic = async () => {
     const resuming = !!resumeTimer.current;
     cancelResume();
-    if (listening || resuming) { stopMic(); return; }
+    if (listening || resuming) { stopMic(); giveBack(); return; }
     const r = await beginListening();
     if (r === 'denied') showDialog(t('마이크 권한이 필요해요'), t('설정에서 이 앱의 마이크를 허용해 주세요.'));
     else if (r === 'error') showDialog(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
@@ -130,7 +140,7 @@ export function TunerScreen({ active }: { active: boolean }) {
         stopMic(); // 기준음이 마이크로 다시 들어가지 않게
         await new Promise((r) => setTimeout(r, 250)); // 마이크가 완전히 꺼질 때까지 잠깐 기다림
       }
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
+      await setMode(PLAY_MODE).catch(() => {});
       const sr = 44100;
       refPlayer.replace({ uri: writeTempWav('ref-tone', synthRef(cfg.tone, midiToFreq(midi, cfg.a4), sr, REF_SECONDS), sr) });
       refPlayer.play();
@@ -238,6 +248,7 @@ export function TunerScreen({ active }: { active: boolean }) {
             </View>
           )}
           {listening && Platform.OS === 'web' && <CText style={s.tip}>{t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.')}</CText>}
+          {listening && Platform.OS !== 'web' && rigPhase === 'on' && <CText style={s.tip}>🎸 {t('튜너가 듣는 동안 Rig 소리는 잠깐 멈춰요. 끄면 다시 나요.')}</CText>}
           <CButton label={listening ? `■ ${t('그만 듣기')}` : `🎤 ${t('듣기 시작')}`} color={listening ? colors.pink : colors.green}
             onPress={toggleMic} style={{ marginTop: 12 }} />
           <CText style={[s.tip, { marginTop: 8 }]}>🔌 {t('오디오 인터페이스는 🎤 누르기 전에 꽂아 두면 그쪽 소리로 들어요. 악기를 2번 입력에 꽂아도 알아서 찾아요.')}</CText>

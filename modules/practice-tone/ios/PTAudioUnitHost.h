@@ -27,7 +27,11 @@ class AuHost {
   void unconfigure();
 
   /// 소리 스레드: L·R n개를 효과를 거친 소리로 바꿈. 효과가 실패한 조각은 원래 소리 그대로
-  void process(float *L, float *R, int n);
+  /// hostTime: 이 소리가 들어온 시각 (기기 시계, 모르면 0)
+  void process(float *L, float *R, int n, uint64_t hostTime);
+
+  /// 지난번 물어본 뒤 효과에 들어간 소리·나온 소리의 최대 크기와 마지막 오류 번호 (0 = 없음). 소리가 안 나는 까닭 찾기용
+  void takeLevels(float &in, float &out, int &error);
 
   AUAudioUnit *unit() const { return au_; }
   /// 효과 앱이 멈췄는지(죽음). 멈추면 더 이상 부르지 않고 원래 소리만 내보냄
@@ -36,7 +40,7 @@ class AuHost {
   std::shared_ptr<std::atomic<bool>> deadFlag() const { return dead_; }
 
  private:
-  bool renderChunk(float *L, float *R, int n);
+  bool renderChunk(float *L, float *R, int n, uint64_t hostTime);
 
   AUAudioUnit *au_;
   std::shared_ptr<std::atomic<bool>> dead_ = std::make_shared<std::atomic<bool>>(false);
@@ -44,7 +48,15 @@ class AuHost {
   AURenderPullInputBlock pull_ = nil;
   bool ready_ = false;
   int inCh_ = 2, outCh_ = 2, maxFrames_ = kMaxFrames;
-  double sampleTime_ = 0;
+  // 재생 위치·샘플레이트. 효과가 물어보는 블록이 이 객체보다 오래 살 수 있어서 따로 나눠 가짐
+  struct Clock {
+    std::atomic<double> sample{0};
+    std::atomic<double> rate{48000};
+  };
+  std::shared_ptr<Clock> clock_ = std::make_shared<Clock>();
+  double ticksPerFrame_ = 0;  // 소리 한 개가 기기 시계로 몇 칸인지
+  std::atomic<float> inPeak_{0}, outPeak_{0};
+  std::atomic<int> error_{0};
   // 효과가 가져갈 입력 (pull 블록이 여기서 복사해 감)
   std::vector<float> inL_, inR_;
   int pullFrames_ = 0;

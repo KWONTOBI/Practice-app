@@ -4,11 +4,11 @@
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
 import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
-import { DEFAULT_RIG, OVERLOAD_CPU, type RigSettings } from './rig';
+import { MicDenied, OVERLOAD_CPU, type RigSettings } from './rig';
 import { checkNam, createNamNode, namAvailable, type NamNode } from './namEngine';
 import { SHARING_ENABLED } from '../features';
-import { cleanName, isBuiltInMic, isInterface } from '../audio/inputChoice';
-import { openMic, onInputsChange } from '../audio/webInput';
+import { cleanName, isBuiltInMic, isInterface, pickInput } from '../audio/inputChoice';
+import { chosenInput, listInputs, openMic, onInputsChange } from '../audio/webInput';
 import { followOutput, outputInfo } from '../audio/webOutput';
 
 export const TONE_SUPPORTED = true;
@@ -22,15 +22,31 @@ export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; 
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
 export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
-export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void };
+/** onStale: 입력 장치가 빠지거나 더 맞는 장치가 생겨서 다시 켜야 함 */
+export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void; onStale?: () => void };
+/** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지, overload: NAM 계산이 벅차서 끊겼을 수 있음, interrupted: 녹음 중에 장치가 빠짐 */
+export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean };
 export type RigLive = {
   set: (rig: RigSettings, monitor: boolean) => void;
   loadNam: (slot: 0 | 1, uri: string | undefined, lite: boolean) => Promise<NamLoad>;
   loadIr: (uri: string | undefined) => Promise<boolean>;
   loadAu: (id: string | null) => Promise<AuLoad>;
   showAuView: () => Promise<AuView>;
-  stop: () => void;
+  /** 소리를 끊지 않고 녹음: 준비 → 시작 → 끝. dry = 효과를 거치지 않은 소리로 */
+  prepareRecording: (dry: boolean) => Promise<void>;
+  startRecording: () => void;
+  finishRecording: (keep: boolean) => Promise<ToneTake>;
+  pause: () => Promise<void>;
+  resume: () => Promise<void>;
+  stop: () => Promise<void>;
+  input?: string;
 };
+
+/**
+ * 보통 녹음(Rig 소리로 녹음 끔)도 이 엔진으로 함. expo-audio 녹음기는 늘 컴퓨터 기본 마이크로 열리고
+ * 말소리용 잡음 제거도 켜져서, 여기(효과를 거치지 않은 소리)로 녹음해야 고른 입력 장치 그대로 됨
+ */
+export const PLAIN_BY_ENGINE = true;
 
 // ---------- 파일 검사
 type Decoded = { ok: true; buffer: AudioBuffer; ms: number } | { ok: false; reason: IrError | 'notAudio' };
@@ -81,20 +97,12 @@ export function currentRoute(): Route | null {
   return null; // 브라우저는 장치 종류를 알려 주지 않음 (켠 뒤에 마이크 이름만)
 }
 
-// ---------- 소리 길
-type Chain = {
-  ctx: AudioContext;
-  output: AudioNode;
-  /** 쓰는 입력 장치 이름 */
-  input: string;
-  /** 녹음 중에 장치가 빠졌는지 */
-  lost: () => boolean;
-  set: (rig: RigSettings, monitor: boolean) => void;
-  setIr: (b: AudioBuffer | null) => void;
-  loadNam: RigLive['loadNam'];
-  close: () => void;
-};
+/** 앱을 켤 때 저절로 켜도 되는지: 오디오 인터페이스가 꽂혀 있을 때만 (노트북 마이크·스피커면 삐- 소리가 날 수 있어서) */
+export async function canAutoStart(): Promise<boolean> {
+  return isInterface(pickInput(await listInputs(), await chosenInput())?.name ?? '');
+}
 
+// ---------- 소리 길
 /** 마이크 → 소리 장치. NAM 모델은 거의 48kHz로 배워서 48kHz로 엶 (안 되는 브라우저는 기기 기본값으로) */
 async function openSource(stream: MediaStream): Promise<{ ctx: AudioContext; src: MediaStreamAudioSourceNode }> {
   for (const opts of [{ sampleRate: 48000 }, {}]) {
@@ -110,7 +118,23 @@ async function openSource(stream: MediaStream): Promise<{ ctx: AudioContext; src
   throw new Error('no audio');
 }
 
-async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Promise<{ chain: Chain; report: LoadReport }> {
+/** 녹음 하나 (소리 길은 그대로 두고 옆으로 한 갈래 더 빼서 녹음) */
+type Take = { rec: MediaRecorder; dest: MediaStreamAudioDestinationNode; from: AudioNode; chunks: Blob[]; on: boolean; lost: boolean; clipped: boolean; overload: boolean };
+
+function openTake(ctx: AudioContext, from: AudioNode): Take {
+  // 크롬·엣지는 webm, 사파리는 mp4.
+  // 1.1 공유가 켜져 있으면 아이폰에서도 재생되는 AAC(mp4)를 먼저 시도
+  const formats = SHARING_ENABLED ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm'] : ['audio/webm', 'audio/mp4'];
+  const type = formats.find((m) => MediaRecorder.isTypeSupported(m));
+  const dest = ctx.createMediaStreamDestination();
+  const rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 128000, ...(type ? { mimeType: type } : {}) });
+  from.connect(dest);
+  const take: Take = { rec, dest, from, chunks: [], on: false, lost: false, clipped: false, overload: false };
+  rec.ondataavailable = (e) => { if (e.data.size > 0) take.chunks.push(e.data); };
+  return take;
+}
+
+export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
   let ctxOpen: AudioContext | null = null;
   let closed = false;
   let stream: MediaStream | null = null;
@@ -124,10 +148,17 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
     ctxOpen?.close().catch(() => {});
   };
   try {
-    const mic = await openMic();
+    const mic = await openMic().catch((e: unknown) => {
+      throw e instanceof DOMException && e.name === 'NotAllowedError' ? new MicDenied() : e;
+    });
     stream = mic.stream;
-    let lost = false;
-    stream.getAudioTracks()[0]?.addEventListener('ended', () => { lost = true; }); // 인터페이스를 뽑음
+    let take: Take | null = null;
+    // 인터페이스를 뽑음 → 녹음 중이면 표시해 두고, 다른 장치로 다시 켜 달라고 알림
+    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+      if (closed) return;
+      if (take) take.lost = true;
+      h.onStale?.();
+    });
     const { ctx, src } = await openSource(stream);
     ctxOpen = ctx;
     await followOutput(ctx); // 설정에서 고른 출력 장치로
@@ -153,7 +184,7 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
     level.connect(monitorOut).connect(ctx.destination);
 
     let hasIr = false;
-    let last = { rig, monitor: false };
+    let last = { rig, monitor };
     // 맥 내장 마이크 + 내장 스피커로 내 소리를 들으면 하울링 → 그동안은 듣기를 끔 (녹음은 그대로)
     const builtInMic = isBuiltInMic(mic.device.name);
     let out = await outputInfo();
@@ -178,7 +209,7 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
     };
     // NAM 불러오기는 한 번에 하나씩 (빨리 여러 번 눌러도 순서대로, 마지막에 고른 것이 남게)
     let queue: Promise<unknown> = Promise.resolve();
-    const loadNam: Chain['loadNam'] = (slot, uri, lite) => {
+    const loadNam: RigLive['loadNam'] = (slot, uri, lite) => {
       const job = queue.then(async (): Promise<NamLoad> => {
         if (closed) return { ok: false, reason: 'stopped' };
         try {
@@ -213,7 +244,7 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
     }
     if (files.namA) report.a = await loadNam(0, files.namA, rig.namA.lite);
     if (files.namB) report.b = await loadNam(1, files.namB, rig.namB.lite);
-    apply(rig, false);
+    apply(rig, monitor);
 
     // 데시벨 미터: 게인 전 입력 크기(0.05초마다) + 출력이 최대치에 닿았는지 (소리는 건드리지 않고 재기만)
     const inMeter = ctx.createAnalyser();
@@ -239,6 +270,9 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
       if (closed) return;
       apply(last.rig, last.monitor);
       tellRoute();
+      // 새로 고르거나 꽂은 입력 장치가 지금 것과 다르면 그 장치로 다시 켬
+      const want = pickInput(await listInputs(), await chosenInput());
+      if (!closed && want && want.id !== mic.device.id && want.name !== mic.device.name) h.onStale?.();
     });
     timers.push(setInterval(() => {
       inMeter.getFloatTimeDomainData(a);
@@ -246,93 +280,66 @@ async function openChain(rig: RigSettings, files: RigFiles, h: LiveHandlers): Pr
       let peak = 0, sq = 0, clip = false;
       for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; sq += a[i] * a[i]; }
       for (let i = 0; i < b.length; i++) if (Math.abs(b[i]) >= CLIP_LEVEL) { clip = true; break; }
+      if (take?.on) {
+        if (clip) take.clipped = true;
+        if (cpu >= OVERLOAD_CPU) take.overload = true;
+      }
       h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: cpu >= OVERLOAD_CPU });
     }, 50));
 
-    return { chain: { ctx, output: level, input: label, lost: () => lost, set: apply, setIr, loadNam, close }, report };
+    const drop = () => {
+      const tk = take;
+      take = null;
+      if (!tk) return;
+      tk.rec.onstop = null;
+      if (tk.rec.state !== 'inactive') tk.rec.stop();
+      try { tk.from.disconnect(tk.dest); } catch { /* 이미 끊김 */ }
+    };
+    const live: RigLive = {
+      input: label,
+      set: apply,
+      loadNam,
+      loadIr: async (uri) => {
+        if (!uri) { setIr(null); return true; }
+        const ir = await decodeIr(ctx, uri);
+        if (ir.ok && !closed) setIr(ir.buffer);
+        return ir.ok;
+      },
+      loadAu: async () => ({ ok: false, reason: 'failed' }),
+      showAuView: async () => ({ ok: false, reason: 'none' }),
+      prepareRecording: async (dryTake) => {
+        drop();
+        take = openTake(ctx, dryTake ? mono : level);
+      },
+      startRecording: () => {
+        if (!take) return;
+        take.on = true;
+        take.rec.start();
+      },
+      finishRecording: async (keep) => {
+        const tk = take;
+        if (!keep || !tk || tk.rec.state === 'inactive') {
+          drop();
+          return { uri: null, clipped: false, interrupted: !!tk?.lost };
+        }
+        await new Promise<void>((done) => {
+          tk.rec.onstop = () => done();
+          tk.rec.stop();
+        });
+        drop();
+        const uri = URL.createObjectURL(new Blob(tk.chunks, { type: tk.rec.mimeType || 'audio/webm' }));
+        return { uri, clipped: tk.clipped, interrupted: tk.lost, overload: tk.overload };
+      },
+      pause: () => ctx.suspend(),
+      resume: () => ctx.resume(),
+      stop: async () => {
+        drop();
+        close();
+      },
+    };
+    return { live, report };
   } catch (e) {
     close();
     throw e;
   }
 }
-
-export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
-  const { chain, report } = await openChain(rig, files, h);
-  chain.set(rig, monitor);
-  const live: RigLive = {
-    set: chain.set,
-    loadNam: chain.loadNam,
-    loadIr: async (uri) => {
-      if (!uri) { chain.setIr(null); return true; }
-      const ir = await decodeIr(chain.ctx, uri);
-      if (ir.ok) chain.setIr(ir.buffer);
-      return ir.ok;
-    },
-    loadAu: async () => ({ ok: false, reason: 'failed' }),
-    showAuView: async () => ({ ok: false, reason: 'none' }),
-    stop: chain.close,
-  };
-  return { live, report };
-}
-
-// ---------- ⏺ Rig 소리로 녹음
-/** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지, overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 */
-export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
-/** input: 녹음에 쓰는 입력 장치 이름 (화면에 보여 줌) */
-export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void; input?: string };
-
-export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
-  let clipped = false;
-  let overload = false;
-  let recording = false;
-  const { chain } = await openChain(rig, files, {
-    onMeter: (m) => {
-      if (recording && m.clip) clipped = true;
-      if (recording && m.overload) overload = true;
-    },
-  });
-  chain.set(rig, rig.monitor);
-  const dest = chain.ctx.createMediaStreamDestination();
-  chain.output.connect(dest);
-  const opts: MediaRecorderOptions = { audioBitsPerSecond: 128000 };
-  // 크롬·엣지는 webm, 사파리는 mp4.
-  // 1.1 나눔이 켜져 있으면 아이폰에서도 재생되는 AAC(mp4)를 먼저 시도 (useToneRecorder.ts 의 일반 녹음과 같은 목록)
-  const formats = SHARING_ENABLED ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm'] : ['audio/webm', 'audio/mp4'];
-  const type = formats.find((m) => MediaRecorder.isTypeSupported(m));
-  if (type) opts.mimeType = type;
-  let rec: MediaRecorder;
-  try {
-    rec = new MediaRecorder(dest.stream, opts);
-  } catch (e) {
-    chain.close();
-    throw e;
-  }
-  const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-  return {
-    input: chain.input,
-    start: () => { recording = true; rec.start(); },
-    stop: () => new Promise<ToneTake>((resolve, reject) => {
-      if (rec.state === 'inactive') { chain.close(); return reject(new Error('not recording')); }
-      rec.onstop = () => {
-        chain.close();
-        resolve({ uri: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })), clipped, overload, interrupted: chain.lost() });
-      };
-      rec.stop();
-    }),
-    release: () => {
-      if (rec.state !== 'inactive') rec.stop();
-      chain.close();
-    },
-  };
-}
-
-/**
- * Rig를 끄고 하는 보통 녹음. expo-audio 녹음기는 늘 컴퓨터 기본 마이크로 열리고 말소리용 잡음 제거도 켜져서,
- * 웹에서는 Rig와 같은 길(효과 없이)로 녹음함 → 고른 입력 장치 그대로
- */
-export const openPlainSession: (() => Promise<ToneSession>) | null = async () => {
-  const s = await openToneSession({ ...DEFAULT_RIG, namOn: false, irOn: false }, {});
-  // '찢어졌어요' 안내는 Rig의 입력 크기를 낮추라는 말이라 보통 녹음에서는 안 띄움
-  return { ...s, stop: async () => ({ ...(await s.stop()), clipped: false }) };
-};

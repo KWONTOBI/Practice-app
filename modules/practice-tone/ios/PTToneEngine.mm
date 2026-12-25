@@ -1,4 +1,5 @@
 // 🎸 아이폰 Rig 엔진 (설명은 PTToneEngine.h)
+// 한 번 켜면 끌 때까지 계속 소리가 남 (Rig 화면을 닫아도, 녹음을 시작·끝내도). 녹음은 켜진 채로 파일만 열고 닫음
 // 소리 길: 입력(AVAudioSinkNode) → 채널 고르기 → [AUv3: NAM 앞] → RigCore(입력 게인 → NAM A·B → IR → 음량) → [AUv3: 맨 뒤]
 //   → ① 녹음 파일 (ExtAudioFileWriteAsync: 소리 스레드에서 써도 되는 애플 기능)
 //   → ② 통(StereoRing) → 이어폰·인터페이스 출력(AVAudioSourceNode)
@@ -85,7 +86,9 @@ struct StereoRing {
 struct State {
   std::unique_ptr<ptone::RigCore> core;
   int fileChannels = 1;  // 녹음 파일 채널 수 (스테레오 IR을 켜고 시작했으면 2)
+  bool fileDry = false;  // 효과를 거치지 않은 소리로 녹음
   std::vector<float> mono = std::vector<float>(kChunk, 0.f);
+  std::vector<float> dry = std::vector<float>(kChunk, 0.f);
   std::vector<float> L = std::vector<float>(kChunk, 0.f);
   std::vector<float> R = std::vector<float>(kChunk, 0.f);
   std::vector<float> spare = std::vector<float>(kChunk, 0.f);  // 출력 채널이 하나뿐일 때 버릴 곳
@@ -98,6 +101,7 @@ struct State {
   // 🔌 AUv3 효과 (없으면 nullptr). 바꿀 때: 새것을 넣고(exchange) inAu가 false가 될 때까지 기다린 뒤 옛것을 지움
   std::atomic<ptone::AuHost *> au{nullptr};
   std::atomic<bool> inAu{false};
+  std::atomic<bool> inMeter{false};
   std::atomic<bool> auOn{true};
   std::atomic<bool> auPost{true};
   std::atomic<bool> auDead{false};
@@ -115,11 +119,13 @@ struct State {
   }
 
   /// 입력에서 소리가 들어올 때마다 (소리 스레드)
-  void receive(const AudioBufferList *in, UInt32 frames) {
+  void receive(const AudioBufferList *in, UInt32 frames, uint64_t hostTime) {
     UInt32 done = 0;
     while (done < frames) {
       const int n = int(std::min<UInt32>(frames - done, kChunk));
       pick(in, done, n);
+      std::copy(mono.begin(), mono.begin() + n, dry.begin());
+      const uint64_t at = hostTime && done == 0 ? hostTime : 0;  // 보통은 한 번에 다 들어옴
       inAu.store(true);  // 먼저 표시하고 나서 au를 봄 → 효과를 바꾸는 쪽이 쓰는 중인 것을 지우지 않음
       ptone::AuHost *fx = au.load();
       const bool fxOn = fx && auOn.load(std::memory_order_relaxed) && !fx->isDead();
@@ -128,13 +134,13 @@ struct State {
         // NAM 앞: 모노 → 효과(두 쪽 같게 넣음) → 두 쪽 평균을 다시 모노로
         std::copy(mono.begin(), mono.begin() + n, L.begin());
         std::copy(mono.begin(), mono.begin() + n, R.begin());
-        fx->process(L.data(), R.data(), n);
+        fx->process(L.data(), R.data(), n, at);
         for (int i = 0; i < n; i++) mono[i] = 0.5f * (L[i] + R[i]);
       }
       core->process(mono.data(), L.data(), R.data(), n);
       bool clipped = core->takeClip();
       if (fxOn && post) {
-        fx->process(L.data(), R.data(), n);  // 맨 뒤: 스테레오 그대로
+        fx->process(L.data(), R.data(), n, at);  // 맨 뒤: 스테레오 그대로
         for (int i = 0; i < n && !clipped; i++) clipped = std::fabs(L[i]) >= ptone::kClipLevel || std::fabs(R[i]) >= ptone::kClipLevel;
       }
       inAu.store(false);
@@ -221,7 +227,7 @@ struct State {
   void write(int n) {
     inWrite.store(true);  // 먼저 표시하고 나서 recording을 봄 → stop()이 파일을 닫는 순간과 겹치지 않음
     if (recording.load() && file) {
-      abl->mBuffers[0].mData = L.data();
+      abl->mBuffers[0].mData = fileDry ? dry.data() : L.data();
       abl->mBuffers[0].mDataByteSize = UInt32(n * sizeof(float));
       if (fileChannels > 1) {
         abl->mBuffers[1].mData = R.data();
@@ -313,6 +319,40 @@ void preferInterface() {
   if (maxCh > 1) [session setPreferredInputNumberOfChannels:std::min<NSInteger>(maxCh, kMaxInputs) error:nil];
 }
 
+/// 앱의 소리 설정을 Rig에 맞게: 마이크 + 스피커, 48kHz, 짧은 지연. 다른 화면이 바꿔 놓았을 수도 있어서 다시 켤 때마다 부름
+bool claimSession(NSError **error) {
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  NSError *err = nil;
+  // .measurement: 말소리용 처리(자동 음량 등)를 꺼서 악기 소리 그대로.
+  // 이어폰이 없으면 스피커로, 블루투스 이어폰은 듣기만 (입력은 폰 마이크·오디오 인터페이스).
+  // MixWithOthers: 계속 켜 두는 것이라 다른 앱의 반주 음악을 끄지 않음
+  BOOL ok = [session setCategory:AVAudioSessionCategoryPlayAndRecord
+                            mode:AVAudioSessionModeMeasurement
+                         options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP |
+                                 AVAudioSessionCategoryOptionMixWithOthers
+                           error:&err];
+  if (ok) {
+    [session setPreferredSampleRate:48000 error:nil];        // NAM 모델 대부분이 48kHz로 배움
+    [session setPreferredIOBufferDuration:0.005 error:nil];  // 약 256개 = 5ms (내 소리가 늦게 들리지 않게)
+    ok = [session setActive:YES error:&err];
+  }
+  if (!ok) {
+    if (error) *error = err ?: makeError(1, @"audio session");
+    return false;
+  }
+  preferInterface();
+  return true;
+}
+
+/// 폰 마이크로 받아 폰 스피커로 내보내는 중인지 (삐- 하고 하울링이 남)
+bool routeLoops() {
+  AVAudioSessionRouteDescription *route = AVAudioSession.sharedInstance.currentRoute;
+  AVAudioSessionPortDescription *in = route.inputs.firstObject, *out = route.outputs.firstObject;
+  if (!in || !out || ![portType(in.portType) isEqualToString:@"builtIn"]) return false;
+  NSString *to = portType(out.portType);
+  return [to isEqualToString:@"builtIn"] || [to isEqualToString:@"receiver"];
+}
+
 /// AUv3 효과 이름표: 종류-세부-만든 곳 (16진수 8자리씩). 파일 이름으로도 씀
 NSString *auIdString(const AudioComponentDescription &d) {
   return [NSString stringWithFormat:@"%08x-%08x-%08x", unsigned(d.componentType), unsigned(d.componentSubType),
@@ -351,6 +391,11 @@ NSString *auStatePath(NSString *ident) {
   AVAudioSessionCategoryOptions _oldOptions;
   BOOL _stopped;
   BOOL _started;
+  std::atomic<bool> _paused;       // 튜너를 쓰는 중이거나 앱이 뒤에 있음
+  std::atomic<bool> _interrupted;  // 전화·다른 앱이 소리를 가져간 동안
+  BOOL _cut;                       // 녹음 중에 끊긴 적이 있음
+  std::atomic<bool> _wantMonitor;
+  std::atomic<bool> _loop;         // 폰 마이크 → 폰 스피커: 하울링이 나므로 내 소리를 내보내지 않음
   id _configObserver;
   id _interruptObserver;
   id _routeObserver;
@@ -437,24 +482,10 @@ NSString *auStatePath(NSString *ident) {
   _oldCategory = session.category;
   _oldMode = session.mode;
   _oldOptions = session.categoryOptions;
-  NSError *err = nil;
-  // .measurement: 말소리용 처리(자동 음량 등)를 꺼서 악기 소리 그대로.
-  // 이어폰이 없으면 스피커로, 블루투스 이어폰은 듣기만 (입력은 폰 마이크·오디오 인터페이스)
-  if (![session setCategory:AVAudioSessionCategoryPlayAndRecord
-                       mode:AVAudioSessionModeMeasurement
-                    options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP
-                      error:&err]) {
-    if (error) *error = err ?: makeError(1, @"audio session");
-    return nil;
-  }
-  [session setPreferredSampleRate:48000 error:nil];  // NAM 모델 대부분이 48kHz로 배움
-  [session setPreferredIOBufferDuration:0.005 error:nil];  // 약 256개 = 5ms (내 소리가 늦게 들리지 않게)
-  if (![session setActive:YES error:&err]) {
+  if (!claimSession(error)) {
     [self restoreSession];
-    if (error) *error = err ?: makeError(1, @"audio session");
     return nil;
   }
-  preferInterface();
 
   _engine = [AVAudioEngine new];
   AVAudioFormat *inFmt = [_engine.inputNode outputFormatForBus:0];
@@ -469,9 +500,9 @@ NSString *auStatePath(NSString *ident) {
   [self applyParams];
 
   std::shared_ptr<State> st = _state;  // 소리 스레드 블록은 self 대신 이것만 잡음
-  _sink = [[AVAudioSinkNode alloc] initWithReceiverBlock:^OSStatus(const AudioTimeStamp *, AVAudioFrameCount frames,
+  _sink = [[AVAudioSinkNode alloc] initWithReceiverBlock:^OSStatus(const AudioTimeStamp *when, AVAudioFrameCount frames,
                                                                    const AudioBufferList *data) {
-    st->receive(data, frames);
+    st->receive(data, frames, when && (when->mFlags & kAudioTimeStampHostTimeValid) ? when->mHostTime : 0);
     return noErr;
   }];
   _source = [[AVAudioSourceNode alloc] initWithRenderBlock:^OSStatus(BOOL *isSilence, const AudioTimeStamp *,
@@ -640,7 +671,7 @@ NSString *auStatePath(NSString *ident) {
 - (void)detachAudioUnit {
   if (!_state) return;
   ptone::AuHost *old = _state->au.exchange(nullptr);
-  while (_state->inAu.load()) usleep(200);  // 소리 스레드가 쓰던 중이면 끝날 때까지 (아주 잠깐)
+  while (_state->inAu.load() || _state->inMeter.load()) usleep(200);  // 소리 스레드가 쓰던 중이면 끝날 때까지 (아주 잠깐)
   if (_auObserver) [NSNotificationCenter.defaultCenter removeObserver:_auObserver];
   _auObserver = nil;
   if (old) {
@@ -694,8 +725,18 @@ NSString *auStatePath(NSString *ident) {
   }
   if (!_state) return;
   [self applyParams];
-  _state->monitor.store(monitor);
+  _wantMonitor.store(monitor);
+  [self applyMonitor];
   _state->channelMode.store(int(channel));
+}
+
+- (void)applyMonitor {
+  if (_state) _state->monitor.store(_wantMonitor.load() && !_loop.load());
+}
+
+- (void)checkLoop {
+  _loop.store(routeLoops());
+  [self applyMonitor];
 }
 
 /// 녹음 파일(.m4a AAC) 열기. 소리 스레드에서 쓸 수 있게 여기서 미리 한 번 준비해 둠
@@ -764,26 +805,67 @@ NSString *auStatePath(NSString *ident) {
                                     queue:NSOperationQueue.mainQueue
                                usingBlock:^(NSNotification *note) {
     NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
-    if (reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonNewDeviceAvailable) preferInterface();
+    if (reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonNewDeviceAvailable) [weakSelf deviceAdded];
+    [weakSelf checkLoop];  // 이어폰을 뺀 순간 스피커에서 하울링이 나지 않게 (다시 꽂으면 저절로 다시 들림)
   }];
 }
 
+- (void)deviceAdded {
+  if (!_paused.load()) preferInterface();  // 튜너가 쓰는 동안에는 건드리지 않음
+}
+
 - (void)markInterrupted {
+  _interrupted.store(true);
   @synchronized(self) {
-    if (!_stopped && _started) _interrupted = YES;
+    if (_state && _state->recording.load()) _cut = YES;
   }
 }
 
 - (void)restart {
+  _interrupted.store(false);
+  [self wake:nil];
+}
+
+/// 지금 제대로 돌고 있는지 (다른 화면이 앱의 소리 설정을 '듣기만'으로 바꾸면 마이크가 끊기므로 그것도 봄)
+- (BOOL)healthy {
+  return _engine.isRunning && [AVAudioSession.sharedInstance.category isEqualToString:AVAudioSessionCategoryPlayAndRecord];
+}
+
+- (void)keepAlive {
+  if (_paused.load() || _interrupted.load() || [self healthy]) return;
+  [self wake:nil];
+}
+
+- (BOOL)wake:(NSError **)error {
   @synchronized(self) {
-    if (_stopped || !_started || _engine.isRunning) return;
+    if (_stopped || !_started || _paused.load()) return NO;
+    if ([self healthy]) return YES;
+    if (_state->recording.load()) _cut = YES;
+    if (_engine.isRunning) [_engine stop];
+    if (!claimSession(error)) return NO;
     AVAudioFormat *f = [_engine.inputNode outputFormatForBus:0];
-    if (f.sampleRate <= 0 || f.channelCount == 0) return;  // 입력이 없음 (다음 변화 때 다시)
+    if (f.sampleRate <= 0 || f.channelCount == 0) {  // 입력이 없음 (다음 변화 때 다시)
+      if (error) *error = makeError(2, @"no microphone");
+      return NO;
+    }
     if (std::fabs(f.sampleRate - _rate) > 0.5) [self rebuildAtRate:f.sampleRate];
     [self connectWithInputFormat:f];
-    [[AVAudioSession sharedInstance] setActive:YES error:nil];
-    [_engine startAndReturnError:nil];
+    [self checkLoop];
+    return [_engine startAndReturnError:error];
   }
+}
+
+- (void)pause {
+  _paused.store(true);
+  @synchronized(self) {
+    if (!_stopped) [_engine stop];
+  }
+}
+
+- (BOOL)resumeAndReturnError:(NSError **)error {
+  _paused.store(false);
+  _interrupted.store(false);
+  return [self wake:error];
 }
 
 /// 샘플레이트가 바뀜 (예: 44.1kHz 인터페이스). 엔진이 멈춰 있는 동안 계산기를 새로 만들고 NAM·IR을 다시 불러옴
@@ -815,24 +897,61 @@ NSString *auStatePath(NSString *ident) {
   if (st.file && wasRecording && [self setClientFormat:st.file] == noErr) st.recording.store(true);
 }
 
-- (BOOL)startWithRecordPath:(NSString *)recordPath error:(NSError **)error {
+- (BOOL)startAndReturnError:(NSError **)error {
   @synchronized(self) {
     if (_stopped) {
       if (error) *error = makeError(5, @"stopped");
       return NO;
     }
-    // 스테레오 IR이나 맨 뒤 AUv3 효과(대부분 스테레오)가 있으면 스테레오로 녹음
-    const bool auStereo = _state->au.load() != nullptr && _state->auPost.load();
-    _state->fileChannels = ((_irStereo && _irOn) || auStereo) ? 2 : 1;
-    if (recordPath && ![self openFile:recordPath error:error]) return NO;
+    [self checkLoop];
     if (![_engine startAndReturnError:error]) return NO;
     _started = YES;
     return YES;
   }
 }
 
+- (BOOL)prepareRecordingAtPath:(NSString *)path dry:(BOOL)dry error:(NSError **)error {
+  @synchronized(self) {
+    if (_stopped) {
+      if (error) *error = makeError(5, @"stopped");
+      return NO;
+    }
+    [self closeFile];
+    // 스테레오 IR이나 맨 뒤 AUv3 효과(대부분 스테레오)가 있으면 스테레오로 녹음
+    const bool auStereo = _state->au.load() != nullptr && _state->auOn.load() && _state->auPost.load();
+    _state->fileDry = dry;
+    _state->fileChannels = !dry && ((_irStereo && _irOn) || auStereo) ? 2 : 1;
+    return [self openFile:path error:error];
+  }
+}
+
 - (void)startRecording {
-  if (_state && _state->file) _state->recording.store(true);
+  @synchronized(self) {
+    if (!_state || !_state->file) return;
+    _cut = NO;
+    _state->recClip.store(false);
+    _state->recording.store(true);
+  }
+}
+
+- (NSDictionary<NSString *, id> *)finishRecording {
+  @synchronized(self) {
+    if (!_state) return @{@"clipped" : @NO, @"interrupted" : @NO};
+    if (_state->recording.load() && !_engine.isRunning) _cut = YES;  // 멈춘 채로 다시 켜지지 못했음 (녹음이 중간에 끊김)
+    [self closeFile];
+    return @{@"clipped" : @(_state->recClip.load()), @"interrupted" : @(_cut)};
+  }
+}
+
+/// 녹음을 멈추고 남은 소리를 파일에 다 쓰고 닫음 (@synchronized(self) 안에서만)
+- (void)closeFile {
+  State &st = *_state;
+  st.recording.store(false);
+  while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
+  if (st.file) ExtAudioFileDispose(st.file);
+  if (st.abl) std::free(st.abl);
+  st.file = nullptr;
+  st.abl = nullptr;
 }
 
 /// 화면 스레드에서만 부름 (계산기를 새로 만드는 rebuild도 화면 스레드라 겹치지 않음)
@@ -840,6 +959,11 @@ NSString *auStatePath(NSString *ident) {
   if (!_state || !_state->core) return @{@"peak" : @0, @"rms" : @0, @"clip" : @NO, @"channel" : @0, @"channels" : @0};
   float peak = 0, rms = 0;
   _state->core->takeInputLevel(peak, rms);
+  float auIn = 0, auOut = 0;
+  int auError = 0;
+  _state->inMeter.store(true);  // 효과를 바꾸는 쪽이 재는 중인 것을 지우지 않게
+  if (ptone::AuHost *fx = _state->au.load()) fx->takeLevels(auIn, auOut, auError);
+  _state->inMeter.store(false);
   return @{
     @"peak" : @(peak),
     @"rms" : @(rms),
@@ -847,6 +971,9 @@ NSString *auStatePath(NSString *ident) {
     @"channel" : @(_state->chosen.load()),
     @"channels" : @(_state->channels.load()),
     @"auDead" : @(_state->auDead.load()),
+    @"auIn" : @(auIn),
+    @"auOut" : @(auOut),
+    @"auError" : @(auError),
   };
 }
 
@@ -856,9 +983,9 @@ NSString *auStatePath(NSString *ident) {
   [session setCategory:_oldCategory mode:_oldMode options:_oldOptions error:nil];
 }
 
-- (BOOL)stop {
+- (void)stop {
   @synchronized(self) {
-    if (_stopped) return _state ? _state->recClip.load() : NO;
+    if (_stopped) return;
     _stopped = YES;
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     if (_configObserver) [nc removeObserver:_configObserver];
@@ -867,18 +994,10 @@ NSString *auStatePath(NSString *ident) {
     _configObserver = nil;
     _interruptObserver = nil;
     _routeObserver = nil;
-    State &st = *_state;
-    if (_started && !_engine.isRunning) _interrupted = YES;  // 멈춘 채로 다시 켜지지 못했음 (녹음이 중간에 끊김)
-    st.recording.store(false);
-    while (st.inWrite.load()) usleep(200);  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
+    [self closeFile];
     [_engine stop];
     [self detachAudioUnit];  // 노브 설정 저장 + 효과 정리
-    if (st.file) {
-      ExtAudioFileDispose(st.file);  // 남은 소리를 파일에 다 쓰고 닫음
-      st.file = nullptr;
-    }
     [self restoreSession];
-    return st.recClip.load();
   }
 }
 

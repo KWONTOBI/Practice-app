@@ -4,9 +4,10 @@
 // - 지금 어떤 입력(내장 마이크 / 인터페이스 이름)으로 듣는지 알려줌
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioStream, type AudioStreamBuffer,
+  RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder, useAudioStream, type AudioStreamBuffer,
 } from 'expo-audio';
 import { createChannelPicker } from './channels';
+import { PLAY_MODE, RECORD_MODE, setMode } from '../audio/session';
 
 export type MicListener = (samples: Float32Array, sampleRate: number) => void;
 export type MicStartResult = 'ok' | 'denied' | 'error';
@@ -43,7 +44,7 @@ export function useMic(onSamples: MicListener) {
   }, [stereo.stream, mono.stream]);
 
   const open = useCallback(async () => {
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true, shouldRouteThroughEarpiece: false });
+    await setMode(RECORD_MODE);
     picker.current.reset();
     lastBufAt.current = Date.now();
     try {
@@ -96,7 +97,7 @@ export function useMic(onSamples: MicListener) {
     want.current = false;
     setOn(false);
     closeStreams();
-    setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
+    setMode(PLAY_MODE).catch(() => {});
   }, [closeStreams]);
 
   // 듣는 동안 1초마다 점검: 입력 장치가 바뀌었거나 소리가 끊겼으면 다시 켬

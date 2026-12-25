@@ -95,16 +95,22 @@ JNIEXPORT void FN(nativeSet)(JNIEnv*, jclass, jlong h, jdouble gain, jboolean na
 }
 
 /** 실패한 이유 (성공이면 빈 글자) */
-JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jbyteArray path, jint inId, jint inCh, jint outId, jboolean unprocessed) {
-  return env->NewStringUTF(eng(h)->start(bytes(env, path), devices(inId, inCh, outId, unprocessed)).c_str());
+JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {
+  return env->NewStringUTF(eng(h)->start(devices(inId, inCh, outId, unprocessed)).c_str());
 }
 
 JNIEXPORT jboolean FN(nativeRestart)(JNIEnv*, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {
   return eng(h)->restart(devices(inId, inCh, outId, unprocessed)) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT void FN(nativePause)(JNIEnv*, jclass, jlong h) { eng(h)->pause(); }
+
+JNIEXPORT jboolean FN(nativePrepareRecording)(JNIEnv* env, jclass, jlong h, jbyteArray path, jboolean dry) {
+  return eng(h)->prepareRecording(bytes(env, path), dry == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
 JNIEXPORT void FN(nativeStartRecording)(JNIEnv*, jclass, jlong h) { eng(h)->startRecording(); }
-JNIEXPORT jboolean FN(nativeStop)(JNIEnv*, jclass, jlong h) { return eng(h)->stop() ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jboolean FN(nativeFinishRecording)(JNIEnv*, jclass, jlong h) { return eng(h)->finishRecording() ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT void FN(nativeStop)(JNIEnv*, jclass, jlong h) { eng(h)->stop(); }
 
 /** [가장 큰 값, 평균 크기, 너무 컸는지, 고른 채널, 채널 수] */
 JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {

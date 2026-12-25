@@ -4,9 +4,9 @@
 // 웹·윈도우는 live.web.ts. 모듈이 없는 빌드(Expo Go·예전 개발용 빌드)에서는 Rig 버튼이 안 보임.
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 '음량을 낮춰 주세요'만 알려 줌.
 import { Platform } from 'react-native';
-import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import Native, { type AuInfo, type AuLoad, type AuView, type Meter, type NamLoad, type Route } from '../../modules/practice-tone/src';
-import { rigParams, type RigSettings } from './rig';
+import { MicDenied, rigParams, type RigSettings } from './rig';
 import type { IrError } from './tone';
 
 export const TONE_SUPPORTED = Native !== null;
@@ -50,10 +50,21 @@ export function currentRoute(): Route | null {
   }
 }
 
+/** 앱을 켤 때 저절로 켜도 되는지: 마이크 권한을 이미 받았을 때만 (켜자마자 권한 창이 뜨지 않게) */
+export async function canAutoStart(): Promise<boolean> {
+  return TONE_SUPPORTED && (await getRecordingPermissionsAsync()).granted;
+}
+
 /** Rig에 쓸 파일 주소 (보관함에서 찾아서) */
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
 export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
-export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void };
+/** onStale: 입력 장치가 빠지거나 바뀌어서 다시 켜야 함 (웹·윈도우만. 폰은 엔진이 알아서 다시 연결) */
+export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void; onStale?: () => void };
+
+/** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지
+ *  overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (웹·윈도우만 알려 줌)
+ *  interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
+export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean };
 
 /** 켜져 있는 Rig. 설정·파일을 바꾸면 바로 반영 */
 export type RigLive = {
@@ -65,69 +76,50 @@ export type RigLive = {
   loadAu: (id: string | null) => Promise<AuLoad>;
   /** 효과 앱 화면 띄우기 (닫으면 끝남) */
   showAuView: () => Promise<AuView>;
-  stop: () => void;
+  /** 소리를 끊지 않고 녹음: 준비 → 시작 → 끝. dry = 효과를 거치지 않은 소리로 */
+  prepareRecording: (dry: boolean) => Promise<void>;
+  startRecording: () => void;
+  finishRecording: (keep: boolean) => Promise<ToneTake>;
+  /** 잠깐 멈춤 / 다시 (불러온 것은 그대로) */
+  pause: () => Promise<void>;
+  resume: () => Promise<void>;
+  stop: () => Promise<void>;
+  /** 입력 장치 이름 (웹·윈도우만 알려 줌) */
+  input?: string;
 };
 
-async function askMic() {
-  const perm = await requestRecordingPermissionsAsync();
-  if (!perm.granted) throw new Error('no microphone permission');
-}
+/** 보통 녹음(Rig 소리로 녹음 끔)도 이 엔진으로 하는지. 폰은 expo-audio 녹음기를 그대로 씀 */
+export const PLAIN_BY_ENGINE = false;
 
-async function open(rig: RigSettings, files: RigFiles, monitor: boolean, record: boolean, h: LiveHandlers) {
+/** 입력·출력 켜기. stop을 부를 때까지 계속 소리가 남 (monitor가 true일 때). 마이크 권한이 없으면 MicDenied */
+export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
   const m = mod();
-  await askMic();
+  if (!(await requestRecordingPermissionsAsync()).granted) throw new MicDenied();
   const res = await m.open({
     namA: files.namA, liteA: rig.namA.lite, namB: files.namB, liteB: rig.namB.lite, ir: files.ir,
     au: rig.au.id ?? undefined,
-    params: rigParams(rig, monitor), record,
+    params: rigParams(rig, monitor),
   });
   const subs = [h.onMeter && m.addListener('onMeter', h.onMeter), h.onRoute && m.addListener('onRoute', h.onRoute)];
   h.onRoute?.(res.route);
-  const unsub = () => subs.forEach((s) => s?.remove());
-  const report: LoadReport = { a: res.a, b: res.b, irOk: res.ir ? res.ir.ok : undefined, au: res.au };
-  return { m, unsub, report };
-}
-
-// ---------- 🎧 들어보기 / 입력 확인 (녹음 없이)
-export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
-  const { m, unsub, report } = await open(rig, files, monitor, false, h);
   const live: RigLive = {
     set: (r, mon) => m.set(rigParams(r, mon)),
     loadNam: (slot, uri, lite) => m.loadNam(slot, uri ?? null, lite),
     loadIr: async (uri) => (await m.loadIr(uri ?? null)).ok,
     loadAu: (auId) => m.loadAu(auId),
     showAuView: () => m.showAuView(),
+    prepareRecording: (dry) => m.prepareRecording(dry),
+    startRecording: () => m.startRecording(),
+    finishRecording: async (keep) => {
+      const r = await m.finishRecording(keep);
+      return { uri: r.uri ?? null, clipped: r.clipped, interrupted: !!r.interrupted };
+    },
+    pause: () => m.pause(),
+    resume: () => m.resume(),
     stop: () => {
-      unsub();
-      m.stop().catch(() => {});
+      subs.forEach((s) => s?.remove());
+      return m.stop();
     },
   };
-  return { live, report };
-}
-
-// ---------- ⏺ Rig 소리로 녹음
-/** clipped: 녹음 중 한 번이라도 소리가 찢어질 만큼 컸는지 */
-/** overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (지금은 웹·윈도우만 알려 줌) */
-/** interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
-export type ToneTake = { uri: string; clipped: boolean; interrupted?: boolean; overload?: boolean };
-/** input: 녹음에 쓰는 입력 장치 이름 (웹·윈도우만 알려 줌) */
-export type ToneSession = { start: () => void; stop: () => Promise<ToneTake>; release: () => void; input?: string };
-/** Rig를 끈 보통 녹음: 폰은 expo-audio 녹음기를 그대로 씀 (웹은 live.web.ts) */
-export const openPlainSession: (() => Promise<ToneSession>) | null = null;
-
-export async function openToneSession(rig: RigSettings, files: RigFiles): Promise<ToneSession> {
-  const { m, unsub } = await open(rig, files, rig.monitor, true, {});
-  return {
-    start: () => m.startRecording(),
-    stop: async () => {
-      unsub();
-      const r = await m.stop();
-      if (!r.uri) throw new Error('no recording');
-      return { uri: r.uri, clipped: r.clipped, interrupted: !!r.interrupted };
-    },
-    release: () => {
-      unsub();
-      m.release().catch(() => {});
-    },
-  };
+  return { live, report: { a: res.a, b: res.b, irOk: res.ir ? res.ir.ok : undefined, au: res.au } };
 }

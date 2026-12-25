@@ -45,8 +45,12 @@ export type RigParams = {
   auPost: boolean;
 };
 
-/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만) */
-export type Meter = { peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead?: boolean; overload?: boolean };
+/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만)
+ * auIn·auOut·auError: 효과에 들어간·나온 소리 크기와 마지막 오류 번호 (아이폰만, 소리가 안 나는 까닭 찾기용) */
+export type Meter = {
+  peak: number; rms: number; clip: boolean; channel: number; channels: number;
+  auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean;
+};
 
 type Events = { onMeter: (m: Meter) => void; onRoute: (r: Route) => void };
 
@@ -59,14 +63,13 @@ export type OpenConfig = {
   /** AUv3 효과 id */
   au?: string;
   params: RigParams;
-  record: boolean;
 };
 
 declare class PracticeToneModule extends NativeModule<Events> {
   checkIr(uri: string): Promise<IrCheck>;
   checkNam(uri: string): Promise<NamCheck>;
   route(): Route;
-  /** 입력·출력 켜기 + 불러오기. record면 녹음 파일도 준비 */
+  /** 입력·출력 켜기 + 불러오기. stop까지 계속 소리가 남 */
   open(config: OpenConfig): Promise<{ a?: NamLoad; b?: NamLoad; ir?: IrCheck; au?: AuLoad; route: Route }>;
   /** 켜져 있는 동안 슬롯 바꾸기 (0 = A, 1 = B, uri 없음 = 비우기) */
   loadNam(slot: number, uri: string | null, lite: boolean): Promise<NamLoad>;
@@ -78,12 +81,17 @@ declare class PracticeToneModule extends NativeModule<Events> {
   loadAu(id: string | null): Promise<AuLoad>;
   /** 효과 앱 화면 띄우기. 닫으면 끝남 (노브 설정은 기억됨) */
   showAuView(): Promise<AuView>;
+  /** 켜진 채로 녹음 파일 준비 (startRecording으로 바로 시작). dry = 효과를 거치지 않은 소리로 */
+  prepareRecording(dry: boolean): Promise<void>;
   startRecording(): void;
-  /** 끄기. 녹음했으면 uri(file:// 주소)가 있음 */
-  /** interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
-  stop(): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
-  /** 녹음 취소 (만들던 파일 지움) */
-  release(): Promise<void>;
+  /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
+   * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
+  finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
+  /** 잠깐 멈춤 / 다시 이어 감 (튜너·앱이 뒤로 갈 때). 불러온 것은 그대로 */
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  /** 끄기 */
+  stop(): Promise<void>;
 }
 
 export default requireOptionalNativeModule<PracticeToneModule>('PracticeTone');

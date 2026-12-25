@@ -1,5 +1,8 @@
 // 🎸 Rig 네이티브 모듈: 자바스크립트(src/tone/live.ts)와 아이폰 Rig 엔진(PTToneEngine)을 잇는 곳
 // - NAM·IR 파일은 보관함(src/library, 문서 폴더 Library/)이 갖고 있고, 여기엔 주소만 넘어옴
+// - 한 번 켜면(open) 끌 때까지(stop) 계속 소리가 남. 녹음은 켜진 채로 prepareRecording → startRecording → finishRecording
+// - 튜너를 쓸 때·앱이 뒤로 갈 때는 pause, 돌아오면 resume (불러온 것은 그대로)
+// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함 (꺼지면 소리도 끊김)
 // - 녹음 파일: 문서 폴더(Documents/ToneRecordings/tone-시각.m4a) → 목표에 연결해서 계속 보관
 // - 켜져 있는 동안 0.05초마다 onMeter(입력 크기·너무 큰 소리), 장치가 바뀌면 onRoute
 // - 🔌 AUv3: 설치된 효과 목록, 불러오기(엔진이 켜져 있을 때), 효과 화면 띄우기 (노브 설정은 엔진이 파일로 기억)
@@ -15,6 +18,7 @@ public class PracticeToneModule: Module {
   private var engine: PTToneEngine?
   private var recordURL: URL?
   private var meterTimer: DispatchSourceTimer?
+  private var meterTick = 0
   private var routeObserver: NSObjectProtocol?
   private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
 
@@ -51,23 +55,15 @@ public class PracticeToneModule: Module {
       PTToneEngine.currentRoute()
     }
 
-    /// 입력·출력 켜기 + NAM A·B·IR 불러오기. record가 true면 녹음 파일도 준비 (startRecording으로 바로 시작)
-    /// config: { namA?, liteA, namB?, liteB, ir?, params, record }
+    /// 입력·출력 켜기 + NAM A·B·IR·AUv3 불러오기
+    /// config: { namA?, liteA, namB?, liteB, ir?, au?, params }
     AsyncFunction("open") { (config: [String: Any]) -> [String: Any] in
       let namA = config["namA"] as? String, namB = config["namB"] as? String, ir = config["ir"] as? String
       let liteA = (config["liteA"] as? NSNumber)?.boolValue ?? false
       let liteB = (config["liteB"] as? NSNumber)?.boolValue ?? false
       let params = config["params"] as? [String: Any] ?? [:]
-      let record = (config["record"] as? NSNumber)?.boolValue ?? false
       let au = config["au"] as? String
-      self.close(deleteRecording: true)
-      var url: URL?
-      if record {
-        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-          .appendingPathComponent("ToneRecordings", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        url = dir.appendingPathComponent("tone-\(Int64(Date().timeIntervalSince1970 * 1000)).m4a")
-      }
+      self.close()
       let e = try PTToneEngine()
       var result: [String: Any] = [:]
       if let p = Self.path(namA) { result["a"] = e.loadNam(slot: 0, path: p, lite: liteA) }
@@ -76,15 +72,13 @@ public class PracticeToneModule: Module {
       if let au, !au.isEmpty { result["au"] = e.loadAudioUnit(au) }
       Self.apply(e, params)
       do {
-        try e.start(recordPath: url?.path)
+        try e.start()
       } catch {
         e.stop()
-        if let url { try? FileManager.default.removeItem(at: url) }
         throw error
       }
       self.lock.lock()
       self.engine = e
-      self.recordURL = url
       self.lock.unlock()
       DispatchQueue.main.async { self.watch() }
       result["route"] = PTToneEngine.currentRoute()
@@ -126,7 +120,7 @@ public class PracticeToneModule: Module {
             promise.resolve(["ok": false, "reason": "noView"] as [String: Any])
             return
           }
-          let shown = self.presentAuView(vc, title: au.audioUnitName ?? "AUv3") {
+          let shown = self.presentAuView(vc, of: au) {
             self.queue.async { e.saveAudioUnitState() }
             promise.resolve(["ok": true] as [String: Any])
           }
@@ -140,26 +134,54 @@ public class PracticeToneModule: Module {
       if let e = self.current() { Self.apply(e, params) }
     }
 
+    /// 켜진 채로 녹음 파일 준비 (startRecording으로 바로 시작). dry = 효과를 거치지 않은 소리로
+    AsyncFunction("prepareRecording") { (dry: Bool) -> Void in
+      guard let e = self.current() else {
+        throw NSError(domain: "PracticeTone", code: 5, userInfo: [NSLocalizedDescriptionKey: "stopped"])
+      }
+      self.finish(e, keep: false)  // 쓰지 않은 준비가 남아 있으면 지움
+      let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ToneRecordings", isDirectory: true)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let url = dir.appendingPathComponent("tone-\(Int64(Date().timeIntervalSince1970 * 1000)).m4a")
+      self.setRecordURL(url)
+      do {
+        try e.prepareRecording(path: url.path, dry: dry)
+      } catch {
+        self.finish(e, keep: false)
+        throw error
+      }
+    }.runOnQueue(queue)
+
     Function("startRecording") {
       if let e = self.current() { e.startRecording() }
     }
 
-    /// 끄기. 녹음 중이었으면 파일 주소와 '소리가 너무 컸는지'를 돌려줌
-    AsyncFunction("stop") { () -> [String: Any] in
-      let (e, url) = self.take()
-      let clipped = e?.stop() ?? false
-      var result: [String: Any] = ["clipped": clipped, "interrupted": e?.interrupted ?? false]
-      if let url, FileManager.default.fileExists(atPath: url.path) { result["uri"] = url.absoluteString }
-      return result
+    /// 녹음 끝 (소리는 계속 남). 파일 주소와 '소리가 너무 컸는지·끊겼는지'를 돌려줌. keep이 false면 파일을 지움
+    AsyncFunction("finishRecording") { (keep: Bool) -> [String: Any] in
+      self.finish(self.current(), keep: keep)
     }.runOnQueue(queue)
 
-    /// 녹음 취소 (만들던 파일은 지움)
-    AsyncFunction("release") {
-      self.close(deleteRecording: true)
+    /// 잠깐 멈춤 / 다시 이어 감 (튜너·앱이 뒤로 갈 때)
+    AsyncFunction("pause") { () -> Void in
+      guard let e = self.current() else { return }
+      e.pause()
+      self.keepScreenOn(false)
+    }.runOnQueue(queue)
+
+    AsyncFunction("resume") { () -> Void in
+      guard let e = self.current() else { return }
+      self.keepScreenOn(true)
+      try e.resume()
+    }.runOnQueue(queue)
+
+    /// 끄기 (녹음 중이던 파일은 지움)
+    AsyncFunction("stop") {
+      self.close()
     }.runOnQueue(queue)
 
     OnDestroy {
-      self.close(deleteRecording: true)
+      self.close()
     }
   }
 
@@ -173,11 +195,15 @@ public class PracticeToneModule: Module {
   }
 
   /// 효과 화면을 맨 위 화면에 띄움 (화면 스레드). 아래로 쓸어 닫지 못하게 전체 화면 + '닫기' 단추 → 닫을 때 done
-  private func presentAuView(_ vc: UIViewController, title: String, done: @escaping () -> Void) -> Bool {
+  private func presentAuView(_ vc: UIViewController, of au: AUAudioUnit, done: @escaping () -> Void) -> Bool {
     guard let top = appContext?.utilities?.currentViewController() else { return false }
     let holder = UIViewController()
     holder.view.backgroundColor = .systemBackground
-    holder.title = title
+    holder.title = au.audioUnitName ?? "AUv3"
+    // 효과가 여러 크기의 화면을 갖고 있으면 지금 화면에 맞는 것을 고르게 함
+    let area = top.view.window?.bounds.inset(by: top.view.window?.safeAreaInsets ?? .zero).size ?? top.view.bounds.size
+    let config = AUAudioUnitViewConfiguration(width: area.width, height: area.height, hostHasController: false)
+    if au.supportedViewConfigurations([config]).contains(0) { au.select(config) }
     holder.addChild(vc)
     vc.view.translatesAutoresizingMaskIntoConstraints = false
     holder.view.addSubview(vc.view)
@@ -211,30 +237,53 @@ public class PracticeToneModule: Module {
     return engine
   }
 
-  private func take() -> (PTToneEngine?, URL?) {
+  private func setRecordURL(_ url: URL?) {
     lock.lock()
-    let result = (engine, recordURL)
-    engine = nil
+    recordURL = url
+    lock.unlock()
+  }
+
+  /// 녹음 마무리. keep이면 파일 주소를 돌려주고, 아니면 지움
+  @discardableResult
+  private func finish(_ e: PTToneEngine?, keep: Bool) -> [String: Any] {
+    lock.lock()
+    let url = recordURL
     recordURL = nil
     lock.unlock()
-    DispatchQueue.main.async { self.unwatch() }
+    var result: [String: Any] = e?.finishRecording() ?? ["clipped": false, "interrupted": true]
+    if let url, FileManager.default.fileExists(atPath: url.path) {
+      if keep { result["uri"] = url.absoluteString } else { try? FileManager.default.removeItem(at: url) }
+    }
     return result
   }
 
-  private func close(deleteRecording: Bool) {
-    let (e, url) = take()
+  private func close() {
+    lock.lock()
+    let e = engine
+    engine = nil
+    lock.unlock()
+    finish(e, keep: false)
     e?.stop()
-    if deleteRecording, let url { try? FileManager.default.removeItem(at: url) }
+    DispatchQueue.main.async { self.unwatch() }
+    if e != nil { keepScreenOn(false) }
   }
 
-  /// 화면 스레드: 0.05초마다 입력 크기 → onMeter, 장치가 바뀌면 → onRoute
+  private func keepScreenOn(_ on: Bool) {
+    DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
+  }
+
+  /// 화면 스레드: 0.05초마다 입력 크기 → onMeter, 0.5초마다 멈췄으면 다시 켜기, 장치가 바뀌면 → onRoute
   private func watch() {
     unwatch()
+    guard current() != nil else { return }
+    UIApplication.shared.isIdleTimerDisabled = true
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(deadline: .now() + .milliseconds(50), repeating: .milliseconds(50))
     timer.setEventHandler { [weak self] in
       guard let self, let e = self.current() else { return }
       self.sendEvent("onMeter", e.takeMeter())
+      self.meterTick += 1
+      if self.meterTick % 10 == 0 { e.keepAlive() }
     }
     timer.resume()
     meterTimer = timer

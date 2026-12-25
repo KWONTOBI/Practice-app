@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
 
 namespace ptone {
 
@@ -102,7 +103,9 @@ void RigEngine::receive(const float* in, int stride, int frames) {
       if (rec) recClip_.store(true);
     }
     if (monitor_.load(std::memory_order_relaxed)) ring_.push(L_.data(), R_.data(), n);
-    if (rec && writer_) writer_->push(L_.data(), R_.data(), n);
+    inWrite_.store(true);  // 먼저 표시하고 나서 recording_을 봄 → 파일을 닫는 순간과 겹치지 않음
+    if (recording_.load() && writer_) writer_->push(recDry_ ? mono_.data() : L_.data(), recDry_ ? mono_.data() : R_.data(), n);
+    inWrite_.store(false);
     done += n;
   }
 }
@@ -217,15 +220,7 @@ void RigEngine::closeStreams() {
   out_.reset();
 }
 
-std::string RigEngine::start(const std::string& recordPath, const Devices& d) {
-  if (!recordPath.empty()) {
-    writer_ = std::make_unique<AacWriter>();
-    // 스테레오 IR을 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
-    if (!writer_->open(recordPath, kRate, irStereo_.load() && irOn_.load() ? 2 : 1)) {
-      writer_.reset();
-      return "cannot create recording file";
-    }
-  }
+std::string RigEngine::start(const Devices& d) {
   if (!openStreams(d)) return "no microphone";
   started_ = true;
   return "";
@@ -244,20 +239,42 @@ bool RigEngine::restart(const Devices& d) {
   return true;
 }
 
-void RigEngine::startRecording() {
-  if (writer_) recording_.store(true);
+void RigEngine::pause() {
+  if (recording_.load()) interrupted_.store(true);
+  closeStreams();
 }
 
-bool RigEngine::stop() {
-  if (started_ && recording_.load() && dead()) interrupted_.store(true);  // 멈춘 채로 다시 켜지지 못했음
+bool RigEngine::prepareRecording(const std::string& path, bool dry) {
+  finishRecording();
+  writer_ = std::make_unique<AacWriter>();
+  recDry_ = dry;
+  // 스테레오 IR을 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
+  if (writer_->open(path, kRate, !dry && irStereo_.load() && irOn_.load() ? 2 : 1)) return true;
+  writer_.reset();
+  return false;
+}
+
+void RigEngine::startRecording() {
+  interrupted_.store(false);
+  recClip_.store(false);
+  recording_.store(true);
+}
+
+bool RigEngine::finishRecording() {
+  if (recording_.load() && (!in_ || dead())) interrupted_.store(true);  // 멈춘 채로 다시 켜지지 못했음
   recording_.store(false);
-  closeStreams();
-  started_ = false;
+  while (inWrite_.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
   if (!writer_) return false;
   const bool ok = writer_->close();
   if (writer_->lost()) interrupted_.store(true);
   writer_.reset();
   return ok;
+}
+
+void RigEngine::stop() {
+  finishRecording();
+  closeStreams();
+  started_ = false;
 }
 
 }  // namespace ptone

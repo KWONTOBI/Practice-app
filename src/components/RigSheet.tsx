@@ -1,19 +1,18 @@
-// 🎸 Rig 창: 입력(인터페이스·폰 마이크) 확인 + 데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 음량 → 들어보기·녹음
+// 🎸 Rig 창: 소리 켜기 + 입력(인터페이스·폰 마이크)·데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 외부 이펙트 → 음량·녹음
+// 여기는 조절하는 화면일 뿐, 엔진은 RigProvider(앱 맨 위)에 있음 → 이 창을 닫아도 소리는 계속 남
 // 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (같은 NAM 엔진을 wasm으로)
 // 🔌 외부 이펙트(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
-import {
-  AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, startLive, type AuInfo, type AuLoad, type LoadReport, type Meter, type NamLoad, type RigLive, type Route,
-} from '../tone/live';
+import { AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad, type Route } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
 import { LEVEL_STEPS, MIX_STEPS } from '../tone/tone';
-import { rigFiles } from '../tone/useToneRecorder';
+import { useRig } from '../tone/RigProvider';
 import { findItem, type Kind, type LibItem } from '../library/library';
 import { useLibrary } from '../library/LibraryProvider';
 import { colors } from '../theme';
@@ -24,173 +23,87 @@ const WEB = Platform.OS === 'web';
 type Slot = 0 | 1;
 type Picking = { kind: Kind; slot?: Slot } | { kind: 'au' } | null;
 
-export function RigSheet({ visible, onClose, rig, onChange, busy }: {
-  visible: boolean; onClose: () => void; rig: RigSettings; onChange: (r: RigSettings) => void;
-  /** 녹음·카운트인 중이면 켜기를 막음 (마이크를 둘이 같이 쓰지 않게) */
+export function RigSheet({ visible, onClose, busy }: {
+  visible: boolean; onClose: () => void;
+  /** 녹음·카운트인 중: 소리를 켜거나 끄지 못하게 (녹음이 끊기지 않게) */
   busy: boolean;
 }) {
   const { t } = useI18n();
   const { showDialog: notify, dialogView } = useDialog();
-  const { lib, uriOf } = useLibrary();
-  const live = useRef<RigLive | null>(null);
-  const [running, setRunning] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [hear, setHear] = useState(false);
-  const [route, setRoute] = useState<Route | null>(null);
-  const routeNow = useRef<Route | null>(null);
+  const { lib } = useLibrary();
+  const { rig, setRig: onChange, phase, route, report, auBusy, auSilent, turnOn, turnOff, host } = useRig();
+  const active = phase === 'on';
+  const starting = phase === 'starting';
   const [meterRaw, setMeter] = useState<{
     now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean; overload: boolean;
   } | null>(null);
-  const [report, setReport] = useState<LoadReport>({});
   const [picking, setPicking] = useState<Picking>(null);
   /** 설치된 효과 앱 목록 (null = 찾는 중) */
   const [auList, setAuList] = useState<AuInfo[] | null>(null);
-  const [auBusy, setAuBusy] = useState(false);
+  const [auOpening, setAuOpening] = useState(false);
   const [auNote, setAuNote] = useState<string | null>(null);
-  const win = useRef(createMeterWindow());
-  const clipUntil = useRef(0);
 
-  const stopLive = () => {
-    live.current?.stop();
-    live.current = null;
-    setRunning(false);
-    setMeter(null);
-    win.current.reset();
-  };
-  // 창을 닫거나 녹음을 시작하면 끄기 (엔진만 끄고, 화면 표시는 아래 active로 계산)
-  useEffect(() => {
-    if (visible && !busy) return;
-    live.current?.stop();
-    live.current = null;
-    win.current.reset();
-  }, [visible, busy]);
-  const active = running && visible && !busy;
-  // 닫을 때 끄기 (다시 열면 꺼진 상태로 시작)
   const close = () => {
-    stopLive();
     setPicking(null);
+    setAuNote(null);
     onClose();
   };
-  const meter = active ? meterRaw : null;
-  const hearing = hear && active;
-  useEffect(() => () => live.current?.stop(), []);
-  // 켜져 있는 동안 설정을 바꾸면 바로 반영
-  useEffect(() => { live.current?.set(rig, hear); }, [rig, hear]);
-
-  const onMeter = (m: Meter) => {
-    win.current.push(m.peak, m.rms);
-    if (m.clip) clipUntil.current = Date.now() + 1500;
-    setMeter({
-      now: toDb(m.peak), peak: win.current.peakDb(), rms: win.current.rmsDb(),
-      clip: Date.now() < clipUntil.current, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload,
-    });
-  };
-
-  // 스피커로 내 소리를 들으면 삐- 소리(하울링). 폰 마이크 + 폰 스피커면 듣기를 막음
-  const speakerLoop = (r: Route | null) => !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
-
-  const loopText = WEB ? t('내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리 듣기를 꺼 둬요.') : t('폰 마이크로 받은 소리를 폰 스피커로 들으면 삐- 소리(하울링)가 나요.');
-
-  const start = async (withHear: boolean) => {
-    if (starting) return;
-    stopLive();
-    setStarting(true);
-    try {
-      const files = await rigFiles(rig, lib, uriOf);
-      const res = await startLive(rig, files, false, {
-        onMeter,
-        onRoute: (r) => {
-          routeNow.current = r;
-          setRoute(r);
-          // 이어폰을 빼서 스피커로 바뀌면 듣기 끄기
-          if (speakerLoop(r)) setHear(false);
-        },
+  // 미터는 이 창이 열려 있을 때만 받음 (0.05초마다 화면을 다시 그리지 않게)
+  useEffect(() => {
+    if (!visible || !active) return;
+    const win = createMeterWindow();
+    let clipUntil = 0;
+    return host.onMeter((m) => {
+      win.push(m.peak, m.rms);
+      if (m.clip) clipUntil = Date.now() + 1500;
+      setMeter({
+        now: toDb(m.peak), peak: win.peakDb(), rms: win.rmsDb(),
+        clip: Date.now() < clipUntil, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload,
       });
-      live.current = res.live;
-      setReport(res.report);
-      setRunning(true);
-      setAuNote(null);
-      const hearNow = withHear && !speakerLoop(routeNow.current);
-      setHear(hearNow);
-      res.live.set(rig, hearNow); // 듣기를 켠 채 껐다 켜면 값이 그대로라 저절로 전해지지 않음
-      if (withHear && speakerLoop(routeNow.current)) {
-        notify(t('이어폰을 껴 주세요'), loopText);
-      }
-    } catch {
-      notify(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
-    } finally {
-      setStarting(false);
-    }
-    return live.current;
+    });
+  }, [visible, active, host]);
+  const meter = active ? meterRaw : null;
+
+  // 내장 마이크 + 내장 스피커면 삐- 소리(하울링)가 나서 엔진이 소리를 막아 둠 → 까닭을 보여 줌
+  const speakerLoop = (r: Route | null) => !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
+  const muted = active && speakerLoop(route);
+
+  const start = async () => {
+    const r = await turnOn();
+    if (r === 'denied') notify(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
+    else if (r === 'error') notify(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
+    return r === 'ok';
   };
 
-  const toggleHear = () => {
-    if (hearing) return setHear(false);
-    if ((active || !WEB) && speakerLoop(route)) {
-      return notify(t('이어폰을 껴 주세요'), loopText);
-    }
-    if (!active) return start(true);
-    setHear(true);
-  };
-
-  // 켜져 있는 동안 파일을 바꾸면 엔진에도 바로
-  const reloadNam = async (slot: Slot, id: string | null, lite: boolean) => {
-    const l = live.current;
-    if (!l) return;
-    const it = findItem(lib, id);
-    const uri = it ? await uriOf(it).catch(() => undefined) : undefined;
-    const r = await l.loadNam(slot, uri, lite).catch((e: unknown): NamLoad => ({ ok: false, reason: 'notNam', detail: e instanceof Error ? e.message : String(e) }));
-    setReport((p) => ({ ...p, [slot === 0 ? 'a' : 'b']: uri ? r : undefined }));
-  };
-  const reloadIr = async (id: string | null) => {
-    const l = live.current;
-    if (!l) return;
-    const it = findItem(lib, id);
-    const uri = it ? await uriOf(it).catch(() => undefined) : undefined;
-    const ok = await l.loadIr(uri).catch(() => false);
-    setReport((p) => ({ ...p, irOk: uri ? ok : undefined }));
-  };
-
-  // turnOn: 보관함에서 새 파일을 골랐을 때는 '녹음할 때 Rig 소리로 녹음'도 켬
+  // turnOn: 보관함에서 새 파일을 골랐을 때는 소리도 켜고 '녹음할 때 Rig 소리로 녹음'도 켬
   // (사용자: NAM을 골랐는데 녹음은 쌩소리 → 기본값이 꺼져 있어서였음)
-  const setSlot = (slot: Slot, id: string | null, lite: boolean, turnOn = false) => {
-    const key = slot === 0 ? 'namA' : 'namB';
-    onChange({ ...rig, [key]: { id, lite }, ...(turnOn ? { on: true } : {}) });
-    reloadNam(slot, id, lite);
+  // 고른 파일을 엔진에 끼우는 일은 rigHost가 알아서 함
+  const change = (p: Partial<RigSettings>, turnOnToo = false) => {
+    onChange({ ...rig, ...p, ...(turnOnToo ? { on: true } : {}) });
+    if (turnOnToo && !active && !busy) start();
   };
-  const setIr = (id: string | null, turnOn = false) => {
-    onChange({ ...rig, irId: id, ...(turnOn ? { on: true } : {}) });
-    reloadIr(id);
-  };
+  const setSlot = (slot: Slot, id: string | null, lite: boolean, turnOnToo = false) => change({ [slot === 0 ? 'namA' : 'namB']: { id, lite } }, turnOnToo);
+  const setIr = (id: string | null, turnOnToo = false) => change({ irId: id }, turnOnToo);
   // ---------- 🔌 외부 이펙트 (AUv3)
-  const reloadAu = async (id: string | null) => {
-    const l = live.current;
-    if (!l) return;
-    setAuBusy(true);
-    const r = await l.loadAu(id).catch((e: unknown): AuLoad => ({ ok: false, reason: 'failed', detail: e instanceof Error ? e.message : String(e) }));
-    setReport((p) => ({ ...p, au: id ? r : undefined }));
-    setAuBusy(false);
-  };
   const setAu = (info: AuInfo | null) => {
-    onChange({ ...rig, au: { ...rig.au, id: info?.id ?? null, name: info?.name ?? '', on: true }, ...(info ? { on: true } : {}) });
     setAuNote(null);
-    reloadAu(info?.id ?? null);
+    // 같은 이펙트를 다시 고름 = 멈춘 이펙트 앱 다시 켜기
+    if (info && info.id === rig.au.id && active) host.reloadAu();
+    change({ au: { ...rig.au, id: info?.id ?? null, name: info?.name ?? '', on: true } }, !!info);
   };
   const pickAu = async () => {
     setPicking({ kind: 'au' });
     setAuList(null);
     setAuList(await listAudioUnits().catch(() => []));
   };
-  // 효과 앱 화면(노브): 엔진이 꺼져 있으면 켜고, 이어폰·인터페이스면 내 소리도 들으면서 돌릴 수 있게
+  // 효과 앱 화면(노브): 소리가 꺼져 있으면 켜서, 들으면서 돌릴 수 있게
   const openAuView = async () => {
-    if (auBusy) return;
+    if (auBusy || auOpening) return;
     setAuNote(null);
-    const l = active ? live.current : await start(false);
-    if (!l) return;
-    if (!speakerLoop(routeNow.current)) setHear(true);
-    setAuBusy(true);
-    const r = await l.showAuView().catch(() => ({ ok: false as const, reason: 'none' as const }));
-    setAuBusy(false);
+    if (!active && !(await start())) return;
+    setAuOpening(true);
+    const r = await host.showAuView().catch(() => ({ ok: false as const, reason: 'none' as const }));
+    setAuOpening(false);
     if (!r.ok && r.reason === 'noView') setAuNote(t('이 이펙트는 따로 화면이 없어요.'));
     else if (!r.ok && r.reason !== 'stopped') setAuNote(t('이펙트를 불러오지 못해서 화면을 열 수 없어요.'));
   };
@@ -209,6 +122,8 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
   };
 
   // ---------- 화면 조각
+  const loopText = WEB ? t('내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리를 꺼 뒀어요. 이어폰이나 오디오 인터페이스를 꽂으면 소리가 나요.')
+    : t('폰 마이크로 받아서 폰 스피커로 내면 삐- 소리(하울링)가 나서 내 소리를 꺼 뒀어요. 이어폰이나 오디오 인터페이스를 꽂으면 바로 소리가 나요.');
   const builtInMic = !route || route.input.type === 'builtIn';
   const advice: MeterAdvice | null = meter ? meterAdvice(meter.peak, meter.rms) : null;
   const adviceText = (a: MeterAdvice) =>
@@ -306,6 +221,15 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
       ) : (<>
       <CText style={s.intro}>{t('기타 소리를 앰프(NAM)·캐비닛(IR)에 통과시켜 듣고 녹음해요. 마이크로 연주하는 악기는 둘 다 끄고 써도 돼요.')}</CText>
 
+      {/* ---------- 소리 켜기 (버튼 하나로. 예전의 '입력 켜기'·'내 소리 듣기'는 헷갈려서 합침) */}
+      <View style={s.row}>
+        <CButton label={active ? `🔊 ${t('소리 켜짐 (누르면 꺼져요)')}` : starting ? t('켜는 중…') : `▶ ${t('소리 켜기')}`}
+          onPress={active ? turnOff : start} disabled={busy || starting} color={active ? colors.green : colors.yellow} />
+      </View>
+      <CText style={s.small}>{t('켜 두면 이 창을 닫아도, 다른 탭에서도 내 연주 소리가 계속 나요.')}</CText>
+      {busy && <CText style={s.small}>{t('녹음 중에는 켜거나 끌 수 없어요.')}</CText>}
+      {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
+
       {/* ---------- 입력 */}
       <Label>{`🎤 ${t('입력')}`}</Label>
       <CrayonBox color={colors.card} shadow={colors.inkSoft}>
@@ -325,16 +249,6 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
         <CText style={s.small}>{meter ? `${t('지금')} ${Math.round(meter.now)} dB · ${t('최고')} ${Math.round(meter.peak)} dB` : '— dB'}</CText>
         {advice && <CText bold style={[s.advice, { color: adviceColor(advice) }]} accessibilityLiveRegion="polite">{adviceText(advice)}</CText>}
 
-        <View style={s.row}>
-          <CButton small label={active ? `■ ${t('끄기')}` : `▶ ${t('입력 켜기')}`} onPress={active ? stopLive : () => start(false)}
-            disabled={busy || starting} color={active ? colors.red : colors.yellow} />
-          <CButton small label={hearing ? `🎧 ${t('내 소리 끄기')}` : `🎧 ${t('내 소리 듣기')}`} onPress={toggleHear}
-            disabled={busy || starting} color={hearing ? colors.sky : colors.card} />
-        </View>
-        {/* 두 버튼이 무엇이 다른지 (사용자: "들어보기의 역할을 모르겠어") */}
-        <CText style={s.small}>{t('▶ 입력 켜기: 미터로 들어오는 크기만 봐요 (소리는 안 나요).')}</CText>
-        <CText style={s.small}>{t('🎧 내 소리 듣기: 지금 연주를 NAM·IR을 거친 소리로 이어폰에서 들어요. 녹음은 하지 않아요.')}</CText>
-        {busy && <CText style={s.small}>{t('녹음 중에는 켤 수 없어요.')}</CText>}
         {meter?.clip && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
       </CrayonBox>
 
@@ -403,10 +317,16 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
             {auBusy && <CText style={s.small}>{t('이펙트 앱을 기다리는 중…')}</CText>}
             {auText && <CText style={s.warn}>⚠️ {auText}</CText>}
             {meter?.auDead && <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('이펙트 앱이 멈췄어요. 이펙트 없이 계속돼요. 다시 고르면 다시 켜져요.')}</CText>}
+            {auSilent && !meter?.auDead && (
+              <>
+                <CText bold style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('이 이펙트에서 소리가 나오지 않아요. 이펙트 앱을 따로 한 번 열어서 톤과 로그인을 확인하고, 앱을 완전히 끈 다음 여기서 다시 불러와 주세요.')}</CText>
+                <CText style={s.small}>{`(${t('자세히')}: in ${Math.round(toDb(auSilent.input))} dB, out 0, error ${auSilent.error})`}</CText>
+              </>
+            )}
             {auNote && <CText style={s.small}>{auNote}</CText>}
             <View style={s.row}>
               <CButton small label={`🔌 ${t('외부 이펙트 불러오기')}`} onPress={pickAu} disabled={auBusy} color={colors.yellow} />
-              {rig.au.id && <CButton small label={`🎛 ${t('화면 열기')}`} onPress={openAuView} disabled={busy || auBusy || starting} color={colors.sky} />}
+              {rig.au.id && <CButton small label={`🎛 ${t('화면 열기')}`} onPress={openAuView} disabled={busy || auBusy || auOpening || starting} color={colors.sky} />}
               {rig.au.id && <CButton small label={t('비우기')} onPress={() => setAu(null)} disabled={auBusy} color={colors.card} />}
             </View>
             <CText style={s.small}>{t('이 기기에 설치된 이펙트 앱(AUv3)을 Rig 안에서 써요. 화면 열기로 노브를 돌리면 다음에도 그대로 기억해요.')}</CText>
@@ -430,12 +350,13 @@ export function RigSheet({ visible, onClose, rig, onChange, busy }: {
 
       <Label>{`⏺ ${t('녹음할 때 Rig 소리로 녹음')}`}</Label>
       <OptionChips options={onOff} value={rig.on ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, on: v === 'on' })} label={t('녹음할 때 Rig 소리로 녹음')} />
-      {rig.on && (
+      <CText style={s.small}>{t('끄면 효과를 거치지 않은 소리로 녹음돼요.')}</CText>
+      {/* 소리를 켜 두면 녹음할 때도 늘 들리므로, 꺼져 있을 때만 물어봄 */}
+      {rig.on && !active && (
         <>
           <Label>{`🎧 ${t('녹음할 때 내 소리 듣기')}`}</Label>
           <OptionChips options={onOff} value={rig.monitor ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, monitor: v === 'on' })} label={t('녹음할 때 내 소리 듣기')} />
           <CText style={s.warn}>⚠️ {t('스피커로 들으면 삐- 소리(하울링)가 날 수 있어요. 꼭 이어폰을 끼고 켜세요.')}</CText>
-          {WEB && <CText style={s.small}>{loopText}</CText>}
         </>
       )}
       <CText style={s.small}>{WEB ? t('브라우저에서는 내 소리가 조금 늦게 들릴 수 있어요.') : t('블루투스 이어폰은 내 소리가 늦게 들려요. 유선 이어폰이 좋아요.')}</CText>

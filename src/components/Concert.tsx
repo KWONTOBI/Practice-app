@@ -6,6 +6,7 @@ import { CButton, CText } from './crayon';
 import { STAMP_ART } from './Stamp';
 import type { HiddenStamp, StampSection } from '../stamps';
 import { colors } from '../theme';
+import { KEEP_ALIVE } from '../audio/session';
 import { useI18n } from '../i18n/I18nProvider';
 
 const useNative = Platform.OS !== 'web';
@@ -19,7 +20,7 @@ const NOTES = ['🎵', '🎶', '✨', '🎵', '💛', '🎶', '🎉'];
 export function Concert({ section, reduceMotion, onClose }: { section: StampSection; reduceMotion: boolean; onClose: () => void }) {
   const { t } = useI18n();
   const { width } = useWindowDimensions();
-  const player = useAudioPlayer(require('../../assets/band.mp3'));
+  const player = useAudioPlayer(require('../../assets/band.mp3'), KEEP_ALIVE);
   const [v] = useState(() => new Animated.Value(0)); // 지금 몇 박째인가
   useEffect(() => {
     player.play();

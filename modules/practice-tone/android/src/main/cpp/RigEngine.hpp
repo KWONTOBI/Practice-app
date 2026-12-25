@@ -2,7 +2,8 @@
 //   입력(폰 마이크·오디오 인터페이스) → RigCore(NAM·IR, 아이폰과 같은 코드) → 녹음(AacWriter) / 이어폰(MonitorRing)
 // - 늘 48kHz로 계산 (NAM 모델 대부분이 48kHz). 장치가 44.1kHz면 Oboe가 바꿔 줌 → 장치를 바꿔도 다시 불러올 필요 없음
 // - 장치를 꽂고 빼면 restart(): 파일·모델은 그대로 두고 입출력만 다시 엶
-// - load·start·restart·stop은 한 줄(queue)에서 차례로만. set·meter·startRecording은 아무 때나
+// - 한 번 켜면 끌 때까지 계속 소리가 남. 녹음은 켜진 채로 파일만 열고(prepareRecording) 닫음(finishRecording)
+// - load·start·restart·pause·stop·녹음 준비와 끝은 한 줄(queue)에서 차례로만. set·meter·startRecording은 아무 때나
 #pragma once
 
 #include <oboe/Oboe.h>
@@ -38,13 +39,18 @@ class RigEngine {
   void clearIr();
   void setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor, int channel);
 
-  /** 켜기. recordPath가 비어 있지 않으면 녹음 파일도 준비. 실패하면 이유 */
-  std::string start(const std::string& recordPath, const Devices& d);
-  /** 입출력 다시 열기 (장치가 바뀜·끊김) */
+  /** 켜기. 실패하면 이유 */
+  std::string start(const Devices& d);
+  /** 입출력 다시 열기 (장치가 바뀜·끊김, 잠깐 멈췄다가 이어 갈 때) */
   bool restart(const Devices& d);
+  /** 잠깐 멈춤: 입출력만 닫음 (이어 갈 때는 restart) */
+  void pause();
+  /** 켜진 채로 녹음 파일 준비. dry = 효과를 거치지 않은 소리로 */
+  bool prepareRecording(const std::string& path, bool dry);
   void startRecording();
-  /** 끄고 녹음 마무리. 재생할 수 있는 녹음 파일이 만들어졌으면 true */
-  bool stop();
+  /** 녹음 마무리 (소리는 계속 남). 재생할 수 있는 녹음 파일이 만들어졌으면 true */
+  bool finishRecording();
+  void stop();
 
   /** 장치가 빠져서 입력이나 출력이 멈춤 → restart 해야 함 */
   bool dead() const { return deadGen_->load() == gen_.load(); }
@@ -94,8 +100,9 @@ class RigEngine {
   std::shared_ptr<oboe::AudioStream> in_, out_;
   std::unique_ptr<oboe::LatencyTuner> tuner_;
   std::unique_ptr<AacWriter> writer_;
+  bool recDry_ = false;
 
-  std::atomic<bool> monitor_{false}, recording_{false}, irOn_{true}, irStereo_{false};
+  std::atomic<bool> monitor_{false}, recording_{false}, inWrite_{false}, irOn_{true}, irStereo_{false};
   std::atomic<bool> interrupted_{false}, uiClip_{false}, recClip_{false};
   std::atomic<int> inputId_{0}, outputId_{0};
   std::atomic<int64_t> lastInputMs_{0};

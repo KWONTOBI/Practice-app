@@ -2,6 +2,7 @@
 // 효과 앱은 따로 떨어진 프로세스에서 돌고, 우리는 소리 스레드에서 renderBlock으로 조각(최대 4096개)씩 넘겨 받음.
 // - 입력은 pull 블록(한 번만 만듦)으로 넘김: 효과가 버퍼를 안 주면(mData == nil) 우리 버퍼를 가리키게 함
 // - 효과가 출력 버퍼를 자기 것으로 바꿔 돌려줘도 거기서 읽음
+// - 효과가 빠르기·재생 상태를 물으면 '♩=120, 4/4, 재생 중'이라고 답함: 재생 중이 아니면 소리를 안 내는 효과가 있음
 // - 실패한 조각은 원래 소리 그대로, 이상한 숫자(NaN·무한대)는 0으로
 #import "PTAudioUnitHost.h"
 
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <mach/mach_time.h>
 
 namespace ptone {
 
@@ -31,10 +33,33 @@ AuHost::AuHost(AUAudioUnit *au)
     }
     return noErr;
   };
+  // 계산 준비(allocate) 전에 넣어야 효과가 가져감
+  constexpr double kTempo = 120;
+  std::shared_ptr<Clock> clock = clock_;
+  au_.musicalContextBlock = ^BOOL(double *tempo, double *num, NSInteger *den, double *beat, NSInteger *toNext, double *downbeat) {
+    const double perBeat = clock->rate.load(std::memory_order_relaxed) * 60 / kTempo;
+    const double pos = clock->sample.load(std::memory_order_relaxed) / perBeat;
+    if (tempo) *tempo = kTempo;
+    if (num) *num = 4;
+    if (den) *den = 4;
+    if (beat) *beat = pos;
+    if (toNext) *toNext = NSInteger(std::lround((std::ceil(pos) - pos) * perBeat));
+    if (downbeat) *downbeat = std::floor(pos / 4) * 4;
+    return YES;
+  };
+  au_.transportStateBlock = ^BOOL(AUHostTransportStateFlags *flags, double *sample, double *cycleStart, double *cycleEnd) {
+    if (flags) *flags = AUHostTransportStateMoving;
+    if (sample) *sample = clock->sample.load(std::memory_order_relaxed);
+    if (cycleStart) *cycleStart = 0;
+    if (cycleEnd) *cycleEnd = 0;
+    return YES;
+  };
 }
 
 AuHost::~AuHost() {
   unconfigure();
+  au_.musicalContextBlock = nil;
+  au_.transportStateBlock = nil;
   std::free(outAbl_);
 }
 
@@ -45,6 +70,11 @@ bool AuHost::configure(double rate, NSString **why) {
     return false;
   }
   au_.maximumFramesToRender = AUAudioFrameCount(kMaxFrames);
+  if (au_.shouldBypassEffect) au_.shouldBypassEffect = NO;  // '그냥 지나가기'로 저장된 채 열리지 않게
+  mach_timebase_info_data_t tb = {1, 1};
+  mach_timebase_info(&tb);
+  ticksPerFrame_ = rate > 0 ? 1e9 * double(tb.denom) / double(tb.numer) / rate : 0;
+  clock_->rate.store(rate);
   AVAudioFormat *stereo = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:2];
   AVAudioFormat *mono = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:1];
   AUAudioUnitBus *inBus = au_.inputBusses[0];
@@ -78,7 +108,8 @@ bool AuHost::configure(double rate, NSString **why) {
   // 효과가 한 번에 받을 수 있는 개수를 줄였으면 그 크기로 나눔
   maxFrames_ = std::clamp(int(au_.maximumFramesToRender), 1, kMaxFrames);
   render_ = au_.renderBlock;
-  sampleTime_ = 0;
+  clock_->sample.store(0);
+  error_.store(0);
   ready_ = render_ != nil;
   if (!ready_ && why) *why = @"render";
   return ready_;
@@ -90,16 +121,34 @@ void AuHost::unconfigure() {
   render_ = nil;
 }
 
-void AuHost::process(float *L, float *R, int n) {
+void AuHost::takeLevels(float &in, float &out, int &error) {
+  in = inPeak_.exchange(0);
+  out = outPeak_.exchange(0);
+  error = error_.exchange(0);
+}
+
+namespace {
+float peakOf(const float *L, const float *R, int n) {
+  float p = 0;
+  for (int i = 0; i < n; i++) p = std::max(p, std::max(std::fabs(L[i]), std::fabs(R[i])));
+  return p;
+}
+void keepMax(std::atomic<float> &slot, float v) {
+  if (v > slot.load(std::memory_order_relaxed)) slot.store(v, std::memory_order_relaxed);
+}
+}  // namespace
+
+void AuHost::process(float *L, float *R, int n, uint64_t hostTime) {
   if (!ready_ || isDead()) return;
   for (int off = 0; off < n;) {
     const int m = std::min(maxFrames_, n - off);
-    renderChunk(L + off, R + off, m);
+    renderChunk(L + off, R + off, m, hostTime ? hostTime + uint64_t(off * ticksPerFrame_) : 0);
     off += m;
   }
 }
 
-bool AuHost::renderChunk(float *L, float *R, int n) {
+bool AuHost::renderChunk(float *L, float *R, int n, uint64_t hostTime) {
+  keepMax(inPeak_, peakOf(L, R, n));
   if (inCh_ == 1) {
     for (int i = 0; i < n; i++) inL_[i] = 0.5f * (L[i] + R[i]);  // 모노만 받는 효과: 두 쪽 평균
   } else {
@@ -116,11 +165,19 @@ bool AuHost::renderChunk(float *L, float *R, int n) {
   }
   AudioUnitRenderActionFlags flags = 0;
   AudioTimeStamp ts = {};
-  ts.mSampleTime = sampleTime_;
+  const double pos = clock_->sample.load(std::memory_order_relaxed);
+  ts.mSampleTime = pos;
   ts.mFlags = kAudioTimeStampSampleTimeValid;
+  if (hostTime) {
+    ts.mHostTime = hostTime;
+    ts.mFlags |= kAudioTimeStampHostTimeValid;
+  }
   const AUAudioUnitStatus status = render_(&flags, &ts, AUAudioFrameCount(n), 0, outAbl_, pull_);
-  sampleTime_ += n;
-  if (status != noErr) return false;  // 원래 소리 그대로
+  clock_->sample.store(pos + n, std::memory_order_relaxed);
+  if (status != noErr) {
+    error_.store(int(status), std::memory_order_relaxed);
+    return false;  // 원래 소리 그대로
+  }
   // 효과가 출력 버퍼를 자기 것으로 바꿨을 수도 있어서 돌려받은 주소에서 읽음
   const float *o0 = static_cast<const float *>(outAbl_->mBuffers[0].mData);
   const float *o1 = outCh_ > 1 ? static_cast<const float *>(outAbl_->mBuffers[1].mData) : o0;
@@ -130,6 +187,7 @@ bool AuHost::renderChunk(float *L, float *R, int n) {
     L[i] = std::isfinite(a) ? a : 0.f;
     R[i] = std::isfinite(b) ? b : 0.f;
   }
+  keepMax(outPeak_, peakOf(L, R, n));
   return true;
 }
 

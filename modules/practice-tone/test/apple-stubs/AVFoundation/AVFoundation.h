@@ -84,7 +84,7 @@ extern NSString *const AVAudioEngineConfigurationChangeNotification;
 typedef NSString *AVAudioSessionCategory;
 typedef NSString *AVAudioSessionMode;
 typedef NSString *AVAudioSessionPort;
-typedef NS_OPTIONS(NSUInteger, AVAudioSessionCategoryOptions){AVAudioSessionCategoryOptionDefaultToSpeaker = 0x8, AVAudioSessionCategoryOptionAllowBluetoothA2DP = 0x20};
+typedef NS_OPTIONS(NSUInteger, AVAudioSessionCategoryOptions){AVAudioSessionCategoryOptionDefaultToSpeaker = 0x8, AVAudioSessionCategoryOptionAllowBluetoothA2DP = 0x20, AVAudioSessionCategoryOptionMixWithOthers = 0x1};
 typedef NS_ENUM(NSUInteger, AVAudioSessionInterruptionType){AVAudioSessionInterruptionTypeBegan = 1, AVAudioSessionInterruptionTypeEnded = 0};
 typedef NS_ENUM(NSUInteger, AVAudioSessionRouteChangeReason){AVAudioSessionRouteChangeReasonNewDeviceAvailable = 1};
 extern AVAudioSessionCategory const AVAudioSessionCategoryPlayAndRecord;

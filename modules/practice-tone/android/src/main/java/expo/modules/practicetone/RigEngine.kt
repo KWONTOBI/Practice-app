@@ -1,7 +1,7 @@
 package expo.modules.practicetone
 
 // C++ 엔진(RigEngine.hpp)을 Kotlin에서 쓰는 껍데기.
-// load·start·restart·stop은 모듈의 한 줄(queue)에서만, set·meter·startRecording은 아무 스레드에서나
+// load·start·restart·pause·stop·녹음 준비와 끝은 모듈의 한 줄(queue)에서만, set·meter·startRecording은 아무 스레드에서나
 class RigEngine {
   private val lock = Any()
   private var handle = nativeCreate()
@@ -26,10 +26,21 @@ class RigEngine {
   }
 
   /** 실패한 이유 (성공이면 빈 글자) */
-  fun start(recordPath: String?, d: Picked): String =
-    nativeStart(handle, recordPath?.toByteArray(), d.inputId, d.inputChannels, d.outputId, d.unprocessed)
+  fun start(d: Picked): String =
+    nativeStart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed)
 
   fun restart(d: Picked): Boolean = nativeRestart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed)
+
+  fun pause() = nativePause(handle)
+
+  fun prepareRecording(path: String, dry: Boolean): Boolean = nativePrepareRecording(handle, path.toByteArray(), dry)
+
+  /** 녹음 끝 (소리는 계속 남) */
+  fun finishRecording(): Finished {
+    val saved = nativeFinishRecording(handle)
+    val s = status()
+    return Finished(saved, s.clipped, s.interrupted)
+  }
 
   fun startRecording() = use(Unit) { nativeStartRecording(it) }
 
@@ -44,15 +55,13 @@ class RigEngine {
   }
 
   /** 끄고 정리. 두 번 불러도 됨 */
-  fun stop(): Stopped {
-    if (handle == 0L) return Stopped()
-    val saved = nativeStop(handle)
-    val s = status()
+  fun stop() {
+    if (handle == 0L) return
+    nativeStop(handle)
     synchronized(lock) {
       nativeDestroy(handle)
       handle = 0L
     }
-    return Stopped(saved, s.clipped, s.interrupted)
   }
 
   data class Status(
@@ -61,7 +70,7 @@ class RigEngine {
   )
 
   /** saved: 재생할 수 있는 녹음 파일이 만들어졌는지 */
-  data class Stopped(val saved: Boolean = false, val clipped: Boolean = false, val interrupted: Boolean = false)
+  data class Finished(val saved: Boolean = false, val clipped: Boolean = false, val interrupted: Boolean = false)
 
   companion object {
     init {
@@ -90,10 +99,13 @@ class RigEngine {
     @JvmStatic private external fun nativeSet(
       h: Long, gain: Double, namOn: Boolean, namMix: Double, irOn: Boolean, irMix: Double, level: Double, monitor: Boolean, channel: Int,
     )
-    @JvmStatic private external fun nativeStart(h: Long, path: ByteArray?, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): String
+    @JvmStatic private external fun nativeStart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): String
     @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): Boolean
     @JvmStatic private external fun nativeStartRecording(h: Long)
-    @JvmStatic private external fun nativeStop(h: Long): Boolean
+    @JvmStatic private external fun nativePause(h: Long)
+    @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean
+    @JvmStatic private external fun nativeFinishRecording(h: Long): Boolean
+    @JvmStatic private external fun nativeStop(h: Long)
     @JvmStatic private external fun nativeMeter(h: Long): DoubleArray
     @JvmStatic private external fun nativeStatus(h: Long): IntArray
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync } from 'expo-audio';
+import { KEEP_ALIVE, PLAY_MODE, RECORD_MODE, setMode } from '../audio/session';
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import {
@@ -46,14 +47,8 @@ import { SettingsSheet } from '../components/SettingsSheet';
 import { RigSheet } from '../components/RigSheet';
 import { useToneRecorder } from '../tone/useToneRecorder';
 import { TONE_SUPPORTED } from '../tone/live';
-import { DEFAULT_RIG, dropMissing, parseRig, RIG_KEY, type RigSettings } from '../tone/rig';
-import { useLibrary } from '../library/LibraryProvider';
-import { findItem } from '../library/library';
+import { useRig } from '../tone/RigProvider';
 
-// 웹은 녹음 파일이 새로고침하면 사라져서, 서버 연결(4단계) 전까지 녹음을 막아둠.
-// 녹음 모드에서도 소리가 작은 수화기 스피커가 아니라 큰 스피커로 나오게
-const RECORD_MODE = { playsInSilentMode: true, allowsRecording: true, shouldRouteThroughEarpiece: false };
-const PLAY_MODE = { playsInSilentMode: true, allowsRecording: false, shouldRouteThroughEarpiece: false };
 // 지금 시각(밀리초). 버튼을 누를 때·타이머가 돌 때만 부름
 const nowMs = () => Date.now();
 
@@ -88,21 +83,15 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [postStats, setPostStats] = useState<{ userId: string; stats: Record<string, MyPostStat> } | null>(null);
   const [syncTick, setSyncTick] = useState(0);
 
-  // 🎸 Rig(NAM·IR·입력): 켜져 있으면 Rig 소리로 녹음 (아이폰·아이패드·웹, 안드로이드는 아직)
-  const [rigSaved, setRig] = useState<RigSettings>(DEFAULT_RIG);
+  // 🎸 Rig(NAM·IR·이펙트): 엔진과 설정은 앱 맨 위(RigProvider)에 있음
+  const { phase: rigPhase } = useRig();
   const [rigOpen, setRigOpen] = useState(false);
-  const library = useLibrary();
-  // 보관함에서 지운 NAM·IR은 Rig에서도 빼고 씀
-  const rig = useMemo(
-    () => (library.ready ? dropMissing(rigSaved, (id) => !!findItem(library.lib, id)) : rigSaved),
-    [rigSaved, library.ready, library.lib],
-  );
-  const recorder = useToneRecorder(rig);
+  const recorder = useToneRecorder();
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [countingId, setCountingId] = useState<string | null>(null);
   const metronome = useCountIn(countIn);
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
-  const player = useAudioPlayer();
+  const player = useAudioPlayer(null, KEEP_ALIVE);
   const status = useAudioPlayerStatus(player);
   useListenGain(player);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -112,11 +101,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     Promise.all([
       loadGoals(), loadCountIn(), loadSetting(PRACTICE_LOG_KEY, parsePracticeLog), loadSetting(TIMER_KEY, parseTimer), loadSetting(REMINDER_KEY, parseReminder),
-      loadSetting(RIG_KEY, parseRig), loadSetting(STAMP_BOOK_KEY, parseStampBook), loadSetting(STAMP_ALBUM_KEY, parseStampAlbum), loadSetting(PET_KEY, parsePet), loadSetting(INK_KEY, parseInk),
-    ]).then(([g, c, l, tm, r, tn, book, al, p, inkChoice]) => {
+      loadSetting(STAMP_BOOK_KEY, parseStampBook), loadSetting(STAMP_ALBUM_KEY, parseStampAlbum), loadSetting(PET_KEY, parsePet), loadSetting(INK_KEY, parseInk),
+    ]).then(([g, c, l, tm, r, book, al, p, inkChoice]) => {
       setInk(inkChoice);
       setStampBook(fillBook(book, g)); setAlbum(fillAlbum(al, g)); setPet(visitPet(p, dayKey(new Date())));
-      setGoals(g); setCountIn(c); setLog(l); setReminder(r); setRig(tn);
+      setGoals(g); setCountIn(c); setLog(l); setReminder(r);
       setTimer(tm && g.some((x) => x.id === tm.goalId) ? tm : null); // 앱을 껐다 켜도 타이머는 계속 (시작 시각을 저장해 둠)
       setLoaded(true);
     });
@@ -140,9 +129,6 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   useEffect(() => {
     if (loaded) saveSetting(REMINDER_KEY, reminder).catch(() => {});
   }, [reminder, loaded]);
-  useEffect(() => {
-    if (loaded) saveSetting(RIG_KEY, rig).catch(() => {});
-  }, [rig, loaded]);
   useEffect(() => {
     if (loaded) saveSetting(STAMP_BOOK_KEY, stampBook).catch(() => {});
   }, [stampBook, loaded]);
@@ -254,7 +240,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
     try {
       stopListening();
-      await setAudioModeAsync(RECORD_MODE);
+      await setMode(RECORD_MODE);
       await recorder.prepare(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
       setCountingId(goal.id);
       metronome.start(countIn, () => {
@@ -274,7 +260,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     metronome.cancel();
     if (countingId) recorder.release(); // 톤 녹음 준비로 켜 둔 마이크 끄기
     setCountingId(null);
-    setAudioModeAsync(PLAY_MODE).catch(() => {});
+    setMode(PLAY_MODE).catch(() => {});
   };
 
   const stopRecording = async () => {
@@ -283,7 +269,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     metronome.stop(); // 녹음 중 메트로놈 끄기
     try {
       const { uri, clipped, interrupted, overload, durationMs } = await recorder.stop();
-      await setAudioModeAsync(PLAY_MODE);
+      await setMode(PLAY_MODE);
       if (id && uri) setRecording(id, await keepRecording(uri, id), Math.round(durationMs / 1000));
       if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
       else if (overload) showDialog(t('녹음이 끊겼을 수 있어요'), t('계산이 벅차서 소리가 끊길 수 있어요. NAM을 Lite로 바꾸거나 하나만 써 보세요.'));
@@ -305,7 +291,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const previewCountIn = async () => {
     if (metronome.counting) return cancelCountIn();
-    await setAudioModeAsync(PLAY_MODE).catch(() => {});
+    await setMode(PLAY_MODE).catch(() => {});
     metronome.start(countIn);
   };
 
@@ -487,7 +473,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, timer, now, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
+            extraData={[lang, timer, now, rigPhase, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
@@ -496,8 +482,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                   <CButton small label={`📖 ${t('도장 앨범')}`} onPress={() => setAlbumOpen(true)} color={colors.card} />
                   {SHARING_ENABLED && <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
                     accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
-                  {TONE_SUPPORTED && <CButton small label={`🎸 Rig${rig.on ? ' ON' : ''}`} accessibilityLabel="Rig"
-                    onPress={() => setRigOpen(true)} color={rig.on ? colors.sky : colors.card} />}
+                  {TONE_SUPPORTED && <CButton small label={`🎸 Rig${rigPhase === 'on' ? ' 🔊' : ''}`} accessibilityLabel={rigPhase === 'on' ? t('Rig 소리 켜짐') : 'Rig'}
+                    onPress={() => setRigOpen(true)} color={rigPhase === 'on' ? colors.sky : colors.card} />}
                   <CButton small label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
                 </View>
                 <CText bold style={s.h1}>🎵 {t('오늘의 연습 목표')}</CText>
@@ -542,7 +528,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         <AlbumSheet visible={albumOpen} onClose={() => setAlbumOpen(false)} album={album} book={stampBook} ink={ink} titleOf={(id) => goals.find((g) => g.id === id)?.title}
           reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
-        {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} rig={rig} onChange={setRig} busy={busy} />}
+        {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
           reminder={reminder} onReminderChange={changeReminder} ink={ink} onInkChange={changeInk} backup={backup}
           onShowOnboarding={() => {

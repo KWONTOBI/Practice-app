@@ -1,8 +1,11 @@
 import assert from 'node:assert';
 import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
 import {
-  CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, parseRig, rigParams, toDb,
+  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb,
+  type RigSettings,
 } from './tone/rig.ts';
+import { createRigHost } from './tone/rigHost.ts';
+import type { LiveHandlers, RigFiles, RigLive } from './tone/live';
 
 const SR = 48000;
 const energy = (c: Float32Array) => c.reduce((s, x) => s + x * x, 0);
@@ -192,4 +195,161 @@ assert.ok(bandGain([new Float32Array([0.5, 0.5])], SR) > 0.95);
   }
 }
 
-console.log('톤(IR) 테스트 통과 ✅');
+// 🔊 소리 켜 두기(live): 새 설정은 꺼짐, 예전에 파일을 골라 켜 뒀던 사람은 켜짐으로 이어받음
+{
+  assert.equal(parseRig('{}').live, false);
+  const picked = { on: true, namA: { id: 'a1', lite: false } };
+  assert.equal(parseRig(JSON.stringify(picked)).live, true);
+  assert.equal(parseRig(JSON.stringify({ ...picked, on: false })).live, false);
+  assert.equal(parseRig(JSON.stringify({ on: true })).live, false, '고른 게 없으면 저절로 켜지 않음');
+  assert.equal(parseRig(JSON.stringify({ ...picked, live: false })).live, false, '직접 끈 것은 그대로');
+}
+
+// 🔇 이펙트 무음 찾기: 소리가 들어가는데 3초 동안 하나도 안 나오면 알림, 나오면 바로 풀림
+{
+  const c = createSilentCheck();
+  for (let i = 0; i < AU_SILENT_TICKS * 2; i++) assert.equal(c.push({ auIn: 0.001, auOut: 0 }), false, '연주를 안 하면 알리지 않음');
+  let hit = false;
+  for (let i = 0; i < AU_SILENT_TICKS; i++) hit = c.push({ auIn: 0.2, auOut: 0 });
+  assert.equal(hit, true);
+  assert.equal(c.push({ auIn: 0.2, auOut: 0.1 }), false);
+}
+
+// 🎸 엔진 관리인: 가짜 엔진으로 순서와 상태 확인
+async function hostTests() {
+  const setup = (o: { fail?: () => Error | null } = {}) => {
+    const log: string[] = [];
+    let h: LiveHandlers = {};
+    let owned = false;
+    const start = async (_: RigSettings, files: RigFiles, monitor: boolean, handlers: LiveHandlers) => {
+      const e = o.fail?.();
+      if (e) throw e;
+      log.push(`start ${files.namA ?? '-'} ${monitor}`);
+      h = handlers;
+      const live = {
+        input: 'mic',
+        set: () => {},
+        loadNam: async (slot: number, uri?: string) => { log.push(`nam${slot} ${uri ?? '-'}`); return { ok: true }; },
+        loadIr: async (uri?: string) => { log.push(`ir ${uri ?? '-'}`); return true; },
+        loadAu: async (id: string | null) => { log.push(`au ${id ?? '-'}`); return { ok: true }; },
+        showAuView: async () => ({ ok: true }),
+        prepareRecording: async (dry: boolean) => { log.push(`prep ${dry ? 'dry' : 'wet'}`); },
+        startRecording: () => { log.push('rec'); },
+        finishRecording: async (keep: boolean) => { log.push(`fin ${keep}`); return { uri: keep ? 'x.wav' : null, clipped: false, interrupted: false }; },
+        pause: async () => { log.push('pause'); },
+        resume: async () => { log.push('resume'); },
+        stop: async () => { log.push('stop'); },
+      } as unknown as RigLive;
+      return { live, report: {} };
+    };
+    const host = createRigHost({ start, uri: async (id) => `file:${id}`, nam: true, claim: async (own) => { owned = own; }, wait: async () => {} });
+    return { host, log, take: () => log.splice(0), stale: () => h.onStale?.(), meter: (auIn: number, auOut: number) => h.onMeter?.({ auIn, auOut } as never), owned: () => owned };
+  };
+  const A = { ...DEFAULT_RIG, on: true, namA: { id: 'a', lite: false } };
+
+  { // 켜기 → 파일 바꾸기 → 녹음해도 엔진은 그대로(소리가 안 끊김) → 끄기
+    const x = setup();
+    await x.host.set(A);
+    assert.deepEqual(x.take(), [], '꺼져 있으면 아무것도 안 함');
+    assert.equal(await x.host.turnOn(), 'ok');
+    assert.equal(x.host.getState().phase, 'on');
+    assert.equal(x.owned(), true);
+    assert.deepEqual(x.take(), ['start file:a true'], '켜면 소리가 들림');
+    assert.equal(await x.host.turnOn(), 'ok');
+    assert.deepEqual(x.take(), [], '두 번 켜도 엔진은 하나');
+    await x.host.set({ ...A, levelDb: 3 });
+    assert.deepEqual(x.take(), [], '노브만 돌리면 파일을 다시 안 읽음');
+    await x.host.set({ ...A, namA: { id: 'b', lite: false }, irId: 'i', au: { ...A.au, id: 'u' } });
+    assert.deepEqual(x.take(), ['nam0 file:b', 'ir file:i', 'au u']);
+    await x.host.reloadAu();
+    assert.deepEqual(x.take(), ['au u'], '같은 이펙트 다시 불러오기');
+    await x.host.set(A);
+    assert.deepEqual(x.take(), ['nam0 file:a', 'ir -', 'au -']);
+
+    assert.equal(await x.host.ready(), true);
+    assert.equal(await x.host.prepareTake(true), 'mic');
+    x.host.startTake();
+    await x.host.turnOff();
+    assert.equal(x.host.getState().phase, 'on', '녹음 중에는 꺼지지 않음');
+    assert.equal((await x.host.finishTake(true)).uri, 'x.wav');
+    assert.deepEqual(x.take(), ['prep dry', 'rec', 'fin true'], '녹음이 끝나도 엔진은 안 멈춤');
+    assert.equal(x.owned(), true);
+    await x.host.turnOff();
+    assert.deepEqual(x.take(), ['stop']);
+    assert.equal(x.host.getState().phase, 'off');
+    assert.equal(x.owned(), false);
+  }
+  { // 잠깐 멈춤: 까닭이 모두 풀려야 다시 남, 멈춘 채로 켜도 소리가 안 남
+    const x = setup();
+    await x.host.turnOn();
+    x.take();
+    await Promise.all([x.host.hold('tuner'), x.host.hold('background')]);
+    assert.deepEqual(x.take(), ['pause']);
+    assert.equal(x.owned(), false, '튜너가 소리 장치를 쓸 수 있음');
+    await x.host.release('tuner', 300);
+    assert.deepEqual(x.take(), []);
+    await x.host.release('background');
+    assert.deepEqual(x.take(), ['resume']);
+    await x.host.release('tuner', 300);
+    assert.deepEqual(x.take(), [], '멈춘 적 없으면 아무 일도 없음');
+    await x.host.turnOff();
+    x.take();
+    await x.host.hold('tuner');
+    await x.host.turnOn();
+    assert.deepEqual(x.take(), ['start - true', 'pause']);
+  }
+  { // 소리를 꺼 두고 녹음: 녹음 동안만 켬
+    const x = setup();
+    await x.host.set({ ...A, monitor: true });
+    assert.equal(await x.host.ready(), false);
+    await x.host.prepareTake(false);
+    x.host.startTake();
+    await x.host.finishTake(true);
+    assert.deepEqual(x.take(), ['start file:a true', 'prep wet', 'rec', 'fin true', 'stop']);
+    assert.equal(x.owned(), false);
+    await x.host.prepareTake(true);
+    await x.host.finishTake(false);
+    assert.deepEqual(x.take(), ['start - false', 'prep dry', 'fin false', 'stop'], '효과 없는 녹음은 내 소리도 안 들려줌');
+  }
+  { // 장치가 바뀌면 다시 켬. 녹음 중이면 끝난 뒤에
+    const x = setup();
+    await x.host.turnOn();
+    x.take();
+    x.stale();
+    await x.host.ready();
+    assert.deepEqual(x.take(), ['stop', 'start - true']);
+    await x.host.prepareTake(false);
+    x.stale();
+    await x.host.ready();
+    assert.deepEqual(x.take(), ['prep wet']);
+    await x.host.finishTake(true);
+    await x.host.ready();
+    assert.deepEqual(x.take(), ['fin true', 'stop', 'start - true']);
+  }
+  { // 실패: 권한 거절 / 그 밖. 다음에 다시 켤 수 있음
+    let e: Error | null = new MicDenied();
+    const x = setup({ fail: () => e });
+    assert.equal(await x.host.turnOn(), 'denied');
+    assert.equal(x.host.getState().phase, 'off');
+    assert.equal(x.owned(), false);
+    e = new Error('x');
+    assert.equal(await x.host.turnOn(), 'error');
+    await assert.rejects(x.host.prepareTake(false));
+    assert.equal(x.host.taking(), false);
+    assert.equal(x.owned(), false);
+    e = null;
+    assert.equal(await x.host.turnOn(), 'ok');
+  }
+  { // 이펙트 무음 알림
+    const x = setup();
+    await x.host.set({ ...A, au: { ...A.au, id: 'u' } });
+    await x.host.turnOn();
+    for (let i = 0; i < AU_SILENT_TICKS; i++) x.meter(0.2, 0);
+    assert.equal(x.host.getState().auSilent?.input, 0.2);
+    x.meter(0.2, 0.1);
+    assert.equal(x.host.getState().auSilent, null);
+  }
+}
+await hostTests();
+
+console.log('톤(IR·Rig 엔진) 테스트 통과 ✅');

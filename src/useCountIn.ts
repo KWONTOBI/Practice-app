@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayer, useAudioPlayer } from 'expo-audio';
 import { CountInSettings, countInSchedule, renderClickLoop, renderCountIn } from './countIn';
 import { writeTempWav } from './audio/tempSound';
+import { KEEP_ALIVE } from './audio/session';
 
 const RATE = 22050; // 똑딱 소리엔 이 정도면 충분 (파일이 작아서 빨리 만들어짐)
 
@@ -18,7 +19,7 @@ function setVolume(p: AudioPlayer, v: number) {
 }
 
 export function useCountIn(settings: CountInSettings) {
-  const player = useAudioPlayer(null);
+  const player = useAudioPlayer(null, KEEP_ALIVE);
   const loaded = useRef<string | null>(null);
   const busy = useRef(false); // 울리는 중엔 소리 파일을 바꾸지 않음 (녹음 중 박자가 끊기지 않게)
   const run = useRef(0); // 취소하면 숫자가 바뀌어서, 늦게 도착한 예약은 무시됨

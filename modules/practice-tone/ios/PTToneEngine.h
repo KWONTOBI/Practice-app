@@ -57,17 +57,26 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
                channel:(NSInteger)channel
     NS_SWIFT_NAME(set(inputGainDb:namOn:namMix:irOn:irMix:levelDb:monitor:channel:));
 
-/// 입력·이어폰 켜기. recordPath가 있으면 그 파일(.m4a)에 녹음할 준비까지 (startRecording으로 바로 시작)
-- (BOOL)startWithRecordPath:(nullable NSString *)recordPath error:(NSError **)error NS_SWIFT_NAME(start(recordPath:));
+/// 입력·이어폰 켜기
+- (BOOL)startAndReturnError:(NSError **)error NS_SWIFT_NAME(start());
+/// 잠깐 멈춤 (튜너를 쓸 때·앱이 뒤로 갈 때). 불러온 NAM·IR·AUv3 효과는 그대로 둠
+- (void)pause;
+/// 다시 이어 감 (멈춘 적이 없어도 불러도 됨: 멈춰 있으면 다시 켬)
+- (BOOL)resumeAndReturnError:(NSError **)error NS_SWIFT_NAME(resume());
+/// 켜져 있어야 하는데 다른 것(다른 재생기·전화) 때문에 멈췄으면 다시 켬. 화면 스레드에서 0.5초마다
+- (void)keepAlive;
+
+/// 켜진 채로 녹음 준비: 그 파일(.m4a)을 염. dry YES = 효과를 거치지 않은 소리로
+- (BOOL)prepareRecordingAtPath:(NSString *)path dry:(BOOL)dry error:(NSError **)error NS_SWIFT_NAME(prepareRecording(path:dry:));
 /// 녹음 시작 (준비가 끝나 있어서 바로 시작됨)
 - (void)startRecording;
+/// 녹음 끝 (소리는 계속 남). @{ @"clipped": 녹음 중 소리가 너무 컸던 적, @"interrupted": 다른 앱·전화 때문에 끊긴 적 }
+- (NSDictionary<NSString *, id> *)finishRecording;
 /// 지난번 물어본 뒤의 입력 크기. @{ @"peak": 0~1, @"rms": 0~1, @"clip": 출력이 너무 컸는지, @"channel": 쓰는 채널(0부터), @"channels": 입력 채널 수,
-///   @"auDead": AUv3 효과 앱이 멈췄는지 }
+///   @"auDead": AUv3 효과 앱이 멈췄는지, @"auIn"·@"auOut": 효과에 들어간·나온 소리 크기, @"auError": 효과의 마지막 오류 번호 (0 = 없음) }
 - (NSDictionary<NSString *, id> *)takeMeter;
-/// 켜져 있는 동안 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 멈춘 적이 있는지
-@property(nonatomic, readonly) BOOL interrupted;
-/// 녹음 파일 마무리 + 엔진 끄기 + 오디오 세션 되돌리기. 돌려주는 값: 녹음 중 소리가 너무 컸던 적이 있는지
-- (BOOL)stop;
+/// 녹음 파일 마무리 + 엔진 끄기 + 오디오 세션 되돌리기
+- (void)stop;
 
 @end
 

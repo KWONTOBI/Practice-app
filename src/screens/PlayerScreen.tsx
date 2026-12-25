@@ -1,7 +1,7 @@
 // 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 노래에 맞춰 톡톡(탭 템포)으로 BPM 재서 메트로놈에 맞추기
 import { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
-import { type AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { type AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
 import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
@@ -19,11 +19,11 @@ import { LibrarySheet } from '../components/LibrarySheet';
 import { useLibrary } from '../library/LibraryProvider';
 import { findItem, type LibItem } from '../library/library';
 import { loadSetting, saveSetting } from '../storage';
+import { KEEP_ALIVE, setMode, SOUND_MODE } from '../audio/session';
 import { parseVolume, PLAYER_VOLUME_KEY, volumeGain } from '../audio/volume';
 
 const RATE_PRESETS = [50, 60, 70, 80, 90, 100];
 const SKIP = 5; // 초
-const PLAY_MODE = { playsInSilentMode: true, shouldRouteThroughEarpiece: false };
 
 // 재생기 음량 바꾸기 (React 화면 코드 밖에서 바꿔야 검사기가 허락함)
 function setGain(p: AudioPlayer, v: number) {
@@ -47,7 +47,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 }) {
   const { dialogView } = useDialog();
   const { t } = useI18n();
-  const player = useAudioPlayer(null, { updateInterval: 50 });
+  const player = useAudioPlayer(null, { updateInterval: 50, ...KEEP_ALIVE });
   const status = useAudioPlayerStatus(player);
   const [picked, setSong] = useState<Song | null>(null);
   const [rate, setRate] = useState(100);
@@ -117,7 +117,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const togglePlay = async () => {
     if (!song) return;
     if (status.playing) return player.pause();
-    await setAudioModeAsync(PLAY_MODE).catch(() => {});
+    await setMode(SOUND_MODE).catch(() => {});
     if (duration > 0 && current >= duration - 0.2) await player.seekTo(loop.on && loop.a !== null ? loop.a : 0);
     player.play();
   };

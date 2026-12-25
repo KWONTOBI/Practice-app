@@ -62,6 +62,13 @@ typedef AUAudioUnitStatus (^AURenderBlock)(AudioUnitRenderActionFlags *actionFla
                                            AUAudioFrameCount frameCount, NSInteger outputBusNumber, AudioBufferList *outputData,
                                            AURenderPullInputBlock _Nullable pullInputBlock);
 
+typedef NS_OPTIONS(NSUInteger, AUHostTransportStateFlags){AUHostTransportStateChanged = 1, AUHostTransportStateMoving = 2, AUHostTransportStateRecording = 4, AUHostTransportStateCycling = 8};
+typedef BOOL (^AUHostMusicalContextBlock)(double *_Nullable currentTempo, double *_Nullable timeSignatureNumerator,
+                                          NSInteger *_Nullable timeSignatureDenominator, double *_Nullable currentBeatPosition,
+                                          NSInteger *_Nullable sampleOffsetToNextBeat, double *_Nullable currentMeasureDownbeatPosition);
+typedef BOOL (^AUHostTransportStateBlock)(AUHostTransportStateFlags *_Nullable transportStateFlags, double *_Nullable currentSamplePosition,
+                                          double *_Nullable cycleStartBeatPosition, double *_Nullable cycleEndBeatPosition);
+
 @interface AUAudioUnitBus : NSObject
 @property(nonatomic, readonly) AVAudioFormat *format;
 - (BOOL)setFormat:(AVAudioFormat *)format error:(NSError **)outError;
@@ -81,6 +88,9 @@ typedef AUAudioUnitStatus (^AURenderBlock)(AudioUnitRenderActionFlags *actionFla
 @property(nonatomic, readonly) AUAudioUnitBusArray *inputBusses;
 @property(nonatomic, readonly) AUAudioUnitBusArray *outputBusses;
 @property(nonatomic) AUAudioFrameCount maximumFramesToRender;
+@property(nonatomic) BOOL shouldBypassEffect;
+@property(nonatomic, copy, nullable) AUHostMusicalContextBlock musicalContextBlock;
+@property(nonatomic, copy, nullable) AUHostTransportStateBlock transportStateBlock;
 @property(nonatomic, readonly) BOOL renderResourcesAllocated;
 @property(nonatomic, readonly) AURenderBlock renderBlock;
 @property(nonatomic, copy, nullable) NSDictionary<NSString *, id> *fullState;
