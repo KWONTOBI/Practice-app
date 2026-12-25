@@ -317,9 +317,17 @@
   - 마이크 권한 안내문(14개 언어)·개인정보처리방침(시행일 2027-01-01, 모으는 정보는 그대로)·지원 페이지(외부 이펙트·하울링·백업 질문)·심사원 메모(Rig, inter-app-audio를 쓰는 이유)에 Rig를 더함
   - 만들어 본 아이폰 설정(prebuild)에서 권한·개인정보 매니페스트 확인. GitHub Pages는 이미 열려 있음 → `docs/`를 올리면 바로 공개됨
   - 안내문은 앱을 새로 빌드해야 바뀜 (JS가 아님)
+- [ ] **📮 1.0 심사 제출 준비 (2026-12-25, 사용자 "go")** — 저장소 쪽은 끝. 남은 것은 사용자가 맥과 App Store Connect에서 (`store/CHECKLIST.md` **5-1** 순서대로)
+  - 자동 입력: `store/listing.md`(글) + `store/screenshots/`(사진) → `node store/make-config.cjs`(글자 수·사진 크기 검사) → `store.config.json` → 사용자가 `npx eas-cli@latest metadata:push`. EAS 형식 검사(schema)는 통과, **실제 올리기는 아직 안 해 봄**
+  - 일부러 뺀 것: 연락처·심사 메모·나이 등급 (저장소가 공개 + 새 나이 등급 질문을 eas-cli가 다 모름) → 웹사이트에서 직접
+  - 사진 42장 새로 찍음(언어마다 7장 × 아이폰 6.9"·6.3"·아이패드 13", 🎸 Rig 추가). `make-shots.cjs`는 웹에만 나오는 안내 글을 숨기고 찍음. 파일 이름을 바꾸면 `make-config.cjs`의 목록도 바꾸기
+  - 소개 글에서 "공유 기능은 곧 업데이트" 문장을 뺌(지금 없는 기능을 적으면 심사 지침 2.3에 걸릴 수 있음). 앱 안 안내 카드·지원 페이지에는 남아 있고, 심사 메모에 1.0에는 없는 기능이라고 적음
+  - 키워드는 100**바이트**(한글 3바이트)로 줄임. 출시는 통과 뒤 직접 버튼(`automaticRelease: false`)
+  - ⚠️ 제출 전 조건: 새 빌드에서 다른 앱·화면 잠금 때 Rig 소리가 나는지 (심사 메모에 그렇게 적어 냄)
+  - ❓ 주인이 정할 것: 유럽 거래자 여부(DSA), 중국 본토 빼기(추천)
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
-  2. ✅ 스토어 스크린샷 24장(2026-12-23 새로 찍음, 도장 앨범 추가) (`store/screenshots/`, 한국어·영어 × 아이폰 6.9"·아이패드 13", 웹 화면을 자동 촬영 `make-shots.cjs`)
+  2. ✅ 스토어 스크린샷 42장 (2026-12-25 새로 찍음, 위 "1.0 심사 제출 준비" 참고)
   3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK + 아이폰 빌드 + TestFlight 제출). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
   4. ✅ GitHub Pages 켜짐(2026-12-25 확인. Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
 - [x] **🌏 1.1 나눔(공유) 구현 (2026-12-22, 사용자 "진도 쭉쭉, 어려운 것부터")** — ⚠️ 실제 Supabase·아이폰 확인 전. 스위치 `EXPO_PUBLIC_SHARING=on`일 때만 켜짐 (꺼지면 1.0과 같음)

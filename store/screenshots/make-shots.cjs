@@ -1,7 +1,8 @@
 // 앱스토어 스크린샷 자동 촬영 (웹 빌드를 크롬으로 열어 찍음)
 // 사용법: npx expo export -p web --output-dir dist-web → (cd dist-web && python3 -m http.server 8765) 켜 두고
-//        node store/screenshots/make-shots.cjs <저장 폴더> ko   (영어는 en)
-// 결과: <저장 폴더>/<언어>-iphone-*.png (1320×2868, 6.9인치), <언어>-ipad-*.png (2064×2752, 13인치)
+//        node store/screenshots/make-shots.cjs store/screenshots ko   (영어는 en)
+// 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg
+// 파일 이름을 바꾸면 store/make-config.cjs의 목록도 같이 바꾸기 (앱스토어에 올리는 순서)
 const fs = require('fs'), os = require('os'), path = require('path');
 // 튜너용 기타 5번 줄(A2, 살짝 높게) 소리와 플레이어용 데모 곡을 직접 만듦
 function wav(file, sr, sec, fn) {
@@ -30,14 +31,14 @@ const T = LANG === 'ko' ? {
   book: 'Hanon', part: 'No. 1–5',
 };
 const goals = [
-  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), stamp: 'electric', ink: 'blue', recordingUri: 'idb:g1', practiceSec: 2460,
-    details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
+  { id: 'g1', title: T.g1, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(0), doneAt: ago(0), stamp: 'electric', ink: 'blue', recordingUri: 'idb:g1', practiceSec: 2460, toneId: 'solo',
+    details: { artist: 'Crayon Doves', album: 'Paper Sky', song: 'Sunday Groove' } },
   { id: 'g2', title: T.g2, type: '교재', instrument: '피아노', visibility: '나만', done: false, date: ago(0), practiceSec: 1320,
     details: { book: T.book, bookPart: T.part } },
   { id: 'g3', title: T.g3, type: '릭', instrument: '베이스 기타', visibility: '나만', done: true, date: ago(1), doneAt: ago(1), ink: 'green', recordingUri: 'idb:g3', practiceSec: 900,
     details: { lickFrom: '곡', artist: 'Lucky Hands', song: 'Midnight Shuffle' } },
   { id: 'g4', title: T.g4, type: '곡', instrument: '일렉트릭 기타', visibility: '나만', done: true, date: ago(20), doneAt: ago(20), recordingUri: 'idb:g4', practiceSec: 1500,
-    details: { artist: 'The Peacemakers', album: 'Blue Monday', song: 'Sunday Groove' } },
+    details: { artist: 'Crayon Doves', album: 'Paper Sky', song: 'Sunday Groove' } },
 ];
 const log = {};
 for (let i = 0; i < 12; i++) log[ago(i)] = 1200 + ((i * 737) % 2400);
@@ -52,23 +53,45 @@ const album = { champ: 0, items: [
 const book = Object.fromEntries(album.items.filter((x) => x.kind !== 'dove').map((x) => [x.kind, { first: x.day, last: x.day, n: 1 }]));
 const L = LANG === 'ko' ? { mine: '내 목표', count: '녹음 전 박자 세기', listen: '듣기 시작', stopListen: '그만 듣기', start: '▶️ 시작', stop: '■ 멈춤', load: '노래 불러오기', add: '파일 넣기', fwd: '5초 앞으로', back: '5초 뒤로', setA: '지금 위치를 A로', setB: '지금 위치를 B로', p80: '80%', loopOff: '반복 꺼짐' }
   : { mine: 'My goals', count: 'Count-in before recording', listen: 'Start listening', stopListen: 'Stop listening', start: '▶️ Start', stop: '■ Pause', load: 'Load a song', add: 'Add files', fwd: 'Forward 5 seconds', back: 'Back 5 seconds', setA: 'Set current position as A', setB: 'Set current position as B', p80: '80%', loopOff: 'Loop off' };
+// 🎸 Rig: 내 톤 4개와 켜 둔 이펙터
+const TONES = LANG === 'ko' ? ['클린', '블루스', '솔로', '꿈결'] : ['Clean', 'Blues', 'Solo', 'Dreamy'];
+const fx = { comp: { on: true, sustain: 0.45, level: 0.55 }, delay: { on: true, type: 'pingpong', ms: 420, repeat: 0.35, mix: 0.35 }, reverb: { on: true, type: 'plate', size: 0.45, mix: 0.3 } };
+const tones = { list: TONES.map((name, i) => ({ id: ['clean', 'blues', 'solo', 'dream'][i], name, files: {}, rig: { fx: i === 2 ? fx : {} } })) };
 const store = {
+  'practice-app/rig/v1': { fx, toneId: 'solo' }, 'practice-app/tones/v1': tones,
   'practice-app/goals/v1': goals, 'practice-app/practice-log/v1': log, 'practice-app/onboarding/v1': true, 'practice-app/language/v1': LANG,
   'practice-app/stamp-album/v1': album, 'practice-app/stamp-book/v1': book, 'practice-app/pet/v1': { seen: 3, visit: ago(0) },
 };
-const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad: { width: 1032, height: 1376, deviceScaleFactor: 2 } };
+const sizes = {
+  'iphone-6.9': { width: 440, height: 956, deviceScaleFactor: 3 }, 'iphone-6.3': { width: 402, height: 874, deviceScaleFactor: 3 },
+  'ipad-13': { width: 1032, height: 1376, deviceScaleFactor: 2 },
+};
 (async () => {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${TUNER_WAV}`, '--autoplay-policy=no-user-gesture-required'] });
-  for (const [name, vp] of Object.entries(sizes)) {
+  await Promise.all(Object.entries(sizes).map(async ([name, vp]) => {
+    const dir = path.join(OUT, LANG, name); fs.mkdirSync(dir, { recursive: true });
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.deviceScaleFactor, locale: LANG, hasTouch: true, permissions: ['microphone'] });
-    await ctx.addInitScript(s => { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded', '1'); } }, store);
+    // 큰 화면은 이펙터를 더 켜서 창을 채움
+    const seed = name === 'ipad-13' ? { ...store, 'practice-app/rig/v1': { toneId: 'solo', fx: { ...fx, gate: { on: true, amount: 0.4 }, chorus: { on: true, rate: 0.4, depth: 0.5, mix: 0.6 } } } } : store;
+    await ctx.addInitScript(s => { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded', '1'); } }, seed);
     // 튜너의 '입력:' 이름이 시험용 장치 이름 대신 진짜 폰처럼 보이게
     await ctx.addInitScript((n) => Object.defineProperty(MediaStreamTrack.prototype, 'label', { get: () => n }), LANG === 'ko' ? '내장 마이크' : 'Built-in microphone');
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.goto('http://localhost:8765/'); await page.waitForTimeout(3000);
-    const shot = async f => { await page.screenshot({ path: `${OUT}/${LANG}-${name}-${f}.png` }); console.log('saved', name, f); };
-    if (name === 'iphone') await page.getByText(L.mine, { exact: false }).first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+    const shot = async f => {
+      // 웹에만 나오는 안내는 숨기고, 🎙·🎛·🎚·⏱ 같은 그림을 아이폰처럼 컬러로
+      await page.evaluate((webOnly) => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          if (webOnly.some((x) => n.nodeValue.includes(x))) n.parentElement.style.display = 'none';
+          const v = n.nodeValue.replace(/([\u{1F399}\u{1F39A}\u{1F39B}\u23F1\u23FA])(?!\uFE0F)/gu, '$1\uFE0F');
+          if (v !== n.nodeValue) n.nodeValue = v;
+        }
+      }, LANG === 'ko' ? ['입력·출력 장치는 ⚙️ 설정에서', '브라우저에서는'] : ['You can change input and output devices in', 'In the browser, you may']);
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(dir, `${f}.jpg`), type: 'jpeg', quality: 92 }); console.log('saved', name, f); };
+    if (name !== 'ipad-13') await page.getByText(L.mine, { exact: false }).first().evaluate(el => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(600);
     await shot('1-goals');
     await page.getByRole('button', { name: LANG === 'ko' ? '도장 앨범' : 'Stamp album' }).first().click(); await page.waitForTimeout(1200); await shot('2-album');
@@ -76,13 +99,17 @@ const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad:
     const rec = page.getByRole('button', { name: LANG === 'ko' ? '연습 기록 보기' : 'View practice log' });
     await rec.click(); await page.waitForTimeout(1200); await shot('3-record');
     await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    await page.getByRole('button', { name: /Rig/ }).first().click(); await page.waitForTimeout(900);
+    await page.getByText('🎛 ' + (LANG === 'ko' ? '이펙터' : 'Effects')).last().evaluate(el => { el.style.scrollMarginTop = '8px'; el.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(500);
+    await shot('4-rig');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     await page.reload(); await page.waitForTimeout(2500);
     const tabs = page.getByRole('tab');
     await tabs.nth(1).click(); await page.waitForTimeout(800);
-    await page.getByText(L.listen).first().click(); await page.waitForTimeout(3500); await shot('4-tuner');
+    await page.getByText(L.listen).first().click(); await page.waitForTimeout(3500); await shot('5-tuner');
     await page.getByText(L.stopListen).first().click().catch(() => {});
     await tabs.nth(2).click(); await page.waitForTimeout(800);
-    await page.getByText(L.start, { exact: true }).first().click(); await page.waitForTimeout(1700); await shot('5-metronome');
+    await page.getByText(L.start, { exact: true }).first().click(); await page.waitForTimeout(1700); await shot('6-metronome');
     await page.getByText(L.stop, { exact: true }).first().click().catch(() => {});
     await tabs.nth(3).click(); await page.waitForTimeout(800);
     await page.getByRole('button', { name: '📚 ' + L.load, exact: true }).click(); await page.waitForTimeout(600); // 보관함 창 → 파일 넣기 (하나만 넣으면 바로 골라짐)
@@ -97,9 +124,9 @@ const sizes = { iphone: { width: 440, height: 956, deviceScaleFactor: 3 }, ipad:
     await page.getByText(L.loopOff).first().click().catch(() => {});
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(200);
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(800);
-    await shot('6-player');
-    if (errs.length) console.log('errors', errs);
+    await shot('7-player');
+    if (errs.length) console.log('errors', name, errs);
     await ctx.close();
-  }
+  }));
   await browser.close();
 })();

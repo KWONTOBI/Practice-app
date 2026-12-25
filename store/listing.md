@@ -1,6 +1,8 @@
-# 🏪 스토어 소개 문구 초안 (App Store / Google Play)
+# 🏪 스토어 소개 문구 (App Store)
 
-> 글자 수 제한: 이름 30자 · 부제(애플) 30자 · 프로모션 문구(애플) 170자 · 키워드(애플) 100자(쉼표로 구분, 띄어쓰기 없이) · 짧은 설명(구글) 80자 · 설명 4000자
+> **고치는 법**: 이 파일을 고친 뒤 `node store/make-config.cjs` → 글자 수를 검사하고 `store.config.json`을 다시 만들어요. 그 파일을 `npx eas-cli@latest metadata:push`가 앱스토어에 올려요 (순서는 CHECKLIST.md 5번).
+> 글자 수 제한: 이름 30자 · 부제 30자 · 프로모션 문구 170자 · 설명 4000자 · **키워드 100바이트** (애플 도움말 기준. 한글은 한 글자가 3바이트라 약 30글자. 쉼표로 구분, 띄어쓰기 없이. 이름·부제에 있는 낱말은 이미 검색되니 빼기)
+> "곧 나올 기능"은 소개 글에 쓰지 않기: 지금 버전에 없는 기능을 적으면 심사에서 걸릴 수 있어요 (심사 지침 2.3)
 > 다른 언어(일본어·스페인어 등)는 출시 국가를 정한 뒤 추가하면 돼요.
 
 ## 공통
@@ -10,6 +12,7 @@
 | 스토어 이름 | Practice and peace |
 | 카테고리 | 음악 (보조: 교육) |
 | 가격 | 무료 |
+| 출시 방식 | 심사 통과 뒤 **내가 버튼을 눌러** 출시 (자동 출시 X) |
 | 지원 URL | https://kwontobi.github.io/Practice-app/ |
 | 개인정보처리방침 URL | https://kwontobi.github.io/Practice-app/privacy.html |
 | 저작권 표시 | 2026 YOUNGDAE KWON (App Store Connect 칸에는 © 없이 "연도 이름"만) |
@@ -19,7 +22,7 @@
 
 **프로모션 문구 (170자)**: 오늘 무엇을 연습할지 선언하고, 타이머로 시간을 재고, 앨범에 도장을 모으며 연속 기록을 이어 가세요. 처음 녹음과 지금을 나란히 들으면 실력이 는 게 들려요. 튜너·메트로놈·구간 반복 플레이어도 함께!
 
-**키워드 (100자)**: 연습,악기,기타,베이스,드럼,피아노,보컬,튜너,메트로놈,구간반복,연주,음악,연습일지,녹음,타이머,연속기록
+**키워드 (100바이트)**: 튜너,메트로놈,기타,베이스,드럼,피아노,보컬,악기,구간반복,녹음,타이머
 
 **설명**:
 ```
@@ -72,7 +75,6 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 이 앱을 만든 이유
 연습하겠다고 마음만 먹고 악기를 케이스에 고이 모셔 둔 적, 다들 있잖아요? 오늘 뭘 연습할지 콕 집어 선언하면, 그 약속이 슬쩍 등을 떠밀어 줘요. 선언하고, 녹음하고, 도장 쾅!
-전 세계 연주자들과 서로의 일일연습을 듣고 좋아요로 응원하는 공개·공유 기능은 곧 업데이트될 예정이에요.
 ```
 
 ## 🇺🇸 English
@@ -80,7 +82,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 **Promotional text (170)**: Declare today's practice, time it, and collect stamps to keep your streak. Hear your first recording next to today's. Tuner, metronome and loop player included!
 
-**Keywords (100)**: practice,instrument,guitar,bass,drums,piano,vocal,tuner,metronome,loop,music,journal,timer,streak
+**Keywords (100)**: tuner,metronome,guitar,bass,drums,piano,vocal,violin,music,instrument,loop,timer,journal,effects
 
 **Description**:
 ```
@@ -132,12 +134,12 @@ Save your goals, stamps and practice log to one file and restore them on a new p
 
 Why we made this app
 We've all promised to practice and then left the instrument snoozing in its case, right? Declare exactly what you'll practice today, and that promise gives you a gentle push. Declare, record, stamp!
-Sharing — listening to players around the world and cheering their daily practice with likes — is coming soon.
 ```
 
 ## 📝 심사원에게 남길 메모 (App Review Information → Notes)
 ```
 - No account or login is needed. All data is stored on the device only.
+- Sharing between users, which the welcome card mentions as a future update, is not part of this version: there is no sign-in, upload or server connection. It is switched off when the app is built and cannot be switched on remotely.
 - Microphone is used for practice recording, the tuner, and the Rig (amp and effect sounds for a connected instrument).
 - Rig (Goals tab → 🎸 Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
 - Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab → 🎸 Rig → turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
