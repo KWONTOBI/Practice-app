@@ -31,12 +31,8 @@ jobs:
   check:
     name: 컴파일 확인
     if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, xcode-27]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    runs-on: macos-26 # 아래 testflight와 같은 맥 (2026-12-25: xcode-27 맥에서도 컴파일되는 것 확인)
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
