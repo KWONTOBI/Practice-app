@@ -2,8 +2,8 @@
 # 서버 SQL 테스트: 버리는 PostgreSQL 16 을 /tmp 에 잠깐 띄워 가짜 Supabase + 마이그레이션 + 테스트를 돌려요.
 # 사용법: bash supabase/tests/run.sh   (리눅스 컨테이너에서. 맥에는 Postgres 가 없어서 건너뜀 → 종료 코드 2)
 # 성공하면 마지막 줄에 "✅ SQL 테스트 통과" 가 나오고 종료 코드 0. 하나라도 실패하면 그 파일과 이유를 보여 주고 종료 코드 1.
-# 서로 상관없는 다섯 가지(기본 sql, 오래 걸리는 sql, 동시 실행, 1.0 에서 올리기, 호스팅 흉내)는 각자 다른 DB 에서 동시에 돌림.
-# 선택: PGTEST_PORT=포트, PGTEST_EXTRA=폴더(*.sql 더 실행), PGTEST_ONLY_EXTRA=1(기본 테스트 건너뜀), PGTEST_PERF=1(성능 확인)
+# 서로 상관없는 여섯 가지(기본 sql, 오래 걸리는 sql, 동시 실행, 1.0 에서 올리기, 호스팅 흉내, 새 기본 권한)는 각자 다른 DB 에서 동시에 돌림.
+# 선택: PGTEST_PORT=포트, PGTEST_EXTRA=폴더(*.sql 더 실행), PGTEST_ONLY_EXTRA=1(기본 테스트 건너뜀), PGTEST_PERF=1(성능 확인), PGTEST_SHOW_CHECK=1(점검표 결과 보기)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -159,9 +159,44 @@ part_hosted() {
   run_sql "$HERE/mock_supabase.sql" pp_hosted
   run_sql "$HERE/fixtures/hosted.sql" pp_hosted
   for f in "$MIG"/*.sql "$MIG"/*.sql; do run_sql "$f" pp_hosted pp_dash; done
+  run_sql "$HERE/../check.sql" pp_hosted pp_dash     # 점검표도 같은 사용자로 (대시보드에서 실행하는 것과 같게)
+  [ -z "${PGTEST_SHOW_CHECK:-}" ] || cat "$D/$PART.out"
+  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
   run_sql "$HERE/helpers.sql" pp_hosted
   for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
     run_sql "$HERE/sql/$f.sql" pp_hosted
+  done
+}
+
+# 새 기본 권한 + 한 번에 붙여넣기: 2026-10-30 부터 Supabase 는 새 표·함수를 앱에 자동으로 열어 주지 않음
+#   (https://supabase.com/changelog/45329) → 그런 서버에 SQL 4개를 한 덩어리(한 트랜잭션)로 넣어도 권한이 맞는지
+#   + 점검표(check.sql)가 넣기 전에는 ❌, 넣은 뒤에는 (이 컨테이너에 없는 pg_cron 말고는) ❌ 가 없는지
+part_newdef() {
+  echo "▶ 새 기본 권한 + 4개를 한 번에 붙여넣기 + 점검표(check.sql)"
+  local DB=pp_newdef
+  as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 -c "create database $DB template template0"
+  run_sql "$HERE/mock_supabase.sql" "$DB"
+  cat > "$D/newdef.sql" <<'SQL'
+create extension if not exists pgcrypto with schema extensions;   -- 진짜 서버에는 처음부터 있음
+alter default privileges for role postgres in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke usage, select, update on sequences from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated, service_role;
+alter default privileges for role postgres revoke execute on functions from public;
+SQL
+  run_sql "$D/newdef.sql" "$DB"
+  run_sql "$HERE/../check.sql" "$DB"
+  grep -q '❌' "$D/$PART.out" || { echo "❌ 점검표가 빈 서버를 좋다고 함"; exit 1; }
+  { echo 'begin;'; cat "$MIG"/*.sql; echo 'commit;'; } > "$D/all.sql"
+  run_sql "$D/all.sql" "$DB"
+  run_sql "$HERE/../check.sql" "$DB"
+  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
+  echo "  ✓ 점검표: 넣기 전 ❌ 있음, 넣은 뒤 ❌ 없음 (매일 자동 정리 말고)"
+  # 테스트 도우미가 만드는 함수는 예전처럼 열리게 (우리 SQL 을 넣은 다음이라 결과에 영향 없음)
+  echo 'alter default privileges for role postgres grant execute on functions to public;' > "$D/newdef_off.sql"
+  run_sql "$D/newdef_off.sql" "$DB"
+  run_sql "$HERE/helpers.sql" "$DB"
+  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
+    run_sql "$HERE/sql/$f.sql" "$DB"
   done
 }
 
@@ -169,13 +204,13 @@ if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
   copy_db pp_base
   copy_db pp_slow
   PIDS=()
-  for PART in sql slow conc upgrade hosted; do      # 묶음마다 출력은 $D/묶음.log 에 모았다가 차례로 보여 줌
+  for PART in sql slow conc upgrade hosted newdef; do      # 묶음마다 출력은 $D/묶음.log 에 모았다가 차례로 보여 줌
     "part_$PART" > "$D/$PART.log" 2>&1 &
     PIDS+=("$!")
   done
   BAD=""
   i=0
-  for PART in sql slow conc upgrade hosted; do
+  for PART in sql slow conc upgrade hosted newdef; do
     wait "${PIDS[$i]}" || BAD="$BAD $PART"
     cat "$D/$PART.log"
     i=$((i + 1))

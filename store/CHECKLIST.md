@@ -276,39 +276,42 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
   - 해외: 독일·네덜란드 등은 16세 기준. **미국 COPPA(만 13세 미만)** 는 아이 목소리 녹음을 다른 사람에게 보여 주는 경우 이메일 확인만으로는 부족할 수 있어요 → 안 되면 출시 나라를 줄이거나 `minors_enabled` 끄기
   - 약관·방침 변경 공지를 7일 전으로 충분한지 (새 정보를 모으는 "중요한 변경"은 30일 전 공지를 권하는 안내서도 있어요)
 
-### 8-2. 서버 준비 (Supabase 대시보드) ⬜
-1. ⬜ SQL Editor에서 **차례로** 실행 (한 파일씩 통째로 붙여넣고 Run)
-   1. `supabase/migrations/20261220000000_profiles.sql` (1.1용으로 고친 것)
-   2. `supabase/migrations/20261222000100_sharing_base.sql`
-   3. `supabase/migrations/20261222000200_sharing_social.sql`
-   4. `supabase/migrations/20261222000300_sharing_ops.sql`
-   - 파일마다 혼자서도 권한이 맞게 되어 있어서, 나중에 **한 파일만 다시 실행해도** 앱이 멈추지 않아요 (여러 번 실행해도 안전)
-   - ⚠️ **1.0 때 이미 000을 실행한 서버**: 그때의 000은 낡았어요. 100이 프로필 보기 정책은 고쳐 주지만, `delete_my_account`의 옛 오류 문장(`'not signed in'`)은 **고친 000을 다시 실행해야만** 고쳐져요 → 위 1번부터 그대로 실행하세요
-2. ⬜ Database → Extensions에서 **pg_cron** 켜기 → 300 파일을 **한 번 더** 실행 (매일 자동 정리 등록)
+### 8-2. 서버 준비 (Supabase 대시보드) ⬜ 진행 중 (2026-12-25 시작)
+> **SQL Editor에 붙여넣기 3번 → 점검표로 확인 → 로그인 설정** 순서예요. 경고창이 뜨면 실행을 눌러도 괜찮아요 (옛 규칙·함수를 새 것으로 바꾸는 문장 때문. 회원 자료를 지우는 문장은 없음)
+> 프로젝트가 멈춰(Paused) 있으면 **Resume project** 먼저. 무료 요금제는 1주일쯤 안 쓰면 멈추고, 1년 안에는 되살릴 수 있어요
+
+1. ⬜ **서버 SQL 4개 한 번에**: 맥 터미널에서 아래를 실행(복사됨) → SQL Editor에 붙여넣고(⌘V) **Run** → "Success"
+   ```bash
+   cd ~/Practice-app && git pull && cat supabase/migrations/*.sql | pbcopy
+   ```
+   - 한 덩어리로 실행돼서 하나라도 실패하면 **아무것도 안 바뀐 채로** 멈춰요. 여러 번 실행해도 안전해요
+   - 2026-10-30부터 Supabase가 새 표를 앱에 자동으로 열어 주지 않아요. 우리 SQL은 권한을 직접 주게 되어 있어서 괜찮아요 (`run.sh`의 "새 기본 권한" 묶음이 확인)
+2. ⬜ **매일 자동 정리 켜기**: 같은 방법으로 → 아래에 `pp-purge-daily` 한 줄이 나오면 성공
+   ```bash
+   cd ~/Practice-app && pbcopy < supabase/enable-cron.sql
+   ```
    - 매일 정리가 하는 일: 올리다 만 글(24시간), 시간이 지난 보호자 토큰, 횟수 기록(2일), 가입 안 마친 계정, **신고 기록(1년)**, **로그인 기록(90일)**
-   - ⚠️ 로그인 기록 정리는 이 매일 정리(pg_cron) 안에서만 돌아요. `auth.audit_log_entries` 표가 없거나 지울 권한이 없으면 **아무 말 없이 건너뛰어요** → 8-3에서 확인
-3. ⬜ (선택) **신고 알림**: Extensions에서 **pg_net** 켜기 → Vault 화면(Add new secret)에 이름 `report_webhook_url`, 값은 Discord 채널 웹훅 주소 → 앱에서 시험 신고 1번 → Discord에 "새 신고"가 오는지
+3. ⬜ **점검표**: 같은 방법으로 → ✅/❌ 표가 나와요. ❌가 없어야 해요 (개인정보는 안 나와서 캡처해도 괜찮아요)
+   ```bash
+   cd ~/Practice-app && pbcopy < supabase/check.sql
+   ```
+4. ⬜ (선택, 1.1을 열기 전에) **신고 알림**: Extensions에서 **pg_net** 켜기 → Vault 화면(Add new secret)에 이름 `report_webhook_url`, 값은 Discord 채널 웹훅 주소 → 앱에서 시험 신고 1번 → Discord에 "새 신고"가 오는지
    - ⚠️ 웹훅 주소는 비밀번호와 같아요. 코드·깃·채팅에 적지 말고 Vault 화면에만
-4. ⬜ Storage → 버킷 `recordings` 확인: Public **꺼짐**, 파일 한도 **16MB (16777216 바이트)**, 허용 형식 `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm`
 5. ⬜ Authentication 설정
    - Rate Limits: **이메일 발송 한도 올리기** (보호자 흐름은 메일이 2통: 보호자 + 아이). Gmail 하루 약 500통 한도도 함께 생각 (4번 표)
    - 이메일 인증번호(Email OTP) 만료: **600초(10분) 이하**
    - **익명 로그인(Anonymous sign-ins) 꺼짐**
    - ⬜ **Sign In / Providers → Email**: **Confirm email 켜짐**, **Secure email change 켜짐** (꺼져 있으면 남의 부모 이메일로 확인 없이 계정을 만들어 보호자 동의를 흉내 낼 수 있어요 — SQL로는 못 막음, RLS-1)
-     - 확인: 터미널에서 아래를 실행 → 결과에 `"mailer_autoconfirm":false`가 있어야 해요. `<프로젝트 주소>`·`<anon 키>`는 대시보드 Settings → API에서 보고 **터미널에만** 붙여넣기 (문서·깃·채팅에 적지 않기)
+     - 확인: `.env`에 주소와 publishable 키를 넣은 뒤 아래를 실행 → 모두 ✅ (주소·키는 화면에 안 나와요)
        ```bash
-       curl -s https://<프로젝트 주소>.supabase.co/auth/v1/settings -H "apikey: <anon 키>"
-       ```
-     - (선택) SQL Editor: 하루 넘게 이메일 확인이 안 된 계정이 0개인지
-       ```sql
-       select count(*) from auth.users where email_confirmed_at is null and created_at < now() - interval '1 day';
+       cd ~/Practice-app && node supabase/check-app.mjs
        ```
    - ⬜ **Audit Logs → "Write audit logs to the database" 끄기** (로그인 기록에 이메일이 그대로 남아서, 계정을 지워도 남아요 — LOG-1). 끈 뒤 **이미 쌓인 기록을 한 번 지우기**:
      ```sql
      delete from auth.audit_log_entries;
      ```
      권한 오류가 나면 `select has_table_privilege('postgres','auth.audit_log_entries','DELETE');` 결과를 적어 두고 (false면 매일 정리도 이 기록을 못 지워요) Supabase에 문의
-6. ⬜ **메일 템플릿 2개**(Magic link, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
+6. ⬜ **메일 템플릿 2개**(Magic link or OTP, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
    - 시험 ①: 한 번도 안 쓴 이메일로 보호자 흐름 → 메일에 노란 "보호자 동의" 상자(동의 내용 요약)가 보이는지
    - 시험 ②: 보통 로그인 메일에는 노란 상자가 없고, 맨 아래 "자녀의 가입 동의를 위해…" 한 줄만 있는지
 7. ⬜ 금칙어 더 넣기 (처음엔 '운영자', '관리자'만): 낱말마다 한 줄, 2~30자 (모양 맞추기·소문자는 함수가 알아서)
@@ -316,35 +319,20 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
    select private.mod_add_banned_term('낱말');
    ```
    - ⬜ **언어마다 기본 욕설·혐오 표현 목록 넣기** (앱이 14개 언어: 한국어·영어·일본어·중국어·스페인어·러시아어·포르투갈어·힌디어·독일어·프랑스어·네덜란드어·이탈리아어·인도네시아어·태국어). 목록을 고르는 건 **주인·내용 작업**이에요 (Apple 1.2 "걸러 내는 방법", FILT-1)
-   - ⬜ 먼저 DB 글자 설정 확인 → 첫 칸(`datctype`)이 UTF-8 로캘(예: `C.UTF-8`, `en_US.UTF-8`), 둘째 칸이 `UTF8`이어야 다른 나라 글자 비교가 맞아요
-     ```sql
-     select datctype, pg_encoding_to_char(encoding) from pg_database where datname = current_database();
-     ```
+   - DB 글자 설정(다른 나라 글자 비교)은 점검표의 "글자 설정"이 확인해요
 
 ### 8-3. 호스팅에서만 확인할 수 있는 것 ⬜ (이 컨테이너 시험으로는 못 봄)
+**점검표(`check.sql`)와 앱 쪽 점검(`check-app.mjs`)이 대신 봐 주는 것**: 표·함수·권한, 저장소 버킷과 규칙, 자동 정리 예약과 마지막 결과, 로그인 기록을 지울 권한, 계정 줄 잠금 권한, 함수 주인의 권한(`storage.objects`를 읽을 수 있는지), 요청 시간 제한, `private` 스키마가 밖에서 안 보이는지, 올린 녹음의 `size`·`mimetype` 기록
+
+**손으로 볼 것**
 - ⬜ 계정 둘로 저장소 정책: 남의 폴더에 못 올리는지, 고른 범위(친구·팀·모두)의 사람만 들을 수 있는지
 - ⬜ 앱에서 회원 탈퇴(`delete_my_account`)가 되는지, 녹음 파일이 남은 사용자를 대시보드에서 지워도 실패하지 않는지 (`storage.objects.owner`)
-- ⬜ `private` 스키마가 Data API(Exposed schemas)에 안 보이는지
 - ⬜ Advisors → **Security Advisor**에 경고가 없는지
-- ⬜ `finish_post`·`my_orphan_files`가 `storage.objects`를 읽는지 → 못 읽으면 `SHARING.md` §A.6의 대비 정책 넣기
-- ⬜ `storage.objects.metadata`의 키 이름(`size`, `mimetype`), 저장소 직접 삭제 금지 설정(GUC) 이름
+- ⬜ 녹음을 한 번 올린 뒤 **점검표를 다시** 실행 ("올린 녹음의 크기·형식 기록"이 ✅)
+- ⬜ 다음 날 **점검표를 다시** 실행 ("자동 정리 마지막 결과"가 ✅). 그리고 `select private.purge_all();`을 한 번 실행해 결과의 `audit_logs`가 `null`이 **아닌지** (null이면 지울 권한이 없어 건너뛴 것)
 - ⬜ 템플릿에서 `guardian_only` 표시가 보이는지, 처음 인증번호를 받는 사용자가 어느 템플릿(Confirm sign up)을 받는지, `signInWithOtp`의 data가 사용자를 처음 만들 때만 저장되는지
-- ⬜ 요금제에서 pg_cron·pg_net·Vault를 쓸 수 있는지, 무료 요금제의 저장 용량·전송량 한도
-- ⬜ 익명 로그인 토큰(JWT)의 `is_anonymous` 이름
+- ⬜ 무료 요금제의 저장 용량·전송량 한도 (출시 후 Pro 고려)
 - ⬜ 크롬(윈도우)에서 `audio/mp4`로 녹음해 나눈 것이 아이폰에서 재생되는지
-- ⬜ **300 다시 실행**(8-2 2번)이 `must be owner` 오류 없이 끝나는지, 그리고 매일 정리가 등록됐는지 (HOSTED-1)
-  ```sql
-  select jobname from cron.job;   -- pp-purge-daily 가 있어야 해요
-  ```
-- ⬜ 앱 쪽 역할의 **시간 제한**(statement_timeout) 확인 — 호스팅은 보통 몇 초(authenticated 8초)라서 너무 느린 요청은 끊겨요 (피드는 글 3만 개에서 1초 안에 끝나게 맞춰 둠)
-  ```sql
-  select rolname, rolconfig from pg_roles where rolname in ('anon','authenticated');
-  ```
-- ⬜ 계정 줄 잠금에 필요한 권한 (쓰기·신고·팀장 넘기기가 `auth.users` 줄을 잠깐 잠금) → `true`여야 해요
-  ```sql
-  select has_table_privilege('postgres','auth.users','UPDATE');
-  ```
-- ⬜ 로그인 기록 정리가 도는지: 다음 날 `select private.purge_all();`을 한 번 실행해 결과의 `audit_logs`가 `null`이 **아닌지** (null이면 표가 없거나 지울 권한이 없어 건너뛴 것)
 - ⬜ (선택, 리눅스 컨테이너에서) 성능 확인: `PGTEST_PERF=1 bash supabase/tests/run.sh` — 글 3만 개 피드 시간
 
 ### 8-4. 출시 7일 전: 문서 공개 (D-7) ⬜
