@@ -4,7 +4,7 @@
 // 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg
 // 파일 이름을 바꾸면 store/make-config.cjs의 목록도 같이 바꾸기 (앱스토어에 올리는 순서)
 const fs = require('fs'), os = require('os'), path = require('path');
-// 튜너용 기타 5번 줄(A2, 살짝 높게) 소리와 플레이어용 데모 곡을 직접 만듦
+// 튜너용 A2(거의 딱 맞는) 소리와 플레이어용 데모 곡을 직접 만듦
 function wav(file, sr, sec, fn) {
   const n = sr * sec, b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
@@ -14,7 +14,7 @@ function wav(file, sr, sec, fn) {
 }
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-'));
 const TUNER_WAV = path.join(TMP, 'tuner-a2.wav'), SONG_WAV = path.join(TMP, 'demo-song.wav');
-wav(TUNER_WAV, 48000, 20, (t) => [[1, 0.5], [2, 0.3], [3, 0.15], [4, 0.08]].reduce((v, [k, a]) => v + a * Math.sin(2 * Math.PI * 110.6 * k * t), 0) * 0.55);
+wav(TUNER_WAV, 48000, 20, (t) => [[1, 0.5], [2, 0.3], [3, 0.15], [4, 0.08]].reduce((v, [k, a]) => v + a * Math.sin(2 * Math.PI * 110.2 * k * t), 0) * 0.55);
 const NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 246.94, 293.66], BEAT = 60 / 96;
 wav(SONG_WAV, 22050, 40, (t) => { const b = t / BEAT, ph = b % 1, n = NOTES[Math.floor(b / 2) % NOTES.length];
   return 0.25 * Math.sin(2 * Math.PI * n * t) * Math.exp(-3 * ((b / 2) % 1)) + 0.5 * Math.exp(-40 * ph * BEAT) * Math.sin(2 * Math.PI * 90 * t); });

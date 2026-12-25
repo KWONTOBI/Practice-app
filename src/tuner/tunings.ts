@@ -5,7 +5,7 @@ import { REF_TONES, type RefTone } from '../audio/dsp.ts';
 import { msg } from '../i18n/fill.ts';
 import type { Msg } from '../i18n/messages.ts';
 
-export type TunerInstrument = 'guitar6' | 'guitar7' | 'bass4' | 'bass5' | 'ukulele' | 'chromatic';
+export type TunerInstrument = 'guitar6' | 'guitar7' | 'bass4' | 'bass5' | 'ukulele';
 // name·tip·label은 한국어 원문 = 번역 키 (화면에서 t()로 번역)
 export type Tuning = { id: string; name: Msg; notes: string[]; tip?: Msg; flats?: boolean };
 
@@ -15,7 +15,6 @@ export const INSTRUMENTS: { id: TunerInstrument; label: Msg }[] = [
   { id: 'bass4', label: msg('4현 베이스') },
   { id: 'bass5', label: msg('5현 베이스') },
   { id: 'ukulele', label: msg('우쿨렐레') },
-  { id: 'chromatic', label: msg('아무 음 (크로매틱)') },
 ];
 
 export const TUNINGS: Record<TunerInstrument, Tuning[]> = {
@@ -55,7 +54,6 @@ export const TUNINGS: Record<TunerInstrument, Tuning[]> = {
     { id: 'lowG', name: msg('로우 G'), notes: ['G3', 'C4', 'E4', 'A4'] },
     { id: 'baritone', name: msg('바리톤'), notes: ['D3', 'G3', 'B3', 'E4'] },
   ],
-  chromatic: [],
 };
 
 export const tuningsFor = (inst: TunerInstrument) => TUNINGS[inst] ?? [];
@@ -80,21 +78,31 @@ export function closestString(midis: number[], midiFloat: number): number {
 }
 
 // ───────── 튜너 설정 저장용 ─────────
+/** 크로매틱: 어떤 악기든 가장 가까운 음 / 줄 맞추기: 악기·튜닝을 고르고 그 줄에 맞춤 */
+export type TunerKind = 'chromatic' | 'strings';
 export type TunerMode = 'single' | 'poly';
-export type TunerSettings = { instrument: TunerInstrument; tuningId: string; a4: number; mode: TunerMode; tone: RefTone };
-export const DEFAULT_TUNER: TunerSettings = { instrument: 'guitar6', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck' };
+export type TunerSettings = {
+  kind: TunerKind; instrument: TunerInstrument; tuningId: string; a4: number; mode: TunerMode; tone: RefTone;
+  /** 크로매틱 기준음의 옥타브 (A4가 있는 4가 기본) */
+  octave: number;
+};
+export const DEFAULT_TUNER: TunerSettings = { kind: 'chromatic', instrument: 'guitar6', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck', octave: 4 };
+export const REF_OCTAVES = [1, 2, 3, 4, 5, 6, 7] as const;
 
 export function parseTuner(raw: string | null): TunerSettings {
   try {
     const v = raw ? JSON.parse(raw) : null;
     if (!v || typeof v !== 'object') return DEFAULT_TUNER;
+    // 예전 설정에는 kind가 없음 → 크로매틱으로 엶 (고른 악기·튜닝은 '줄 맞추기'에 그대로 남음)
+    const kind: TunerKind = v.kind === 'strings' ? 'strings' : 'chromatic';
     const instrument = INSTRUMENTS.some((i) => i.id === v.instrument) ? (v.instrument as TunerInstrument) : DEFAULT_TUNER.instrument;
     const tuningId = typeof v.tuningId === 'string' && tuningsFor(instrument).some((t) => t.id === v.tuningId) ? v.tuningId : 'std';
     const a4 = typeof v.a4 === 'number' && v.a4 >= 430 && v.a4 <= 450 ? Math.round(v.a4) : 440;
-    const mode: TunerMode = v.mode === 'poly' && instrument !== 'chromatic' ? 'poly' : 'single';
+    const mode: TunerMode = v.mode === 'poly' ? 'poly' : 'single';
     // 예전 '사인파'를 고른 사람은 그 자리를 이어받은 오르간으로
     const tone: RefTone = v.tone === 'sine' ? 'organ' : REF_TONES.includes(v.tone) ? v.tone : 'pluck';
-    return { instrument, tuningId, a4, mode, tone };
+    const octave = REF_OCTAVES.includes(v.octave) ? v.octave : DEFAULT_TUNER.octave;
+    return { kind, instrument, tuningId, a4, mode, tone, octave };
   } catch {
     return DEFAULT_TUNER;
   }

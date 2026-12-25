@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { cleanName, findDevice, isBuiltInMic, isBuiltInSpeaker, isInterface, parseDevice, pickInput } from './audio/inputChoice.ts';
 import { centsBetween, clampA4, midiToFreq, nearestNote, noteLabel, parseNote, solfege } from './tuner/notes.ts';
 import { closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TUNINGS, tuningMidis } from './tuner/tunings.ts';
-import { analyzePoly, createPitchSmoother, detectPitch } from './tuner/pitch.ts';
+import { analyzePoly, createPitchSmoother, detectNote, detectPitch, noteSamples } from './tuner/pitch.ts';
 import { createChannelPicker, levelBar } from './tuner/channels.ts';
 import { createRing, decimate, REF_TONES, rms, seededRandom, synthPluck, synthRef } from './audio/dsp.ts';
 
@@ -25,7 +25,7 @@ assert.equal(clampA4(500), 450);
 assert.equal(clampA4(NaN), 440);
 
 // 튜닝 목록: 모든 음이 읽히고, 줄 수가 맞는지
-const STRINGS: Record<string, number> = { guitar6: 6, guitar7: 7, bass4: 4, bass5: 5, ukulele: 4, chromatic: 0 };
+const STRINGS: Record<string, number> = { guitar6: 6, guitar7: 7, bass4: 4, bass5: 5, ukulele: 4 };
 for (const inst of INSTRUMENTS) {
   for (const t of TUNINGS[inst.id]) {
     assert.equal(tuningMidis(t).length, STRINGS[inst.id], `${inst.label} ${t.name}`);
@@ -67,6 +67,26 @@ for (const [f, label] of [[82.41, 'E2'], [440, 'A4'], [110 * 2 ** (13 / 1200), '
 }
 assert.equal(detectPitch(new Float32Array(2048), 24000), null, '조용하면 null');
 
+// 크로매틱: B0(5현 베이스)부터 C8(피아노 맨 끝)까지 모든 반음이 2센트 안. 순수한 소리(휘파람·피리)와 배음 많은 소리(줄·관악기) 둘 다
+for (const rate of [48000, 44100]) {
+  for (const harmonics of [1, 8]) {
+    for (let m = 23; m <= 108; m++) {
+      const f = midiToFreq(m) * 2 ** ((((m * 37) % 90) - 45) / 1200); // 음마다 -45~+44센트 다르게 틀어 놓음
+      const x = new Float32Array(noteSamples(rate));
+      for (let h = 1; h <= harmonics && f * h < rate * 0.45; h++) for (let i = 0; i < x.length; i++) x[i] += (0.15 / h) * Math.sin((2 * Math.PI * f * h * i) / rate + h);
+      for (let i = 0; i < x.length; i++) x[i] += (rand() - 0.5) * 0.004;
+      const r = detectNote(x, rate);
+      assert.ok(r && Math.abs(centsBetween(r.freq, f)) < 2, `${noteLabel(m)} (${rate}Hz, 배음 ${harmonics}) → ${r ? centsBetween(r.freq, f).toFixed(1) + '센트' : '못 찾음'}`);
+    }
+  }
+}
+assert.equal(detectNote(new Float32Array(noteSamples(48000)), 48000), null, '조용하면 null');
+{
+  const hiss = Float32Array.from({ length: noteSamples(48000) }, () => (rand() - 0.5) * 0.2);
+  const r = detectNote(hiss, 48000);
+  assert.ok(!r || r.clarity < 0.8, `쉬- 소리는 음으로 안 봄 (${r?.freq})`);
+}
+
 // 폴리: 표준 튜닝에서 2번 줄(A) +12센트, 4번 줄(G) -20센트 틀어진 기타를 한 번에 치기
 const std = tuningMidis(findTuning('guitar6', 'std')!).map((m) => midiToFreq(m));
 const detune = [0, 12, 0, -20, 0, 0];
@@ -101,9 +121,13 @@ assert.ok(Math.abs(centsBetween(detectPitch(ref.subarray(2000, 4048), 24000)!.fr
 // 저장된 설정 읽기
 assert.deepEqual(parseTuner(null), DEFAULT_TUNER);
 assert.equal(parseTuner('{"tone":"sine"}').tone, 'organ', '예전 사인파 설정은 오르간으로');
-assert.deepEqual(parseTuner('{"instrument":"bass5","tuningId":"std","a4":442,"mode":"poly"}'), { instrument: 'bass5', tuningId: 'std', a4: 442, mode: 'poly', tone: 'pluck' }, '예전 설정(음색 없음)은 줄 튕기기');
-assert.deepEqual(parseTuner('{"instrument":"bass4","tuningId":"openG","a4":999}'), { instrument: 'bass4', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck' });
-assert.equal(parseTuner('{"instrument":"chromatic","mode":"poly"}').mode, 'single', '크로매틱은 폴리 불가');
+assert.equal(DEFAULT_TUNER.kind, 'chromatic', '처음 열면 크로매틱');
+assert.deepEqual(parseTuner('{"instrument":"bass5","tuningId":"std","a4":442,"mode":"poly"}'),
+  { kind: 'chromatic', instrument: 'bass5', tuningId: 'std', a4: 442, mode: 'poly', tone: 'pluck', octave: 4 }, '예전 설정도 크로매틱으로 열리고, 고른 악기·튜닝은 남음');
+assert.deepEqual(parseTuner('{"kind":"strings","instrument":"bass4","tuningId":"openG","a4":999,"octave":2}'),
+  { kind: 'strings', instrument: 'bass4', tuningId: 'std', a4: 440, mode: 'single', tone: 'pluck', octave: 2 });
+assert.deepEqual(parseTuner('{"instrument":"chromatic","mode":"single"}'), DEFAULT_TUNER, "예전 '아무 음' 설정");
+for (const bad of [0, 8, 2.5, '4', null]) assert.equal(parseTuner(JSON.stringify({ octave: bad })).octave, 4, `옥타브 ${bad}`);
 assert.deepEqual(parseTuner('깨짐'), DEFAULT_TUNER);
 
 // 작게 친 기타(소리 크기 0.004 정도)도 잡혀야 함
@@ -146,6 +170,15 @@ for (const tone of REF_TONES) {
   assert.equal(sm.push(null, (t += 90)), null);
   out = sm.push(at(82.4), (t += 1000)); // 쉬었다가 새 줄
   assert.ok(out && Math.abs(out - 82.4) < 0.01, '쉬었다 치면 바로 새 음');
+  // 옥타브: 줄 맞추기는 계속 접고(실수로 봄), 크로매틱은 이어지면 진짜 옥타브로 바꿔 보여 줌
+  for (const octaveAfter of [undefined, 4]) {
+    const s2 = createPitchSmoother();
+    let at2 = 0;
+    for (let k = 0; k < 5; k++) s2.push(at(220), (at2 += 90), octaveAfter);
+    const seen = [1, 2, 3, 4, 5, 6].map(() => s2.push(at(440), (at2 += 90), octaveAfter));
+    assert.equal(seen[0], 220, '한 번 튄 옥타브는 무시');
+    assert.equal(seen[5], octaveAfter ? 440 : 220);
+  }
 }
 
 // ── 오디오 인터페이스: 소리가 들어오는 채널을 자동으로 고름 ──

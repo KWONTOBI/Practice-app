@@ -40,8 +40,8 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 🐣 내 비둘기
 연습한 날이 쌓이면 자라는 작은 친구. 며칠 쉬어도 작아지지 않고 기다려 줘요.
 
-🎸 튜너
-기타·베이스·우쿨렐레와 다양한 튜닝(드롭 D, 오픈 G, DADGAD 등). 한 줄씩 정확하게, 또는 한 번에 모든 줄을. 귀로 맞추는 기준음은 줄 튕기기·오르간·바이올린·더블베이스 소리 중에 골라요.
+🎸 크로매틱 튜너
+악기든 노래든 한 음만 내면 음 이름과 몇 센트 벗어났는지 바로 보여 줘요. 5현 베이스의 가장 낮은 줄부터 피아노 맨 끝 건반까지. 기타·베이스·우쿨렐레는 '줄 맞추기'로 드롭 D, 오픈 G, DADGAD 같은 튜닝을 한 줄씩, 또는 한 번에 맞춰요. 귀로 맞추는 기준음은 줄 튕기기·오르간·바이올린·더블베이스 소리 중에 골라요.
 
 🥁 메트로놈
 30~300 BPM, 다양한 박자와 잇단음, 소리 4종, 탭 템포.
@@ -100,8 +100,8 @@ Every stamp you earn is kept in your album. Pick your ink color — and now and 
 🐣 Your dove
 A little friend that grows as your practice days add up. Take a break and it simply waits for you.
 
-🎸 Tuner
-Guitar, bass, ukulele and many tunings (Drop D, Open G, DADGAD…). Tune one string precisely, or all strings at once. Tune by ear with a reference tone: plucked string, organ, violin or double bass.
+🎸 Chromatic tuner
+Play or sing one note and see its name and how many cents off it is, from the lowest string of a 5-string bass to the last key of a piano. For guitar, bass and ukulele, switch to “By string” for tunings like Drop D, Open G and DADGAD, one string at a time or all at once. Tune by ear with a reference tone: plucked string, organ, violin or double bass.
 
 🥁 Metronome
 30–300 BPM, many time signatures and tuplets, 4 sounds, tap tempo.

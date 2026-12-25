@@ -11,8 +11,8 @@ export function fft(re: Float64Array, im: Float64Array): void {
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
     if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+      const tr = re[i]; re[i] = re[j]; re[j] = tr; // [a, b] = [b, a]는 폰에서 느려서 직접 바꿈
+      const ti = im[i]; im[i] = im[j]; im[j] = ti;
     }
   }
   for (let len = 2; len <= n; len <<= 1) {
