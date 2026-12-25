@@ -67,6 +67,7 @@ fns as (    -- 우리 앱 스키마의 함수 (확장 기능이 만든 함수는
          has_function_privilege('authenticated', p.oid, 'EXECUTE') as by_user
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
+    and p.prorettype <> 'event_trigger'::regtype   -- Supabase 가 넣는 rls_auto_enable 같은 것. 사람이 직접 부를 수 없음
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
 ),
 privs as (  -- 앱 쪽 두 역할이 표에 직접 가진 권한

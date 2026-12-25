@@ -158,10 +158,29 @@ part_hosted() {
   as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 -c "create database pp_hosted template template0"
   run_sql "$HERE/mock_supabase.sql" pp_hosted
   run_sql "$HERE/fixtures/hosted.sql" pp_hosted
+  # 새 프로젝트의 '자동 자물쇠(automatic RLS)' 장치 흉내: 주인이 우리가 아닌 이벤트 트리거가 있어도 마이그레이션·점검표가 되는지
+  cat > "$D/auto_rls.sql" <<'SQL'
+create function public.rls_auto_enable() returns event_trigger
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare cmd record;
+begin
+  for cmd in select * from pg_event_trigger_ddl_commands()
+             where command_tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO') and object_type in ('table', 'partitioned table') loop
+    if cmd.schema_name = 'public' then
+      execute format('alter table if exists %s enable row level security', cmd.object_identity);
+    end if;
+  end loop;
+end $$;
+create event trigger ensure_rls on ddl_command_end when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+  execute function public.rls_auto_enable();
+SQL
+  run_sql "$D/auto_rls.sql" pp_hosted
   for f in "$MIG"/*.sql "$MIG"/*.sql; do run_sql "$f" pp_hosted pp_dash; done
   run_sql "$HERE/../check.sql" pp_hosted pp_dash     # 점검표도 같은 사용자로 (대시보드에서 실행하는 것과 같게)
   [ -z "${PGTEST_SHOW_CHECK:-}" ] || cat "$D/$PART.out"
   if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
+  echo 'drop event trigger ensure_rls; drop function public.rls_auto_enable();' > "$D/auto_rls_off.sql"   # 아래 목록 검사는 우리 함수만 봄
+  run_sql "$D/auto_rls_off.sql" pp_hosted
   run_sql "$HERE/helpers.sql" pp_hosted
   for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
     run_sql "$HERE/sql/$f.sql" pp_hosted
