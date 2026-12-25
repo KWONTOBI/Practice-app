@@ -334,6 +334,8 @@
 - [x] **🍎 아이폰 빌드를 GitHub의 맥에서 무료로 (2026-12-25, 사용자 선택 "GitHub 무료 빌드 만들기")** — Expo 무료 빌드(한 달 15번)를 다 써서. `.github/workflows/ios-app.yml`
   - `testflight` 작업: 수동 실행(workflow_dispatch) 또는 `ios-*` 태그 → `eas build --local`(횟수를 안 씀) → `eas submit --path`. 서명 인증서·App Store Connect 열쇠는 Expo 서버에서 받아 씀. 저장소 비밀값 `EXPO_TOKEN`(Expo 로봇 사용자, Developer 역할) 필요. 넣는 방법은 `store/CHECKLIST.md` "새 빌드 올리기"
   - Claude가 시작하는 법: `gh api -X POST repos/KWONTOBI/Practice-app/actions/workflows/ios-app.yml/dispatches -f ref=claude/magical-bardeen-0cxqer` (사용자가 빌드해 달라고 할 때만)
+  - `store-text` 작업: 소개 글·사진을 App Store Connect에 채움(`eas metadata:push --non-interactive`, 리눅스에서 1분, 심사 제출은 안 함). ✅ 2026-12-25 한국어·영어 성공. 시작: 위 명령에 `-f 'inputs[task]=store-text'` 붙이기. 빌드는 `inputs[task]=build`(기본값)
+    - 겪은 일: 소개 글의 이모지를 빼기 전에는 설명·키워드·지원 URL이 두 언어 모두 비어 있었고, 빼고 올리니 바로 채워짐 → `make-config.cjs`가 이모지를 막음. `metadata:push`는 실패해도 종료 코드가 0이라 성공 문구로 확인
   - `check` 작업: `modules/practice-tone`·`app.json`·`package-lock.json` 등이 바뀐 채 푸시되면 서명 없이 아이폰용으로 컴파일 → **Swift 오류를 EAS 빌드 없이 미리 찾을 수 있음**
   - ✅ 2026-12-25 첫 실행 성공: **1.0.0 (11)** (커밋 `d035a83`, Xcode 기본값의 `macos-26` 맥) → TestFlight 제출까지 약 11분. Developer 역할 토큰으로 제출까지 됨. 맥을 15분 안에 못 받으면 "not acquired by Runner"로 취소됨 → `gh api -X POST …/actions/runs/{id}/rerun-failed-jobs`
   - 저장소가 공개라 빌드 기록도 공개 → 전체 기록은 화면에 안 보이고(`.github/scripts/ci-log.mjs`), 실패하면 오류 줄만 이름·팀·이메일·열쇠 번호를 가려서 보여 줌. 앱 파일(.ipa)도 Actions에 보관하지 않음
