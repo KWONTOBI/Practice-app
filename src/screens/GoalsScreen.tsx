@@ -22,7 +22,7 @@ import { SHARING_ENABLED } from '../features';
 import { RecordSheet } from '../components/RecordSheet';
 import { CompareSheet, type ComparePair } from '../components/CompareSheet';
 import { useDialog } from '../dialog';
-import { deleteRecording, exportRecording, exportRecordings, keepRecording, playableUri } from '../recordingFiles';
+import { deleteRecording, exportRecording, exportRecordings, importRecordings, keepRecording, playableUri } from '../recordingFiles';
 import { exportFolder, exportName } from '../recordingExport';
 import { CountInSettings, countInBeats, DEFAULT_COUNT_IN } from '../countIn';
 import { useCountIn } from '../useCountIn';
@@ -197,10 +197,16 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     },
     recordings: goals.filter((g) => g.recordingUri).length,
     exportAll: async (onProgress: (done: number, total: number) => void) => {
-      const items = recordsRef.current.goals.flatMap((g) => (g.recordingUri ? [{ uri: g.recordingUri, name: exportName(g) }] : []));
+      const items = recordsRef.current.goals.flatMap((g) => (g.recordingUri ? [{ uri: g.recordingUri, name: exportName(g), id: g.id, sec: g.recordingSec }] : []));
       const saved = await exportRecordings(items, exportFolder(dayKey(new Date())), (n) => onProgress(n, items.length));
       return saved === null ? null : { saved, failed: items.length - saved };
     },
+    // 하나 넣을 때마다 바로 저장 (중간에 앱이 꺼져도 넣은 것까지는 남음)
+    importAll: (onProgress: (done: number, total: number) => void) => importRecordings(recordsRef.current.goals, (id, uri, sec) => {
+      const now = recordsRef.current.goals.find((g) => g.id === id);
+      if (!now || now.recordingUri) return deleteRecording(uri); // 그사이 목표가 지워졌거나 새로 녹음함
+      setGoals((prev) => prev.map((g) => (g.id === id && !g.recordingUri ? { ...g, recordingUri: uri, ...(sec ? { recordingSec: sec } : {}) } : g)));
+    }, onProgress),
   };
 
   // ⏱ 연습 타이머: 한 번에 하나만. 멈추면 목표의 연습 시간과 그날 기록에 더함
@@ -336,7 +342,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     if (!goal.recordingUri || nowMs() - exportAt.current < 1000) return;
     exportAt.current = nowMs();
     try {
-      if (await exportRecording({ uri: goal.recordingUri, name: exportName(goal) })) showDialog(t('녹음을 저장했어요.'));
+      if (await exportRecording({ uri: goal.recordingUri, name: exportName(goal), id: goal.id })) showDialog(t('녹음을 저장했어요.'));
     } catch {
       showDialog(t('녹음을 내보내지 못했어요'), t('잘 안 됐어요. 다시 시도해 주세요.'));
     }

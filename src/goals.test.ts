@@ -5,7 +5,7 @@ import {
   stick, toNextChamp, unstick, type StampAlbum,
 } from './stamps.ts';
 import { backupName, makeBackup, mergeRecords, readBackup, type Records } from './backup.ts';
-import { exportFolder, exportName, nameMaker, uniqueName } from './recordingExport.ts';
+import { exportedFolders, exportFolder, exportName, importFolders, makeIndex, matchRecordings, nameMaker, uniqueName } from './recordingExport.ts';
 import { daysToGrow, parsePet, petStage, visitPet } from './pet.ts';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
@@ -238,6 +238,35 @@ assert.equal(DETAIL_MAX, 100);
   assert.equal(uniqueName('a', (x) => ['a', 'a (2)'].includes(x)), 'a (3)');
   assert.equal(exportFolder('2026-12-25'), 'Practice and peace 2026-12-25');
   assert.ok(Buffer.byteLength(`${n('ก'.repeat(TITLE_MAX))} (99).webm`) <= 255, '가장 긴 이름도 파일 이름 한도(255바이트) 안');
+}
+
+// 📥 녹음 다시 넣기: 파일과 목표 짝짓기
+{
+  const g = (id: string, title: string, recordingUri?: string) => ({ id, title, date: '2026-12-25', ...(recordingUri ? { recordingUri } : {}) });
+  const goals = [g('1', '밤편지'), g('2', 'Solo'), g('3', 'Solo'), g('4', 'Lick (2)'), g('5', '있음', 'file:///old.m4a')];
+  const m = (files: string[], index: string | null = null) => {
+    const r = matchRecordings(files, index, goals);
+    return [r.matches.map((x) => `${x.goal}${x.sec ? `:${x.sec}` : ''}`).join(), r.unknown.length];
+  };
+  assert.deepEqual(m(['2026-12-25 밤편지.m4a']), ['1', 0]);
+  assert.deepEqual(m(['2026-12-25 밤편지.m4a'.normalize('NFD')]), ['1', 0], '맥을 거쳐 자모가 나뉜 이름');
+  assert.deepEqual(m(['2026-12-25 밤편지 (1).M4A', '2026-12-25 밤편지(1).webm']), ['1,1', 0], '내려받기로 (1)이 붙은 이름');
+  assert.deepEqual(m(['2026-12-25 lick (2).webm']), ['4', 0], '제목이 원래 (2)로 끝남');
+  assert.deepEqual(m(['2026-12-25 Solo.m4a', '2026-12-25 Solo (2).m4a']), ['', 2], '같은 제목이 여럿이면 아무 데나 넣지 않음');
+  const index = makeIndex([{ file: '2026-12-25 Solo.m4a', goal: '3', sec: 12 }, { file: '2026-12-25 Solo (2).m4a', goal: '2' }, { file: '옛 제목.m4a', goal: '1' }, { file: '2026-12-25 밤편지.m4a', goal: '99' }]);
+  assert.deepEqual(m(['2026-12-25 Solo.m4a', '2026-12-25 Solo (2).m4a', '옛 제목.m4a'], index), ['3:12,2,1', 0], '목록이 있으면 목록대로');
+  assert.deepEqual(m(['2026-12-25 밤편지.m4a'], index), ['', 1], '목록에 적힌 목표가 없으면 이름이 같아도 안 넣음');
+  assert.deepEqual(m(['2026-12-25 밤편지.m4a', '노래.mp3', '.숨김.m4a', 'recordings.json'], '깨짐{'), ['1', 0], '깨진 목록, 상관없는 파일');
+  for (const bad of ['null', '[]', '{"app":"practice-and-peace","files":[null,3,{"file":1}]}']) assert.deepEqual(m(['2026-12-25 밤편지.m4a'], bad), ['1', 0]);
+  assert.deepEqual(exportedFolders(['a', exportFolder('2026-12-01'), exportFolder('2026-12-25')]), [exportFolder('2026-12-25'), exportFolder('2026-12-01')], '새 폴더부터');
+
+  const got: string[] = [];
+  const folder = (name: string, files: string[], bad = '') => ({ files, index: null, keep: async (f: string) => { if (f === bad) throw new Error('x'); return `${name}/${f}`; } });
+  const all = ['2026-12-25 밤편지.m4a', '2026-12-25 lick (2).m4a', '2026-12-25 있음.m4a', '2026-12-25 없음.m4a'];
+  const res = await importFolders([folder('A', all, all[0]), folder('B', all, all[1])], goals, (id, uri) => got.push(`${id}=${uri}`), () => {});
+  assert.deepEqual(got, [`4=A/${all[1]}`, `1=B/${all[0]}`], '한 목표에 한 번만, 실패하면 다음 폴더에서');
+  assert.deepEqual(res, { added: 2, had: 1, unknown: 1, failed: 0 });
+  assert.deepEqual(await importFolders([folder('A', [])], goals, () => {}, () => {}), { added: 0, had: 0, unknown: 0, failed: 0 });
 }
 
 // 💾 백업: 묶기 → 읽기 → 합치기

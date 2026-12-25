@@ -1,10 +1,11 @@
-// 💾 기록 백업 (설정 창 안): 목표·연습 시간·도장을 파일로 저장하고, 새 폰에서 되살리기 + 📦 녹음 모두 내보내기
+// 💾 기록 백업 (설정 창 안): 목표·연습 시간·도장을 파일로 저장하고, 새 폰에서 되살리기 + 📦 녹음 모두 내보내기·다시 넣기
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { backupName, readBackup, type Records } from '../backup';
 import { pickBackupFile, saveBackupFile } from '../backupFile';
 import { useI18n } from '../i18n/I18nProvider';
 import { dayKey } from '../practice';
+import type { ImportResult } from '../recordingExport';
 import { colors } from '../theme';
 import { CButton, CrayonBox, CText } from './crayon';
 
@@ -13,6 +14,7 @@ export type BackupActions = {
   make: () => string; restore: (b: Records) => { goals: number; stamps: number };
   recordings: number; // 녹음이 있는 목표 수
   exportAll: (onProgress: (done: number, total: number) => void) => Promise<{ saved: number; failed: number } | null>; // 취소하면 null
+  importAll: (onProgress: (done: number, total: number) => void) => Promise<ImportResult | null>; // 취소하면 null
 };
 type Note = { ok: boolean; text: string };
 
@@ -21,7 +23,7 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [exportNote, setExportNote] = useState<Note | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ of: 'export' | 'import'; text: string } | null>(null);
 
   // 결과는 알림창 대신 이 상자 안에 보여 줌 (창 위에 창이 겹치면 아이폰에서 안 뜰 수 있음)
   const run = async (work: () => Promise<Note | null>, show = setNote, lock = true) => {
@@ -49,9 +51,20 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
     return { ok: true, text: n.goals + n.stamps ? t('되살렸어요! 더한 목표 {goals}개, 도장 {stamps}개', n) : t('이 백업의 목표와 도장은 이미 모두 있어요.') };
   });
   const exportAll = () => run(async () => {
-    const r = await actions.exportAll((done, total) => setProgress(`${done + 1} / ${total}`));
+    const r = await actions.exportAll((done, total) => setProgress({ of: 'export', text: `⏳ ${done + 1} / ${total}` }));
     if (!r) return null;
     return r.failed ? { ok: false, text: t('녹음 {n}개를 저장했고, {m}개는 저장하지 못했어요.', { n: r.saved, m: r.failed }) } : { ok: true, text: t('녹음 {n}개를 모두 저장했어요.', { n: r.saved }) };
+  }, setExportNote);
+  const importAll = () => run(async () => {
+    const r = await actions.importAll((done, total) => setProgress({ of: 'import', text: `⏳ ${done + 1} / ${total}` }));
+    if (!r) return null;
+    const lines = [
+      r.added && t('녹음 {n}개를 목표에 다시 넣었어요.', { n: r.added }),
+      r.had && t('이미 녹음이 있어서 그대로 둔 목표: {n}개', { n: r.had }),
+      r.unknown && t('맞는 목표를 찾지 못한 녹음: {n}개. 새 폰이라면 먼저 백업을 되살려 주세요.', { n: r.unknown }),
+      r.failed && t('가져오지 못한 녹음: {n}개', { n: r.failed }),
+    ].filter(Boolean);
+    return { ok: !r.unknown && !r.failed && lines.length > 0, text: lines.join('\n') || t('이 폴더에는 녹음 파일이 없어요. 내보낼 때 만든 폴더를 골라 주세요.') };
   }, setExportNote);
   const result = (n: Note) => <CText bold style={s.result} accessibilityLiveRegion="polite">{n.ok ? '✅' : '⚠️'} {n.text}</CText>;
 
@@ -65,10 +78,11 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
       <CText style={s.note}>{t('되살려도 지금 있는 기록은 지워지지 않아요. 녹음 소리와 보관함 파일은 백업에 들어가지 않아요.')}</CText>
       <CText bold style={[s.h2, s.second]} accessibilityRole="header">📦 {t('녹음 내보내기')}</CText>
       <CText style={s.text}>{t('앱을 지우거나 폰을 바꾸면 녹음이 사라져요. 폴더를 고르면 그 안에 새 폴더를 만들어 모두 저장해요.')}</CText>
-      <CButton label={progress ? `⏳ ${progress}` : t('녹음 모두 내보내기 ({n}개)', { n: actions.recordings })} onPress={exportAll} disabled={busy || !actions.recordings}
+      <CButton label={progress?.of === 'export' ? progress.text : t('녹음 모두 내보내기 ({n}개)', { n: actions.recordings })} onPress={exportAll} disabled={busy || !actions.recordings}
         color={colors.sky} style={s.btn} />
+      <CButton label={progress?.of === 'import' ? progress.text : t('내보낸 녹음 다시 넣기')} onPress={importAll} disabled={busy} color={colors.card} style={s.btn} />
       {exportNote && result(exportNote)}
-      <CText style={s.note}>{t('내보낸 녹음은 다른 앱에서 들을 수 있어요. 이 앱의 목표에 다시 넣을 수는 없어요.')}</CText>
+      <CText style={s.note}>{t('새 폰에서는 백업을 먼저 되살린 다음, 내보낸 폴더를 골라 녹음을 다시 넣으세요. 이미 있는 녹음은 바뀌지 않아요.')}</CText>
     </CrayonBox>
   );
 }

@@ -3,7 +3,7 @@ import { Platform, Share } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { pickFolder } from './backupFile';
 import { currentFileUri } from './goals';
-import { nameMaker, uniqueName, type ExportItem } from './recordingExport';
+import { exportedFolders, importFolders, INDEX_NAME, isRecordingFile, makeIndex, nameMaker, uniqueName, type ExportItem, type ImportFolder, type ImportGoal, type ImportResult, type IndexRow } from './recordingExport';
 
 /** 저장해 둔 녹음 주소 → 지금 주소 (아이폰은 앱을 업데이트하면 앱 폴더 위치가 바뀜). 저장된 값은 고치지 않고 쓸 때만 바꿈 */
 export const recordingFileUri = (uri: string) => currentFileUri(uri, Paths.document.uri);
@@ -89,14 +89,14 @@ export async function exportRecordings(items: ExportItem[], folderName: string, 
   const folder = parent.createDirectory(name);
   const temp = freshTemp();
   const nextName = nameMaker();
-  let saved = 0;
+  const index: IndexRow[] = [];
   for (const [i, item] of items.entries()) {
     onProgress(i);
     try {
       const copy = await namedCopy(temp, item, nextName(item.name));
       try {
         await copy.copy(folder);
-        saved++;
+        index.push({ file: copy.name, goal: item.id, sec: item.sec });
       } finally {
         copy.delete(); // 저장 공간을 두 배로 쓰지 않게 하나씩 바로 지움
       }
@@ -104,5 +104,61 @@ export async function exportRecordings(items: ExportItem[], folderName: string, 
       // 파일이 없거나 복사가 안 됨 → 저장한 수에서 빠져서 화면에 알려 줌
     }
   }
-  return saved;
+  try {
+    const list = new File(temp, INDEX_NAME); // 나중에 다시 넣을 때 짝을 찾는 목록
+    await list.write(makeIndex(index));
+    await list.copy(folder);
+  } catch {
+    // 목록이 없어도 파일 이름으로 찾을 수 있으니 녹음 저장은 성공으로 봄
+  }
+  return index.length;
+}
+
+// ── 📥 다시 넣기 ────────────────────────────────────────────
+
+const MAX_INDEX_BYTES = 5 * 1024 * 1024;
+
+async function openFolder(dir: Directory): Promise<ImportFolder> {
+  const files = new Map<string, File>();
+  for (const f of dir.list()) {
+    // 아이클라우드에서 아직 안 받은 파일은 '.이름.icloud'로 보일 수 있음 → 원래 이름으로 세되 keep에서 실패로 처리
+    if (f instanceof File) files.set(f.name.replace(/^\.(.+)\.icloud$/, '$1'), f);
+  }
+  const list = files.get(INDEX_NAME);
+  let index: string | null = null;
+  try {
+    if (list && list.size <= MAX_INDEX_BYTES) index = await list.text();
+  } catch {
+    // 목록을 못 읽으면 파일 이름으로만 찾음
+  }
+  return {
+    files: [...files.keys()].filter(isRecordingFile),
+    index,
+    keep: async (name, goalId) => {
+      const src = files.get(name);
+      if (!src || src.name.endsWith('.icloud') || !src.size) throw new Error('recording not readable');
+      const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+      if (Platform.OS === 'ios' && ext === 'webm') throw new Error('webm cannot play here'); // 크롬·윈도우 앱에서 한 녹음은 아이폰이 재생하지 못함
+      const dir = new Directory(Paths.document, 'ImportedRecordings');
+      if (!dir.exists) dir.create();
+      const to = new File(dir, `${goalId.replace(/[^\w-]/g, '_')}-${Date.now()}.${ext}`);
+      try {
+        await src.copy(to);
+      } catch (e) {
+        deleteRecording(to.uri); // 복사하다 만 파일을 남기지 않음
+        throw e;
+      }
+      return to.uri;
+    },
+  };
+}
+
+/** 내보낸 폴더를 골라 녹음이 없는 목표에 다시 넣음. 취소하면 null */
+export async function importRecordings(goals: ImportGoal[], attach: (goalId: string, uri: string, sec?: number) => void,
+  onProgress: (done: number, total: number) => void): Promise<ImportResult | null> {
+  const picked = await pickFolder();
+  if (!picked) return null;
+  const inside = new Map(picked.list().flatMap((d) => (d instanceof Directory ? [[d.name, d] as const] : [])));
+  const dirs = [picked, ...exportedFolders([...inside.keys()]).flatMap((n) => inside.get(n) ?? [])];
+  return importFolders(await Promise.all(dirs.map(openFolder)), goals, attach, onProgress);
 }
