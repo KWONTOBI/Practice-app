@@ -20,6 +20,14 @@ export type AuSlot = { id: string | null; name: string; on: boolean; post: boole
 export const DEFAULT_AU: AuSlot = { id: null, name: '', on: true, post: true };
 const AU_ID = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/;
 
+/** 톤브릿지는 AUv3로 부르면 페달 하나짜리 화면만 나옴 (아티스트 톤·프리셋은 톤브릿지 앱 안에서만) → 목록에서 뺌 */
+export const usableAu = (a: { name: string; maker?: string }) =>
+  !`${a.name}${a.maker ?? ''}`.toLowerCase().replace(/[^a-z]/g, '').includes('tonebridge');
+
+/** 다른 앱을 보고 온 동안 이만큼(초) 넘게 비었으면 소리가 끊겼다고 알려 줌 */
+export const AWAY_CUT_SEC = 3;
+export const awayCut = (a: { away: number; heard: number } | null): boolean => !!a && a.away - a.heard > AWAY_CUT_SEC;
+
 export type RigSettings = {
   /** 소리 켜기: 창을 닫아도·다른 탭에서도 계속 남. 앱을 다시 켜면 저절로 켜짐 */
   live: boolean;
@@ -65,10 +73,11 @@ function slot(v: unknown): NamSlot {
 }
 function auSlot(v: unknown): AuSlot {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
-  const auId = typeof o.id === 'string' && AU_ID.test(o.id) ? o.id : null;
+  const name = typeof o.name === 'string' ? o.name : '';
+  const auId = typeof o.id === 'string' && AU_ID.test(o.id) && usableAu({ name }) ? o.id : null;
   return {
     id: auId,
-    name: auId && typeof o.name === 'string' ? o.name.slice(0, 100) : '',
+    name: auId ? name.slice(0, 100) : '',
     on: o.on !== false,
     post: o.post !== false,
   };

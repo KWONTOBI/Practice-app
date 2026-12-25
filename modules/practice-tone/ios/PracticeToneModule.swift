@@ -1,11 +1,12 @@
 // 🎸 Rig 네이티브 모듈: 자바스크립트(src/tone/live.ts)와 아이폰 Rig 엔진(PTToneEngine)을 잇는 곳
 // - NAM·IR 파일은 보관함(src/library, 문서 폴더 Library/)이 갖고 있고, 여기엔 주소만 넘어옴
 // - 한 번 켜면(open) 끌 때까지(stop) 계속 소리가 남. 녹음은 켜진 채로 prepareRecording → startRecording → finishRecording
-// - 튜너를 쓸 때는 pause, 끝나면 resume (불러온 것은 그대로)
+// - 다른 앱을 보는 동안 오래 조용하면 pause, 돌아오면 resume (불러온 것은 그대로)
 // - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함. 다른 앱을 보는 동안에도 계속 남 (app.json의 UIBackgroundModes audio)
 // - 녹음 파일: 문서 폴더(Documents/ToneRecordings/tone-시각.m4a) → 목표에 연결해서 계속 보관
 // - 켜져 있는 동안 0.05초마다 onMeter(입력 크기·너무 큰 소리), 장치가 바뀌면 onRoute
 // - 🔌 AUv3: 설치된 효과 목록, 불러오기(엔진이 켜져 있을 때), 효과 화면 띄우기 (노브 설정은 엔진이 파일로 기억)
+// - 🎤 튜너는 Rig를 멈추지 않고 엔진이 받은 생소리를 나눠 들음 (tapInput·readInput)
 // - 함수는 모두 이 모듈 전용 줄(queue)에서 차례로: 불러오기가 오래 걸려도 다른 Expo 모듈을 막지 않음
 import AudioToolbox
 import AVFoundation
@@ -20,6 +21,13 @@ public class PracticeToneModule: Module {
   private var meterTimer: DispatchSourceTimer?
   private var meterTick = 0
   private var routeObserver: NSObjectProtocol?
+  // 다른 앱을 보는 동안 소리가 끊겼는지 기록 (까닭 찾기용)
+  private var awayAt: Date?
+  private var awayHeard = 0.0
+  private var awayGap = 0.0
+  private var lastTick = Date()
+  private var awayInfo: [String: Any]?
+  private var backTask = UIBackgroundTaskIdentifier.invalid
   private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
 
   private static func path(_ uri: String?) -> String? {
@@ -134,6 +142,30 @@ public class PracticeToneModule: Module {
       if let e = self.current() { Self.apply(e, params) }
     }
 
+    /// 🎤 튜너가 Rig의 생소리를 같이 듣기: 켜고(tapInput) 자주 꺼내 감(readInput = float32 [샘플레이트, 소리…])
+    Function("tapInput") { (on: Bool) in
+      if let e = self.current() { e.setTap(on) }
+    }
+    Function("readInput") { () -> Data in
+      self.current()?.readTap() ?? Data(count: 4)
+    }
+
+    /// 마지막으로 다른 앱을 보고 온 동안의 기록 { away: 나가 있던 초, heard: 소리를 받은 초, gap: 앱이 멈춰 있던 가장 긴 초, problem }
+    Function("awayInfo") { () -> [String: Any]? in
+      self.lock.lock()
+      defer { self.lock.unlock() }
+      return self.awayInfo
+    }
+
+    /// 앱 버전 (빌드 번호)
+    Function("appVersion") { () -> String in
+      let info = Bundle.main.infoDictionary
+      return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    OnAppEntersBackground { DispatchQueue.main.async { self.wentAway() } }
+    OnAppEntersForeground { DispatchQueue.main.async { self.cameBack() } }
+
     /// 켜진 채로 녹음 파일 준비 (startRecording으로 바로 시작). dry = 효과를 거치지 않은 소리로
     AsyncFunction("prepareRecording") { (dry: Bool) -> Void in
       guard let e = self.current() else {
@@ -162,7 +194,7 @@ public class PracticeToneModule: Module {
       self.finish(self.current(), keep: keep)
     }.runOnQueue(queue)
 
-    /// 잠깐 멈춤 / 다시 이어 감 (튜너, 다른 앱을 보는 동안 오래 조용할 때). resume은 앱으로 돌아올 때마다 불러서 끊긴 소리도 살림
+    /// 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). resume은 앱으로 돌아올 때마다 불러서 끊긴 소리도 살림
     AsyncFunction("pause") { () -> Void in
       guard let e = self.current() else { return }
       e.pause()
@@ -282,6 +314,10 @@ public class PracticeToneModule: Module {
     timer.setEventHandler { [weak self] in
       guard let self, let e = self.current() else { return }
       self.sendEvent("onMeter", e.takeMeter())
+      if self.awayAt != nil {
+        self.awayGap = max(self.awayGap, Date().timeIntervalSince(self.lastTick))
+        self.lastTick = Date()
+      }
       self.meterTick += 1
       if self.meterTick % 10 == 0 { e.keepAlive() }
     }
@@ -296,6 +332,47 @@ public class PracticeToneModule: Module {
         self.sendEvent("onRoute", PTToneEngine.currentRoute())
       }
     }
+  }
+
+  /// 다른 앱으로 감·화면 잠금 (화면 스레드): 멈춰 있으면 바로 다시 켜고, 그럴 틈을 iOS에 조금 부탁함
+  private func wentAway() {
+    guard let e = current(), !e.isPaused else { return }
+    awayAt = Date()
+    lastTick = Date()
+    awayGap = 0
+    awayHeard = e.heardSeconds
+    e.clearProblem()
+    endBackTask()
+    backTask = UIApplication.shared.beginBackgroundTask(withName: "rig") { [weak self] in self?.endBackTask() }
+    e.keepAlive()
+    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(20)) { [weak self] in self?.endBackTask() }
+  }
+
+  /// 돌아옴 (화면 스레드): 그동안 소리가 얼마나 났는지 적어 둠
+  private func cameBack() {
+    endBackTask()
+    guard let since = awayAt else { return }
+    awayAt = nil
+    guard let e = current(), !e.isPaused else { return keepAwayInfo(nil) }  // 일부러 쉰 것은 끊긴 것이 아님
+    let now = Date()
+    keepAwayInfo([
+      "away": now.timeIntervalSince(since),
+      "heard": max(0, e.heardSeconds - awayHeard),
+      "gap": max(awayGap, now.timeIntervalSince(lastTick)),
+      "problem": e.lastProblem,
+    ])
+  }
+
+  private func keepAwayInfo(_ info: [String: Any]?) {
+    lock.lock()
+    awayInfo = info
+    lock.unlock()
+  }
+
+  private func endBackTask() {
+    guard backTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(backTask)
+    backTask = .invalid
   }
 
   private func unwatch() {

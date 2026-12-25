@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
 import {
-  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb,
+  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
   type RigSettings,
 } from './tone/rig.ts';
 import { createRigHost } from './tone/rigHost.ts';
@@ -215,9 +215,19 @@ assert.ok(bandGain([new Float32Array([0.5, 0.5])], SR) > 0.95);
   assert.equal(c.push({ auIn: 0.2, auOut: 0.1 }), false);
 }
 
+// 톤브릿지는 AUv3로 쓸모가 없어서 목록에서 빼고, 골라 둔 것도 비움. 다른 이펙트는 그대로
+{
+  assert.equal(usableAu({ name: 'ToneBridge', maker: 'Ultimate Guitar' }), false);
+  assert.equal(usableAu({ name: 'Tone Bridge Guitar Effects' }), false);
+  assert.equal(usableAu({ name: 'TONEX', maker: 'IK Multimedia' }), true);
+  const saved = (name: string) => parseRig(JSON.stringify({ ...DEFAULT_RIG, au: { id: '61756678-12345678-abcdef01', name, on: true, post: true } })).au;
+  assert.deepEqual([saved('ToneBridge').id, saved('ToneBridge').name], [null, '']);
+  assert.deepEqual([saved('TH-U').id, saved('TH-U').name], ['61756678-12345678-abcdef01', 'TH-U']);
+}
+
 // 🎸 엔진 관리인: 가짜 엔진으로 순서와 상태 확인
 async function hostTests() {
-  const setup = (o: { fail?: () => Error | null } = {}) => {
+  const setup = (o: { fail?: () => Error | null; old?: boolean; away?: () => { away: number; heard: number; gap: number; problem: string } | null } = {}) => {
     const log: string[] = [];
     let h: LiveHandlers = {};
     let owned = false;
@@ -240,6 +250,12 @@ async function hostTests() {
         pause: async () => { log.push('pause'); },
         resume: async () => { log.push('resume'); },
         stop: async () => { log.push('stop'); },
+        ...(o.old ? {} : { tapInput: (cb: (x: Float32Array, sr: number) => void) => {
+          log.push('tap');
+          cb(new Float32Array(3), 48000);
+          return () => { log.push('untap'); };
+        } }),
+        awayInfo: () => o.away?.() ?? null,
       } as unknown as RigLive;
       return { live, report: {} };
     };
@@ -389,6 +405,32 @@ async function hostTests() {
     await x.host.setAway(true);
     await x.host.setAway(false);
     assert.deepEqual(x.take(), []);
+  }
+  { // 🎤 튜너가 Rig 소리를 나눠 듣기: Rig는 안 멈춤. 꺼져 있거나 쉬는 중이거나 예전 빌드면 null
+    const x = setup();
+    const got: number[] = [];
+    const cb = (s: Float32Array, sr: number) => { got.push(s.length, sr); };
+    assert.equal(await x.host.tap(cb), null);
+    const [, off] = await Promise.all([x.host.turnOn(), x.host.tap(cb)]); // 켜는 중이면 다 켜진 뒤에
+    off!();
+    assert.deepEqual(got, [3, 48000]);
+    assert.deepEqual(x.take(), ['start - true', 'tap', 'untap']);
+    await x.host.hold('away');
+    assert.equal(await x.host.tap(cb), null);
+    const y = setup({ old: true });
+    await y.host.turnOn();
+    assert.equal(await y.host.tap(cb), null);
+  }
+  { // 다른 앱을 보고 온 동안 소리가 끊겼으면 알려 줌, 다음에 괜찮으면 지움
+    let info = { away: 60, heard: 59, gap: 0.1, problem: '' };
+    const x = setup({ away: () => info });
+    await x.host.turnOn();
+    const trip = async () => { await x.host.setAway(true); await x.host.setAway(false); return x.host.getState().cut; };
+    assert.equal(await trip(), null);
+    info = { away: 60, heard: 5, gap: 55, problem: 'interrupted 1' };
+    assert.equal((await trip())?.problem, 'interrupted 1');
+    info = { away: 60, heard: 60, gap: 0, problem: '' };
+    assert.equal(await trip(), null);
   }
   { // 이펙트 무음 알림
     const x = setup();

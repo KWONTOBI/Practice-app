@@ -930,5 +930,5 @@ export const fr: Dict = {
   '이 이펙트에서 소리가 나오지 않아요. 이펙트 앱을 따로 한 번 열어서 톤과 로그인을 확인하고, 앱을 완전히 끈 다음 여기서 다시 불러와 주세요.': 'Aucun son ne sort de cet effet. Ouvrez une fois l’appli de l’effet séparément, vérifiez le son choisi et la connexion au compte, fermez-la complètement, puis rechargez l’effet ici.',
   '끄면 효과를 거치지 않은 소리로 녹음돼요.': 'Si c’est désactivé, l’enregistrement se fait sans effets.',
   'Rig 소리 켜짐': 'Son du Rig activé',
-  '튜너가 듣는 동안 Rig 소리는 잠깐 멈춰요. 끄면 다시 나요.': 'Le son du Rig se met en pause pendant que l’accordeur écoute. Il revient quand vous coupez l’accordeur.',
+  '다른 앱을 보는 동안 소리가 {n}초쯤 끊겼어요. 전화나 알람 때문일 수 있어요. 자꾸 그러면 이 화면을 캡처해서 문의하기로 보내 주세요.': 'Le son a été coupé environ {n} secondes pendant que vous utilisiez une autre app. Un appel ou une alarme peut en être la cause. Si cela se répète, faites une capture d’écran et envoyez-la via « Nous contacter ».',
 };

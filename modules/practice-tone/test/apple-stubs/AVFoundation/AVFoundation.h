@@ -92,7 +92,7 @@ extern AVAudioSessionMode const AVAudioSessionModeMeasurement;
 extern AVAudioSessionPort const AVAudioSessionPortBuiltInMic, AVAudioSessionPortBuiltInSpeaker, AVAudioSessionPortBuiltInReceiver,
     AVAudioSessionPortUSBAudio, AVAudioSessionPortHeadsetMic, AVAudioSessionPortHeadphones, AVAudioSessionPortLineIn,
     AVAudioSessionPortLineOut, AVAudioSessionPortBluetoothA2DP, AVAudioSessionPortBluetoothHFP, AVAudioSessionPortBluetoothLE;
-extern NSString *const AVAudioSessionInterruptionNotification, *const AVAudioSessionInterruptionTypeKey,
+extern NSString *const AVAudioSessionInterruptionNotification, *const AVAudioSessionInterruptionTypeKey, *const AVAudioSessionInterruptionReasonKey,
     *const AVAudioSessionRouteChangeNotification, *const AVAudioSessionRouteChangeReasonKey;
 @interface AVAudioSessionPortDescription : NSObject
 @property(readonly) AVAudioSessionPort portType;

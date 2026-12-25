@@ -52,6 +52,9 @@ export type Meter = {
   auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean;
 };
 
+/** away: 나가 있던 초, heard: 그동안 소리를 받은 초, gap: 앱이 통째로 멈춰 있던 가장 긴 초, problem: 마지막 문제 (영어) */
+export type AwayInfo = { away: number; heard: number; gap: number; problem: string };
+
 type Events = { onMeter: (m: Meter) => void; onRoute: (r: Route) => void };
 
 export type OpenConfig = {
@@ -77,6 +80,14 @@ declare class PracticeToneModule extends NativeModule<Events> {
   loadNam(slot: number, uri: string | null, lite: boolean): Promise<NamLoad>;
   loadIr(uri: string | null): Promise<IrCheck | { ok: true }>;
   set(params: RigParams): void;
+  /** 🎤 튜너가 Rig의 생소리를 같이 듣기 (예전 빌드에는 없음) */
+  tapInput?(on: boolean): void;
+  /** 쌓인 소리 꺼내기: float32 [샘플레이트, 소리…] */
+  readInput?(): Uint8Array;
+  /** 마지막으로 다른 앱을 보고 온 동안의 기록 (아이폰만. 일부러 쉬었으면 null) */
+  awayInfo?(): AwayInfo | null;
+  /** 앱 버전 (빌드 번호) */
+  appVersion?(): string;
   /** 🔌 설치된 AUv3 효과 목록 */
   listAudioUnits(): Promise<AuInfo[]>;
   /** 켜져 있는 동안 AUv3 효과 바꾸기 (null = 비우기) */
@@ -89,7 +100,7 @@ declare class PracticeToneModule extends NativeModule<Events> {
   /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
    * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
   finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
-  /** 잠깐 멈춤 / 다시 이어 감 (튜너, 다른 앱을 보는 동안 오래 조용할 때). 불러온 것은 그대로 */
+  /** 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). 불러온 것은 그대로 */
   pause(): Promise<void>;
   resume(): Promise<void>;
   /** 끄기 */

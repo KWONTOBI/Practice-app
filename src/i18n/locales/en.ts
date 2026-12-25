@@ -930,5 +930,5 @@ export const en: Dict = {
   '이 이펙트에서 소리가 나오지 않아요. 이펙트 앱을 따로 한 번 열어서 톤과 로그인을 확인하고, 앱을 완전히 끈 다음 여기서 다시 불러와 주세요.': 'No sound is coming out of this effect. Open the effect app on its own once, check the tone and sign-in, close that app completely, then load it here again.',
   '끄면 효과를 거치지 않은 소리로 녹음돼요.': 'When off, your recording has no effects on it.',
   'Rig 소리 켜짐': 'Rig sound on',
-  '튜너가 듣는 동안 Rig 소리는 잠깐 멈춰요. 끄면 다시 나요.': 'Rig sound pauses while the tuner is listening. It comes back when you turn the tuner off.',
+  '다른 앱을 보는 동안 소리가 {n}초쯤 끊겼어요. 전화나 알람 때문일 수 있어요. 자꾸 그러면 이 화면을 캡처해서 문의하기로 보내 주세요.': 'The sound was cut for about {n} seconds while you were in another app. A call or an alarm can cause this. If it keeps happening, take a screenshot of this and send it to us through “Contact us”.',
 };

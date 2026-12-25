@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "cpp/InputTap.hpp"
 #include "cpp/RigDsp.hpp"
 #include "cpp/ToneDsp.hpp"
 
@@ -32,6 +33,7 @@ constexpr int kChunk = 4096;           // 한 번에 계산하는 최대 개수
 constexpr size_t kRingFrames = 16384;  // 이어폰 쪽으로 넘기는 통 크기 (2의 거듭제곱)
 constexpr int kMaxInputs = 16;         // 채널 자동 고르기에서 보는 최대 입력 수
 NSString *const kDomain = @"PracticeTone";
+constexpr NSUInteger kWhySuspended = 1;  // AVAudioSessionInterruptionReasonAppWasSuspended (새 SDK에서 이름이 빠질 수 있어 숫자로)
 
 NSError *makeError(NSInteger code, NSString *message) {
   return [NSError errorWithDomain:kDomain code:code userInfo:@{NSLocalizedDescriptionKey : message}];
@@ -93,6 +95,8 @@ struct State {
   std::vector<float> R = std::vector<float>(kChunk, 0.f);
   std::vector<float> spare = std::vector<float>(kChunk, 0.f);  // 출력 채널이 하나뿐일 때 버릴 곳
   StereoRing ring;
+  ptone::InputTap tap;             // 튜너가 나눠 듣는 생소리
+  std::atomic<uint64_t> heard{0};  // 지금까지 받은 소리 개수
   std::atomic<bool> monitor{false};
   std::atomic<bool> recording{false};
   std::atomic<bool> inWrite{false};
@@ -121,10 +125,12 @@ struct State {
   /// 입력에서 소리가 들어올 때마다 (소리 스레드)
   void receive(const AudioBufferList *in, UInt32 frames, uint64_t hostTime) {
     UInt32 done = 0;
+    heard.fetch_add(frames, std::memory_order_relaxed);
     while (done < frames) {
       const int n = int(std::min<UInt32>(frames - done, kChunk));
       pick(in, done, n);
       std::copy(mono.begin(), mono.begin() + n, dry.begin());
+      tap.push(dry.data(), n);
       const uint64_t at = hostTime && done == 0 ? hostTime : 0;  // 보통은 한 번에 다 들어옴
       inAu.store(true);  // 먼저 표시하고 나서 au를 봄 → 효과를 바꾸는 쪽이 쓰는 중인 것을 지우지 않음
       ptone::AuHost *fx = au.load();
@@ -323,14 +329,15 @@ void preferInterface() {
 bool claimSession(NSError **error) {
   AVAudioSession *session = AVAudioSession.sharedInstance;
   NSError *err = nil;
+  const AVAudioSessionCategoryOptions options = AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP |
+                                                AVAudioSessionCategoryOptionMixWithOthers;
+  // 이미 맞으면 건드리지 않음 (다른 앱을 보는 동안 다시 켤 때 방식을 바꾸면 iOS가 거절할 수 있음)
+  const bool same = [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord] &&
+                    [session.mode isEqualToString:AVAudioSessionModeMeasurement] && (session.categoryOptions & options) == options;
   // .measurement: 말소리용 처리(자동 음량 등)를 꺼서 악기 소리 그대로.
   // 이어폰이 없으면 스피커로, 블루투스 이어폰은 듣기만 (입력은 폰 마이크·오디오 인터페이스).
   // MixWithOthers: 계속 켜 두는 것이라 다른 앱의 반주 음악을 끄지 않음
-  BOOL ok = [session setCategory:AVAudioSessionCategoryPlayAndRecord
-                            mode:AVAudioSessionModeMeasurement
-                         options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP |
-                                 AVAudioSessionCategoryOptionMixWithOthers
-                           error:&err];
+  BOOL ok = same || [session setCategory:AVAudioSessionCategoryPlayAndRecord mode:AVAudioSessionModeMeasurement options:options error:&err];
   if (ok) {
     [session setPreferredSampleRate:48000 error:nil];        // NAM 모델 대부분이 48kHz로 배움
     [session setPreferredIOBufferDuration:0.005 error:nil];  // 약 256개 = 5ms (내 소리가 늦게 들리지 않게)
@@ -391,7 +398,8 @@ NSString *auStatePath(NSString *ident) {
   AVAudioSessionCategoryOptions _oldOptions;
   BOOL _stopped;
   BOOL _started;
-  std::atomic<bool> _paused;       // 튜너를 쓰는 중이거나 앱이 뒤에 있음
+  std::atomic<bool> _paused;       // 다른 앱을 보는 동안 오래 조용해서 쉬는 중
+  int _retry;                      // 소리를 빼앗긴 동안 keepAlive가 불린 횟수 (화면 스레드)
   std::atomic<bool> _interrupted;  // 전화·다른 앱이 소리를 가져간 동안
   BOOL _cut;                       // 녹음 중에 끊긴 적이 있음
   std::atomic<bool> _wantMonitor;
@@ -408,6 +416,7 @@ NSString *auStatePath(NSString *ident) {
   BOOL _namOn, _irOn;
   NSString *_auId;  // 불러온 AUv3 효과 이름표
   id _auObserver;   // 효과 앱이 멈췄다는 알림
+  NSString *_problem;      // 마지막으로 소리가 멈춘 까닭 (_paramMutex로 지킴)
   std::mutex _paramMutex;  // 설정값만 지킴 (NAM 불러오는 긴 잠금과 따로 → 슬라이더가 멈추지 않게)
 }
 
@@ -797,7 +806,13 @@ NSString *auStatePath(NSString *ident) {
                                         queue:NSOperationQueue.mainQueue
                                    usingBlock:^(NSNotification *note) {
     NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
-    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan) [weakSelf markInterrupted];
+    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan) {
+      const NSUInteger why = [note.userInfo[AVAudioSessionInterruptionReasonKey] unsignedIntegerValue];
+      [weakSelf note:[NSString stringWithFormat:@"interrupted %lu", (unsigned long)why]];
+      // 앱이 멈춰 있다가 깨어났다는 뒤늦은 알림: 끝났다는 알림이 따로 안 오므로 바로 다시 켬
+      if (why == kWhySuspended) [weakSelf restart];
+      else [weakSelf markInterrupted];
+    }
     if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) [weakSelf restart];
   }];
   _routeObserver = [nc addObserverForName:AVAudioSessionRouteChangeNotification
@@ -810,8 +825,31 @@ NSString *auStatePath(NSString *ident) {
   }];
 }
 
+- (void)note:(NSString *)problem {
+  std::lock_guard<std::mutex> g(_paramMutex);
+  if (!_problem) _problem = [problem copy];  // 처음 문제가 진짜 까닭 (그 뒤는 다시 켜 보다 난 것)
+}
+
+- (NSString *)lastProblem {
+  std::lock_guard<std::mutex> g(_paramMutex);
+  return _problem ?: @"";
+}
+
+- (void)clearProblem {
+  std::lock_guard<std::mutex> g(_paramMutex);
+  _problem = nil;
+}
+
+- (double)heardSeconds {
+  return _state && _rate > 0 ? double(_state->heard.load(std::memory_order_relaxed)) / _rate : 0;
+}
+
+- (BOOL)isPaused {
+  return _paused.load();
+}
+
 - (void)deviceAdded {
-  if (!_paused.load()) preferInterface();  // 튜너가 쓰는 동안에는 건드리지 않음
+  if (!_paused.load()) preferInterface();
 }
 
 - (void)markInterrupted {
@@ -832,11 +870,21 @@ NSString *auStatePath(NSString *ident) {
 }
 
 - (void)keepAlive {
-  if (_paused.load() || _interrupted.load() || [self healthy]) return;
-  [self wake:nil];
+  if (_paused.load() || [self healthy]) return;
+  // 전화·알람이 끝났다고 안 알려 줄 때가 있음 → 3초마다 한 번씩 다시 켜 봄 (통화 중이면 iOS가 거절할 뿐 해가 없음)
+  if (_interrupted.load() && ++_retry % 6 != 0) return;
+  if ([self wake:nil]) _interrupted.store(false);
 }
 
 - (BOOL)wake:(NSError **)error {
+  NSError *err = nil;
+  const BOOL ok = [self wakeUp:&err];
+  if (err) [self note:[NSString stringWithFormat:@"%@ %ld", err.domain, (long)err.code]];
+  if (error) *error = err;
+  return ok;
+}
+
+- (BOOL)wakeUp:(NSError **)error {
   @synchronized(self) {
     if (_stopped || !_started || _paused.load()) return NO;
     if ([self healthy]) return YES;
@@ -975,6 +1023,19 @@ NSString *auStatePath(NSString *ident) {
     @"auOut" : @(auOut),
     @"auError" : @(auError),
   };
+}
+
+- (void)setTap:(BOOL)on {
+  if (_state) _state->tap.set(on);
+}
+
+- (NSData *)readTap {
+  const size_t n = _state ? _state->tap.available() : 0;
+  NSMutableData *data = [NSMutableData dataWithLength:(n + 1) * sizeof(float)];
+  float *p = static_cast<float *>(data.mutableBytes);
+  p[0] = float(_rate);
+  if (n > 0) _state->tap.read(p + 1, n);
+  return data;
 }
 
 - (void)restoreSession {

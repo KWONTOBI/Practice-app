@@ -930,5 +930,5 @@ export const nl: Dict = {
   '이 이펙트에서 소리가 나오지 않아요. 이펙트 앱을 따로 한 번 열어서 톤과 로그인을 확인하고, 앱을 완전히 끈 다음 여기서 다시 불러와 주세요.': 'Er komt geen geluid uit dit effect. Open de effect-app een keer apart, controleer de sound en of je bent ingelogd, sluit die app helemaal af en laad het effect hier opnieuw.',
   '끄면 효과를 거치지 않은 소리로 녹음돼요.': 'Als dit uit staat, wordt zonder effecten opgenomen.',
   'Rig 소리 켜짐': 'Rig-geluid aan',
-  '튜너가 듣는 동안 Rig 소리는 잠깐 멈춰요. 끄면 다시 나요.': 'Het Rig-geluid pauzeert zolang de stemmer luistert. Het komt terug als je de stemmer uitzet.',
+  '다른 앱을 보는 동안 소리가 {n}초쯤 끊겼어요. 전화나 알람 때문일 수 있어요. 자꾸 그러면 이 화면을 캡처해서 문의하기로 보내 주세요.': 'Het geluid viel ongeveer {n} seconden weg terwijl je een andere app gebruikte. Dat kan door een oproep of wekker komen. Blijft het gebeuren, maak dan een schermafbeelding en stuur die via ‘Contact’.',
 };

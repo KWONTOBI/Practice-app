@@ -2,7 +2,7 @@
 // NAM은 휴대폰과 같은 C++ 엔진을 wasm으로 (namEngine.ts), 나머지는 브라우저 기능으로. 휴대폰·태블릿은 live.ts
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
-import type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
+import type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
 import { MicDenied, OVERLOAD_CPU, type RigSettings } from './rig';
 import { checkNam, createNamNode, namAvailable, type NamNode } from './namEngine';
@@ -16,7 +16,7 @@ export const TONE_SUPPORTED = true;
 export const NAM_SUPPORTED = namAvailable();
 /** 외부 이펙트(AUv3)는 아이폰·아이패드만 */
 export const AU_SUPPORTED = false;
-export type { AuInfo, AuLoad, AuView, Meter, NamLoad, Route };
+export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
@@ -88,6 +88,9 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
     return { ok: false, reason: 'notNam' };
   }
 }
+
+/** 웹에는 빌드 번호가 없음 */
+export const appVersion = (): string | null => null;
 
 export async function listAudioUnits(): Promise<AuInfo[]> {
   return [];

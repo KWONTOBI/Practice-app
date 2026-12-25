@@ -1,7 +1,8 @@
 // 안드로이드 Rig 부품(RigIo.hpp) 테스트 (컴퓨터에서 실행): modules/practice-tone/test/run.sh
 // 1) 채널 고르기 2) 내 소리 듣기 통: 박자가 어긋나도·장치 시계가 달라도 끊기지 않고 지연이 늘지 않는지
-// 3) wav 읽기 (모든 비트 수, 깨진 파일) 4) 샘플레이트 바꾸기
+// 3) wav 읽기 (모든 비트 수, 깨진 파일) 4) 샘플레이트 바꾸기 5) 튜너가 나눠 듣는 통(InputTap)
 #include "../android/src/main/cpp/RigIo.hpp"
+#include "../ios/cpp/InputTap.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -180,6 +181,53 @@ static void testResample() {
   CHECK(m < 1e-3, "높은 소리가 샘 %g", m);
 }
 
+static void testTap() {
+  InputTap tap;
+  std::vector<float> in(1000), out(InputTap::kFrames + 10);
+  float next = 0;
+  auto push = [&] { for (auto& v : in) v = next++; tap.push(in.data(), int(in.size())); };
+  push();
+  CHECK(tap.available() == 0 && tap.read(out.data(), 10) == 0, "꺼져 있으면 안 쌓임");
+  tap.set(true);
+  push();
+  CHECK(tap.read(out.data(), 300) == 300 && out[0] == 1000 && out[299] == 1299, "켠 뒤의 소리만 차례로 %f", out[0]);
+  CHECK(tap.read(out.data(), out.size()) == 700 && out[699] == 1999, "나머지");
+  for (int i = 0; i < 100; i++) push();  // 아무도 안 읽음 → 넘치면 새 것을 버리고, 읽으면 다시 이어짐
+  CHECK(tap.read(out.data(), out.size()) == InputTap::kFrames && out[0] == 2000, "가득 참");
+  push();
+  CHECK(tap.read(out.data(), out.size()) == 1000 && out[999] == next - 1, "다시 이어짐");
+  push();
+  tap.set(false);
+  CHECK(tap.available() == 0, "끔");
+  tap.set(true);
+  CHECK(tap.available() == 0, "다시 켜면 옛 소리는 없음");
+
+  // 두 스레드에서 동시에: 빠지거나 섞이는 소리가 없어야 함
+  InputTap t2;
+  t2.set(true);
+  std::atomic<bool> done{false};
+  constexpr int kTotal = 300000;
+  std::thread w([&] {
+    std::vector<float> b(256);
+    for (int i = 0; i < kTotal;) {
+      while (t2.available() > InputTap::kFrames - 1000) std::this_thread::yield();
+      for (auto& v : b) v = float(i++);
+      t2.push(b.data(), 256);
+    }
+    done = true;
+  });
+  float want = 0;
+  bool good = true;
+  for (;;) {
+    const bool last = done;
+    const size_t m = t2.read(out.data(), 777);
+    for (size_t i = 0; i < m; i++) good = good && out[i] == want++;
+    if (last && !m) break;
+  }
+  w.join();
+  CHECK(good && want >= kTotal, "두 스레드 %f", want);
+}
+
 int main() {
   dir = (std::filesystem::temp_directory_path() / ("rigio" + std::to_string(std::random_device{}()))).string();
   std::filesystem::create_directories(dir);
@@ -187,7 +235,8 @@ int main() {
   testRing();
   testWav();
   testResample();
+  testTap();
   std::filesystem::remove_all(dir);
-  std::printf(failures ? "RigIo 실패 %d개\n" : "ok  RigIo: 채널 고르기·내 소리 듣기 통·wav 읽기·샘플레이트 바꾸기\n", failures);
+  std::printf(failures ? "RigIo 실패 %d개\n" : "ok  RigIo: 채널 고르기·내 소리 듣기 통·wav 읽기·샘플레이트 바꾸기·튜너 통\n", failures);
   return failures ? 1 : 0;
 }

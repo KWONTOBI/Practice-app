@@ -16,7 +16,7 @@ import { centsBetween, clampA4, freqToMidi, IN_TUNE_CENTS, midiToFreq, nearestNo
 import {
   closestString, DEFAULT_TUNER, findTuning, INSTRUMENTS, parseTuner, TunerMode, TunerSettings, tuningMidis, tuningsFor,
 } from '../tuner/tunings';
-import { useMic } from '../tuner/useMic';
+import { useMic, type MicListener } from '../tuner/useMic';
 import { loadSetting, saveSetting, TOOL_KEYS } from '../storage';
 import { useI18n } from '../i18n/I18nProvider';
 import { msg, type Translate } from '../i18n/fill';
@@ -34,7 +34,7 @@ export function TunerScreen({ active }: { active: boolean }) {
   const { showDialog, dialogView } = useDialog();
   const refPlayer = useAudioPlayer(null, KEEP_ALIVE);
   const { t } = useI18n();
-  const { host: rigHost, phase: rigPhase } = useRig();
+  const { host: rigHost, phase: rigPhase, route: rigRoute } = useRig();
 
   const tuning = cfg.instrument === 'chromatic' ? undefined : findTuning(cfg.instrument, cfg.tuningId);
   const midis = tuning ? tuningMidis(tuning) : [];
@@ -92,7 +92,18 @@ export function TunerScreen({ active }: { active: boolean }) {
     }
   }, []);
 
-  const { listening, start: startMic, stop: stopMic, input } = useMic(onSamples);
+  // 폰은 마이크를 한 곳에서만 쓸 수 있음 → 🎸 Rig가 켜져 있으면 Rig가 받은 생소리를 나눠 들어서 Rig 소리가 안 멈춤.
+  // 나눠 들을 수 없을 때(Rig 꺼짐)만 마이크를 직접 켜고, 그동안 Rig는 쉼
+  const rigWasOn = useRef(false); // 듣기 시작할 때 Rig가 켜져 있었는지
+  const source = useCallback(async (deliver: MicListener) => {
+    await rigHost.release('tuner', 300);
+    const off = await rigHost.tap(deliver);
+    if (!off) await rigHost.hold('tuner');
+    rigWasOn.current = rigHost.getState().phase === 'on';
+    return off;
+  }, [rigHost]);
+  const { listening, start: startMic, stop: stopMic, input, shared } = useMic(onSamples, source);
+  const inputName = (shared ? rigRoute?.input.name : input?.name) || '🎤';
 
   // 기준음이 끝나면 마이크를 다시 켜기 위한 타이머
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -102,7 +113,7 @@ export function TunerScreen({ active }: { active: boolean }) {
   };
   useEffect(() => cancelResume, []);
 
-  // 폰은 마이크를 한 곳에서만 쓸 수 있어서, 튜너가 듣는 동안만 🎸 Rig 소리를 잠깐 멈춤 (끝나면 저절로 다시 남)
+  // 튜너가 마이크를 직접 쓰느라 🎸 Rig를 쉬게 했으면 다시 켬
   const giveBack = useCallback(() => { rigHost.release('tuner', 300); }, [rigHost]);
 
   // 다른 탭으로 가면 마이크를 끔 (배터리·개인정보)
@@ -113,19 +124,27 @@ export function TunerScreen({ active }: { active: boolean }) {
     giveBack();
   }, [active, listening, stopMic, giveBack]);
 
+  const beginNo = useRef(0);
   const beginListening = async () => {
     ring.current.clear();
     smoother.current.reset();
     setLevel(0);
-    if (Platform.OS !== 'web') await rigHost.hold('tuner');
+    const no = ++beginNo.current;
     const r = await startMic();
-    if (r !== 'ok') giveBack();
+    if (r !== 'ok' && no === beginNo.current) giveBack();
     return r;
   };
 
   // 다른 앱으로 가면 튜너 마이크를 끄고(그동안 🎸 Rig 소리는 다시 남), 돌아오면 다시 들음
   const begin = useRef(beginListening);
   useEffect(() => { begin.current = beginListening; });
+  // 듣는 중에 🎸 Rig를 켜거나 끄면 듣는 곳(Rig / 마이크)을 바꿔서 다시 들음
+  useEffect(() => {
+    if (Platform.OS === 'web' || !listening || rigPhase === 'starting' || (rigPhase === 'on') === rigWasOn.current) return;
+    rigWasOn.current = rigPhase === 'on';
+    stopMic();
+    begin.current();
+  }, [listening, rigPhase, stopMic]);
   const again = useRef(false);
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -138,7 +157,7 @@ export function TunerScreen({ active }: { active: boolean }) {
       }
       if (st === 'active' && again.current) {
         again.current = false;
-        begin.current();
+        rigHost.setAway(false).then(() => begin.current()); // Rig가 쉬고 있었으면 먼저 깨움
       }
     });
     return () => sub.remove();
@@ -261,15 +280,14 @@ export function TunerScreen({ active }: { active: boolean }) {
             </View>
           )}
           {listening && (
-            <View style={s.inputRow} accessible accessibilityLabel={`${t('입력: {name}', { name: input?.name ?? '🎤' })}, ${t('입력 소리')} ${Math.round(levelBar(level) * 100)}%`}>
-              <CText style={s.inputName} numberOfLines={1}>🎙️ {t('입력: {name}', { name: input?.name ?? '🎤' })}</CText>
+            <View style={s.inputRow} accessible accessibilityLabel={`${t('입력: {name}', { name: inputName })}, ${t('입력 소리')} ${Math.round(levelBar(level) * 100)}%`}>
+              <CText style={s.inputName} numberOfLines={1}>🎙️ {t('입력: {name}', { name: inputName })}</CText>
               <View style={s.levelBox}>
                 <View style={[s.levelFill, { width: `${Math.round(levelBar(level) * 100)}%` }]} />
               </View>
             </View>
           )}
           {listening && Platform.OS === 'web' && <CText style={s.tip}>{t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.')}</CText>}
-          {listening && Platform.OS !== 'web' && rigPhase === 'on' && <CText style={s.tip}>🎸 {t('튜너가 듣는 동안 Rig 소리는 잠깐 멈춰요. 끄면 다시 나요.')}</CText>}
           <CButton label={listening ? `■ ${t('그만 듣기')}` : `🎤 ${t('듣기 시작')}`} color={listening ? colors.pink : colors.green}
             onPress={toggleMic} style={{ marginTop: 12 }} />
           <CText style={[s.tip, { marginTop: 8 }]}>🔌 {t('오디오 인터페이스는 🎤 누르기 전에 꽂아 두면 그쪽 소리로 들어요. 악기를 2번 입력에 꽂아도 알아서 찾아요.')}</CText>

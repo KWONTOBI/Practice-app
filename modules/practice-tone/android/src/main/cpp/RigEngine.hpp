@@ -13,6 +13,7 @@
 #include <string>
 
 #include "AacWriter.hpp"
+#include "InputTap.hpp"
 #include "RigDsp.hpp"
 #include "RigIo.hpp"
 
@@ -58,6 +59,8 @@ class RigEngine {
   bool recordClipped() const { return recClip_.load(); }
   bool takeClip() { return uiClip_.exchange(false); }
   const ChannelPicker& picker() const { return picker_; }
+  /** 🎤 튜너가 나눠 듣는 생소리 */
+  InputTap& tap() { return tap_; }
   int inputDevice() const { return inputId_.load(); }
   int outputDevice() const { return outputId_.load(); }
 
@@ -88,6 +91,7 @@ class RigEngine {
   RigCore core_{double(kRate)};
   ChannelPicker picker_;
   MonitorRing ring_;
+  InputTap tap_;
   std::vector<float> mono_ = std::vector<float>(kChunk, 0.f);
   std::vector<float> L_ = std::vector<float>(kChunk, 0.f);
   std::vector<float> R_ = std::vector<float>(kChunk, 0.f);

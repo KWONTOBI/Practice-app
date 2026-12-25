@@ -477,14 +477,14 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
-                  <CButton small label={streak > 0 ? `🔥 ${t('{n}일 연속', { n: streak })}` : `📅 ${t('연습 기록')}`}
+                  <CButton small style={s.topBtn} label={streak > 0 ? `🔥 ${t('{n}일 연속', { n: streak })}` : `📅 ${t('연습 기록')}`}
                     accessibilityLabel={t('연습 기록 보기')} onPress={() => setRecordOpen(true)} color={streak > 0 ? colors.yellow : colors.card} shape={2} />
-                  <CButton small label={`📖 ${t('도장 앨범')}`} onPress={() => setAlbumOpen(true)} color={colors.card} />
-                  {SHARING_ENABLED && <CButton small label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
+                  <CButton small style={s.topBtn} label={`📖 ${t('도장 앨범')}`} onPress={() => setAlbumOpen(true)} color={colors.card} />
+                  {SHARING_ENABLED && <CButton small style={s.topBtn} label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
                     accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
-                  {TONE_SUPPORTED && <CButton small label={`🎸 Rig${rigPhase === 'on' ? ' 🔊' : ''}`} accessibilityLabel={rigPhase === 'on' ? t('Rig 소리 켜짐') : 'Rig'}
+                  {TONE_SUPPORTED && <CButton small style={s.topBtn} label={rigPhase === 'on' ? '🔊 Rig' : '🎸 Rig'} accessibilityLabel={rigPhase === 'on' ? t('Rig 소리 켜짐') : 'Rig'}
                     onPress={() => setRigOpen(true)} color={rigPhase === 'on' ? colors.sky : colors.card} />}
-                  <CButton small label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
+                  <CButton small style={s.topBtn} label="⚙️" accessibilityLabel={t('설정')} onPress={() => setSettingsOpen(true)} color={colors.card} shape={3} />
                 </View>
                 <CText bold style={s.h1}>🎵 {t('오늘의 연습 목표')}</CText>
                 <CText style={s.sub}>
@@ -545,7 +545,8 @@ const s = StyleSheet.create({
   // alignSelf: 글자 길이만큼만 기울여야 넓은 화면에서 아래 줄과 겹치지 않음
   h1: { fontSize: 36, lineHeight: 40, transform: [{ rotate: '-1.5deg' }], marginBottom: 2, alignSelf: 'flex-start' },
   // 긴 닉네임이면 다음 줄로 넘어감 (연습 기록 버튼이 화면 밖으로 밀려나지 않게)
-  topRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 2 },
+  topRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, marginBottom: 2 },
+  topBtn: { paddingHorizontal: 7, minWidth: 40 }, // 작은 아이폰에서도 ⚙️까지 한 줄에
   sub: { fontSize: 18, color: colors.inkSoft, marginBottom: 14 },
   section: { fontSize: 24, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.inkSoft, marginTop: 20, fontSize: 20, lineHeight: 26 },

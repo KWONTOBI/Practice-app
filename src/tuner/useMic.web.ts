@@ -6,12 +6,14 @@ import { cleanName } from '../audio/inputChoice';
 import { openMic } from '../audio/webInput';
 
 export type MicListener = (samples: Float32Array, sampleRate: number) => void;
-export type MicStartResult = 'ok' | 'denied' | 'error';
+export type MicStartResult = 'ok' | 'denied' | 'error' | 'stopped';
+export type MicSource = (deliver: MicListener) => Promise<(() => void) | null>;
 export type MicInput = { uid: string; name: string };
 
 type Live = { ctx: AudioContext; media: MediaStream; node: ScriptProcessorNode };
 
-export function useMic(onSamples: MicListener) {
+// 브라우저는 마이크를 여러 곳에서 같이 쓸 수 있어서 source(Rig에서 나눠 듣기)는 필요 없음
+export function useMic(onSamples: MicListener, _source?: MicSource) {
   const [listening, setListening] = useState(false);
   const [input, setInput] = useState<MicInput | null>(null);
   const live = useRef<Live | null>(null);
@@ -63,5 +65,5 @@ export function useMic(onSamples: MicListener) {
   }, []);
 
   useEffect(() => stop, [stop]);
-  return { listening, start, stop, input };
+  return { listening, start, stop, input, shared: false };
 }

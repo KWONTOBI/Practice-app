@@ -1,6 +1,7 @@
 // 마이크(또는 오디오 인터페이스) 소리를 실시간으로 받기 (휴대폰용). 웹은 useMic.web.ts가 대신 쓰임.
 // - 오디오 인터페이스: 채널 2개로 받아서 소리가 들어오는 쪽(1번/2번 입력)을 자동으로 고름
 // - 듣는 중에 인터페이스·이어폰을 꽂거나 빼면 아이폰이 소리 흐름을 멈춤 → 알아채고 다시 켬
+// - 🎸 Rig가 켜져 있으면 마이크를 따로 켜지 않고 Rig가 받은 생소리를 나눠 들음 (source) → Rig 소리가 안 끊김
 // - 지금 어떤 입력(내장 마이크 / 인터페이스 이름)으로 듣는지 알려줌
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -10,17 +11,28 @@ import { createChannelPicker } from './channels';
 import { PLAY_MODE, RECORD_MODE, setMode } from '../audio/session';
 
 export type MicListener = (samples: Float32Array, sampleRate: number) => void;
-export type MicStartResult = 'ok' | 'denied' | 'error';
+export type MicStartResult = 'ok' | 'denied' | 'error' | 'stopped';
+/** 소리를 나눠 줄 곳 (Rig). 돌려준 함수를 부르면 그만. 나눠 줄 수 없으면 null → 마이크를 직접 켬 */
+export type MicSource = (deliver: MicListener) => Promise<(() => void) | null>;
 export type MicInput = { uid: string; name: string };
 
 const CHECK_MS = 1000;
 const STALL_MS = 2500; // 이만큼 소리 조각이 안 오면 멈춘 것으로 보고 다시 켬
 
-export function useMic(onSamples: MicListener) {
+export function useMic(onSamples: MicListener, source?: MicSource) {
   const picker = useRef(createChannelPicker());
   const lastBufAt = useRef(0);
   const cb = useRef(onSamples);
-  useEffect(() => { cb.current = onSamples; });
+  const src = useRef(source);
+  useEffect(() => { cb.current = onSamples; src.current = source; });
+  /** 나눠 듣는 중이면 그만두는 함수 */
+  const untap = useRef<(() => void) | null>(null);
+  const [shared, setShared] = useState(false);
+  const startNo = useRef(0);
+  const closeTap = useCallback(() => {
+    untap.current?.();
+    untap.current = null;
+  }, []);
 
   const onBuffer = useCallback((b: AudioStreamBuffer) => {
     lastBufAt.current = Date.now();
@@ -82,6 +94,16 @@ export function useMic(onSamples: MicListener) {
     if (!perm.granted) return 'denied';
     try {
       want.current = true;
+      closeTap();
+      const no = ++startNo.current;
+      const off = (await src.current?.((x, sr) => cb.current(x, sr))) ?? null;
+      if (!want.current || no !== startNo.current) { off?.(); return 'stopped'; } // 켜는 사이에 화면을 떠났거나 다시 누름
+      setShared(!!off);
+      if (off) {
+        untap.current = off;
+        setOn(true);
+        return 'ok';
+      }
       await open();
       setOn(true);
       readInputs();
@@ -91,19 +113,20 @@ export function useMic(onSamples: MicListener) {
       closeStreams();
       return 'error';
     }
-  }, [open, readInputs, closeStreams]);
+  }, [open, readInputs, closeStreams, closeTap]);
 
   const stop = useCallback(() => {
     want.current = false;
     setOn(false);
+    if (untap.current) { closeTap(); return; } // 마이크를 직접 켠 적이 없음
     closeStreams();
     setMode(PLAY_MODE).catch(() => {});
-  }, [closeStreams]);
+  }, [closeStreams, closeTap]);
 
   // 듣는 동안 1초마다 점검: 입력 장치가 바뀌었거나 소리가 끊겼으면 다시 켬
   const inputUid = useRef<string | null>(null);
   useEffect(() => {
-    if (!on) { inputUid.current = null; return; }
+    if (!on || shared) { inputUid.current = null; return; }
     const id = setInterval(async () => {
       const cur = await readInputs();
       const changed = cur && inputUid.current !== null && cur.uid !== inputUid.current;
@@ -111,9 +134,9 @@ export function useMic(onSamples: MicListener) {
       if (changed || Date.now() - lastBufAt.current > STALL_MS) restart();
     }, CHECK_MS);
     return () => clearInterval(id);
-  }, [on, readInputs, restart]);
+  }, [on, shared, readInputs, restart]);
 
-  useEffect(() => () => { want.current = false; }, []);
+  useEffect(() => () => { want.current = false; closeTap(); }, [closeTap]);
 
-  return { listening: on, start, stop, input };
+  return { listening: on, start, stop, input, shared };
 }

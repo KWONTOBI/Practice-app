@@ -97,6 +97,7 @@ void RigEngine::receive(const float* in, int stride, int frames) {
   for (int done = 0; done < frames;) {
     const int n = std::min(frames - done, kChunk);
     picker_.pick(in + size_t(done) * size_t(stride), stride, n, mono_.data());
+    tap_.push(mono_.data(), n);
     core_.process(mono_.data(), L_.data(), R_.data(), n);
     if (core_.takeClip()) {
       uiClip_.store(true);

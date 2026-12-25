@@ -3,6 +3,7 @@
 #include <jni.h>
 
 #include <string>
+#include <vector>
 
 #include "RigEngine.hpp"
 
@@ -119,6 +120,19 @@ JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {
   const jdouble v[] = {peak, rms, eng(h)->takeClip() ? 1.0 : 0.0, double(eng(h)->picker().chosen()), double(eng(h)->picker().channels())};
   jdoubleArray arr = env->NewDoubleArray(5);
   env->SetDoubleArrayRegion(arr, 0, 5, v);
+  return arr;
+}
+
+JNIEXPORT void FN(nativeTap)(JNIEnv*, jclass, jlong h, jboolean on) { eng(h)->tap().set(on == JNI_TRUE); }
+
+/** 튜너가 나눠 듣는 소리: float32 [샘플레이트, 소리…] */
+JNIEXPORT jbyteArray FN(nativeReadTap)(JNIEnv* env, jclass, jlong h) {
+  std::vector<float> v(eng(h)->tap().available() + 1);
+  v[0] = float(RigEngine::kRate);
+  eng(h)->tap().read(v.data() + 1, v.size() - 1);
+  const jsize bytes = jsize(v.size() * sizeof(float));
+  jbyteArray arr = env->NewByteArray(bytes);
+  if (arr) env->SetByteArrayRegion(arr, 0, bytes, reinterpret_cast<const jbyte*>(v.data()));
   return arr;
 }
 

@@ -14,12 +14,14 @@ import { useI18n } from '../i18n/I18nProvider';
 import { LangChoice, LANGUAGES, languageName } from '../i18n/languages';
 import { shiftReminderTime, type Reminder } from '../practice';
 import { REMINDERS_SUPPORTED } from '../reminders';
+import { appVersion } from '../tone/live';
 
 // 빨리 고르는 알림 시각 (시, 분). 그 밖의 시각은 시·분 +/− 버튼으로
 const REMINDER_TIMES: [number, number][] = [[7, 0], [12, 0], [18, 0], [20, 0], [21, 0], [22, 0]];
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
 export const APP_NAME = 'Practice and peace';
+const VERSION = appVersion();
 
 export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, onReminderChange, ink, onInkChange, backup }: {
   visible: boolean; onClose: () => void; onShowOnboarding: () => void; reminder: Reminder; onReminderChange: (r: Reminder) => void;
@@ -145,7 +147,8 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           <CButton small label={t('오픈소스 라이선스')} onPress={() => setLicenses(true)} color={colors.card} />
         </View>
       </CrayonBox>
-      <CText style={s.about}>{APP_NAME}</CText>
+      {/* 문의·시험할 때 어느 빌드인지 알 수 있게 버전 (빌드 번호) */}
+      <CText style={s.about}>{APP_NAME}{VERSION ? `  ${VERSION}` : ''}</CText>
     </Sheet>
   );
 }

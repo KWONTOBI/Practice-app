@@ -7,7 +7,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
-import { AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad, type Route } from '../tone/live';
+import { AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -31,7 +31,7 @@ export function RigSheet({ visible, onClose, busy }: {
   const { t } = useI18n();
   const { showDialog: notify, dialogView } = useDialog();
   const { lib } = useLibrary();
-  const { rig, setRig: onChange, phase, route, report, auBusy, auSilent, turnOn, turnOff, host } = useRig();
+  const { rig, setRig: onChange, phase, route, report, auBusy, auSilent, cut, turnOn, turnOff, host } = useRig();
   const active = phase === 'on';
   const starting = phase === 'starting';
   const [meterRaw, setMeter] = useState<{
@@ -228,6 +228,12 @@ export function RigSheet({ visible, onClose, busy }: {
       <CText style={s.small}>{t('켜 두면 이 창을 닫아도, 다른 앱을 보는 동안에도 내 연주 소리가 계속 나요.')}</CText>
       {!WEB && <CText style={s.small}>{t('다른 앱을 보는 동안 30분 넘게 조용하면 배터리를 아끼려고 쉬어요. 이 앱으로 돌아오면 다시 나요.')}</CText>}
       {busy && <CText style={s.small}>{t('녹음 중에는 켜거나 끌 수 없어요.')}</CText>}
+      {active && cut && (
+        <>
+          <CText style={s.warn} accessibilityLiveRegion="polite">⚠️ {t('다른 앱을 보는 동안 소리가 {n}초쯤 끊겼어요. 전화나 알람 때문일 수 있어요. 자꾸 그러면 이 화면을 캡처해서 문의하기로 보내 주세요.', { n: Math.round(cut.away - cut.heard) })}</CText>
+          <CText style={s.small}>{`(${t('자세히')}: away ${Math.round(cut.away)}, heard ${Math.round(cut.heard)}, gap ${Math.round(cut.gap)}, ${cut.problem || 'no error'})`}</CText>
+        </>
+      )}
       {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
 
       {/* ---------- 입력 */}

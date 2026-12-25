@@ -98,6 +98,18 @@ class PracticeToneModule : Module() {
       apply()
     }
 
+    // 🎤 튜너가 Rig의 생소리를 같이 듣기: 켜고(tapInput) 자주 꺼내 감(readInput = float32 [샘플레이트, 소리…])
+    Function("tapInput") { on: Boolean -> engine?.tap(on) }
+    Function("readInput") { engine?.readTap() ?: ByteArray(4) }
+
+    /** 앱 버전 (빌드 번호) */
+    Function("appVersion") {
+      val c = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val p = c.packageManager.getPackageInfo(c.packageName, 0)
+      @Suppress("DEPRECATION")
+      "${p.versionName} (${p.versionCode})"
+    }
+
     // 🔌 AUv3는 애플에만 있음 (화면에서도 이 칸은 안 보임)
     AsyncFunction("listAudioUnits") { emptyList<Map<String, Any>>() }
     AsyncFunction("loadAu") { id: String? ->

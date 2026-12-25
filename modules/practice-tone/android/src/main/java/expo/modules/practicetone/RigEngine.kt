@@ -49,6 +49,11 @@ class RigEngine {
     mapOf("peak" to v[0], "rms" to v[1], "clip" to (v[2] != 0.0), "channel" to v[3].toInt(), "channels" to v[4].toInt())
   }
 
+  /** 🎤 튜너가 생소리를 나눠 듣기 */
+  fun tap(on: Boolean) = use(Unit) { nativeTap(it, on) }
+
+  fun readTap(): ByteArray = use(ByteArray(4)) { nativeReadTap(it) }
+
   fun status(): Status = use(Status()) {
     val v = nativeStatus(it)
     Status(v[0] != 0, v[1] != 0, v[2] != 0, v[3], v[4])
@@ -106,6 +111,8 @@ class RigEngine {
     @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean
     @JvmStatic private external fun nativeFinishRecording(h: Long): Boolean
     @JvmStatic private external fun nativeStop(h: Long)
+    @JvmStatic private external fun nativeTap(h: Long, on: Boolean)
+    @JvmStatic private external fun nativeReadTap(h: Long): ByteArray
     @JvmStatic private external fun nativeMeter(h: Long): DoubleArray
     @JvmStatic private external fun nativeStatus(h: Long): IntArray
   }

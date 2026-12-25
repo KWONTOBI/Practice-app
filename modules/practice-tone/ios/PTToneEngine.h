@@ -59,7 +59,7 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 
 /// 입력·이어폰 켜기
 - (BOOL)startAndReturnError:(NSError **)error NS_SWIFT_NAME(start());
-/// 잠깐 멈춤 (튜너를 쓸 때, 다른 앱을 보는 동안 오래 조용할 때). 불러온 NAM·IR·AUv3 효과는 그대로 둠
+/// 잠깐 멈춤 (다른 앱을 보는 동안 오래 조용할 때). 불러온 NAM·IR·AUv3 효과는 그대로 둠
 - (void)pause;
 /// 다시 이어 감 (멈춘 적이 없어도 불러도 됨: 멈춰 있으면 다시 켬)
 - (BOOL)resumeAndReturnError:(NSError **)error NS_SWIFT_NAME(resume());
@@ -75,6 +75,19 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 /// 지난번 물어본 뒤의 입력 크기. @{ @"peak": 0~1, @"rms": 0~1, @"clip": 출력이 너무 컸는지, @"channel": 쓰는 채널(0부터), @"channels": 입력 채널 수,
 ///   @"auDead": AUv3 효과 앱이 멈췄는지, @"auIn"·@"auOut": 효과에 들어간·나온 소리 크기, @"auError": 효과의 마지막 오류 번호 (0 = 없음) }
 - (NSDictionary<NSString *, id> *)takeMeter;
+/// 🎤 튜너: 효과를 거치기 전 소리를 나눠 줌 (켜면 쌓기 시작). Rig 소리는 그대로 남
+- (void)setTap:(BOOL)on NS_SWIFT_NAME(setTap(_:));
+/// 쌓인 소리 꺼내기: float32 [샘플레이트, 소리…]. 한 스레드에서만 (setTap도 같은 스레드에서)
+- (NSData *)readTap;
+
+/// 켠 뒤로 지금까지 받은 소리 길이(초). 다른 앱을 보는 동안 끊겼는지 확인하는 데 씀
+@property(nonatomic, readonly) double heardSeconds;
+/// 마지막으로 소리가 멈춘 까닭 (영어, 원인 찾기용). 없으면 빈 글자
+@property(nonatomic, readonly, copy) NSString *lastProblem;
+- (void)clearProblem;
+/// 오래 조용해서 일부러 멈춰 둔 상태인지
+@property(nonatomic, readonly) BOOL isPaused;
+
 /// 녹음 파일 마무리 + 엔진 끄기 + 오디오 세션 되돌리기
 - (void)stop;
 

@@ -14,6 +14,7 @@ typedef signed char BOOL;
 #define NS_ASSUME_NONNULL_BEGIN _Pragma("clang assume_nonnull begin")
 #define NS_ASSUME_NONNULL_END _Pragma("clang assume_nonnull end")
 #define NS_SWIFT_NAME(x)
+#define NS_RETURNS_INNER_POINTER __attribute__((objc_returns_inner_pointer))
 #define NS_ENUM(T, N) enum N : T N; enum N : T
 #define NS_OPTIONS(T, N) T N; enum : T
 typedef int32_t OSStatus;
@@ -105,10 +106,16 @@ __attribute__((objc_root_class))
 - (BOOL)writeToFile:(NSString *)path atomically:(BOOL)a;
 @property(readonly) NSUInteger length;
 @end
+@interface NSMutableData : NSData
++ (nullable instancetype)dataWithLength:(NSUInteger)length;
+@property(readonly) void *mutableBytes NS_RETURNS_INNER_POINTER;
+@end
 
 @interface NSError : NSObject
 + (instancetype)errorWithDomain:(NSString *)domain code:(NSInteger)code userInfo:(nullable NSDictionary<NSString *, id> *)dict;
 @property(readonly, copy) NSString *localizedDescription;
+@property(readonly, copy) NSString *domain;
+@property(readonly) NSInteger code;
 @end
 extern NSString *const NSLocalizedDescriptionKey;
 

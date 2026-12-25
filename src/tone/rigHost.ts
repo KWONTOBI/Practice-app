@@ -2,8 +2,8 @@
 // 화면(RigSheet)이 닫혀도 엔진은 여기 있어서 소리가 계속 남.
 // 켜기·끄기·불러오기·녹음 준비가 겹치지 않게 모두 한 줄(queue)로 차례대로 함.
 // 화면·소리 장치와 상관없는 순수 로직 (엔진은 밖에서 넣어 줌). 테스트: node src/tone.test.ts
-import { AWAY_QUIET_MS, createSilentCheck, DEFAULT_RIG, MicDenied, QUIET_PEAK, speakerLoop, type RigSettings } from './rig.ts';
-import type { LoadReport, LiveHandlers, RigFiles, RigLive, Route, Meter, ToneTake, AuView, NamLoad, AuLoad } from './live';
+import { awayCut, AWAY_QUIET_MS, createSilentCheck, DEFAULT_RIG, MicDenied, QUIET_PEAK, speakerLoop, type RigSettings } from './rig.ts';
+import type { LoadReport, LiveHandlers, RigFiles, RigLive, Route, Meter, ToneTake, AuView, AwayInfo, NamLoad, AuLoad } from './live';
 
 export type StartResult = 'ok' | 'denied' | 'error';
 export type HostState = {
@@ -14,6 +14,8 @@ export type HostState = {
   auBusy: boolean;
   /** 이펙트에 소리는 들어가는데 나오는 소리가 없음 (까닭 찾기용 숫자와 함께) */
   auSilent: { input: number; error: number } | null;
+  /** 다른 앱을 보고 온 동안 소리가 끊겼음 (까닭 찾기용 숫자와 함께) */
+  cut: AwayInfo | null;
 };
 export type HostDeps = {
   start: (rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers) => Promise<{ live: RigLive; report: LoadReport }>;
@@ -27,7 +29,7 @@ export type HostDeps = {
   now?: () => number;
 };
 
-const OFF: HostState = { phase: 'off', route: null, report: {}, auBusy: false, auSilent: null };
+const OFF: HostState = { phase: 'off', route: null, report: {}, auBusy: false, auSilent: null, cut: null };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Loaded = { a: string; b: string; ir: string; au: string };
 const wants = (r: RigSettings): Loaded => ({
@@ -196,7 +198,7 @@ export function createRigHost(d: HostDeps) {
       await d.claim(false, true);
       patch(OFF);
     }),
-    /** 잠깐 멈춤 (튜너가 마이크를 쓸 때). 멈춘 까닭이 모두 풀려야 다시 소리가 남 */
+    /** 잠깐 멈춤 (Rig의 소리를 나눠 들을 수 없는 튜너가 마이크를 쓸 때). 멈춘 까닭이 모두 풀려야 다시 소리가 남 */
     hold,
     release: (why: string, afterMs = 0) => {
       if (!holds.delete(why)) return Promise.resolve();
@@ -215,9 +217,16 @@ export function createRigHost(d: HostDeps) {
         const was = paused;
         await setPaused();
         // 전화 같은 것이 소리를 가져갔다가 끝났다고 안 알려 줄 때가 있음 → 돌아왔을 때 확인해서 다시 켬
-        if (live && !was && !paused) await live.resume().catch(() => {});
+        if (!live || was || paused) return;
+        await live.resume().catch(() => {});
+        const info = live.awayInfo?.() ?? null;
+        const cut = awayCut(info) ? info : null;
+        if (cut || state.cut) patch({ cut });
       });
     },
+    /** 🎤 튜너가 Rig의 생소리를 같이 듣기 (Rig 소리는 안 멈춤). 꺼져 있거나 못 하는 빌드면 null */
+    tap: (cb: (samples: Float32Array, sampleRate: number) => void) =>
+      run(async (): Promise<(() => void) | null> => (live && !paused && live.tapInput ? live.tapInput(cb) : null)),
     /** 이펙트 앱 화면 띄우기. 닫을 때까지 기다리므로 줄에 세우지 않음 */
     showAuView: async (): Promise<AuView> => {
       await run(async () => {});
