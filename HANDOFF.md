@@ -331,6 +331,9 @@
   - ✅ 제출 전 조건 통과: 다른 앱·화면 잠금 때 Rig 소리가 남 (2026-12-25 사용자 확인)
   - 크로매틱 튜너로 바뀌어서 소개 글과 튜너 사진 6장도 새로 만듦 → **새 빌드를 올린 뒤** 제출 (예전 빌드로 내면 사진과 앱이 다름)
   - ❓ 주인이 정할 것: 유럽 거래자 여부(DSA), 중국 본토 빼기(추천)
+- [ ] **⏳ 1.0.0 앱스토어 심사 중 (2026-12-25 사용자가 제출, "1개의 항목 제출됨" 화면 확인)** — 결과는 사용자 이메일로 옴
+  - 통과 → 사용자가 App Store Connect에서 **이 버전 출시** 누르기(수동 출시) · 거절 → 이유 글을 받아 같이 고치기 (버전 1.0.0 그대로, 빌드만 새로)
+  - 심사 중에는 `store-text` 작업(소개 글 올리기)을 돌리지 않기
 - [x] **🍎 아이폰 빌드를 GitHub의 맥에서 무료로 (2026-12-25, 사용자 선택 "GitHub 무료 빌드 만들기")** — Expo 무료 빌드(한 달 15번)를 다 써서. `.github/workflows/ios-app.yml`
   - `testflight` 작업: 수동 실행(workflow_dispatch) 또는 `ios-*` 태그 → `eas build --local`(횟수를 안 씀) → `eas submit --path`. 서명 인증서·App Store Connect 열쇠는 Expo 서버에서 받아 씀. 저장소 비밀값 `EXPO_TOKEN`(Expo 로봇 사용자, Developer 역할) 필요. 넣는 방법은 `store/CHECKLIST.md` "새 빌드 올리기"
   - Claude가 시작하는 법: `gh api -X POST repos/KWONTOBI/Practice-app/actions/workflows/ios-app.yml/dispatches -f ref=claude/magical-bardeen-0cxqer` (사용자가 빌드해 달라고 할 때만)
