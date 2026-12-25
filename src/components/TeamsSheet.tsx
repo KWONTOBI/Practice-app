@@ -1,4 +1,4 @@
-// 🎺 팀 창 (🌏 함께 탭에서만 엶): 팀 만들기, 초대 코드로 들어가기, 내 팀 목록
+// 🎺 팀 창 (📣 응원 탭에서만 엶): 팀 만들기, 초대 코드로 들어가기, 내 팀 목록
 // - 팀을 누르면 같은 창 안에서 펼침: 초대 코드(팀장만), 팀원, 팀 나가기·지우기
 // - 확인 대화창은 이 창 안(overlay)에 띄움 (아이폰은 창 위에 창을 못 띄움)
 // 약속 문서: supabase/SHARING.md §C.5 친구·팀
@@ -121,7 +121,7 @@ function TeamDetail({ team, notify, onChanged, onGone }: {
     ]);
   };
   const confirmDelete = () => {
-    notify(t('팀을 지울까요?'), t('이 팀에 나눈 글은 쓴 사람만 볼 수 있게 바뀌어요.'), [
+    notify(t('팀을 지울까요?'), t('이 팀에 올린 글은 쓴 사람만 볼 수 있게 바뀌어요.'), [
       { text: t('취소'), style: 'cancel' },
       { text: t('팀 지우기'), style: 'destructive', onPress: () => {
         void run('team', () => deleteTeam(team.id)).then((ok) => { if (ok) onGone(); });

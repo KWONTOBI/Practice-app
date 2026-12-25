@@ -66,6 +66,6 @@ export async function createWithCleanup<T>(create: () => Promise<T>, cleanup: ()
         if (serverErrorCode(e2) !== 'rate_limited') throw e2;
       }
     }
-    throw new Error(msg('나누기는 하루에 10개까지예요. 내일 다시 해 주세요'));
+    throw new Error(msg('연습 올리기는 하루에 10개까지예요. 내일 다시 해 주세요'));
   }
 }

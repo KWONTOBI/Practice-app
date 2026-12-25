@@ -1,5 +1,5 @@
 // 화면 아래 탭 4개 (크레용 버튼 느낌). 추가 설치 없이 직접 만든 탭.
-// 1.1 나눔이 켜져 있으면 5번째 탭 🌏 함께가 붙음 (꺼져 있으면 1.0과 똑같이 4개)
+// 1.1 응원(공유)이 켜져 있으면 5번째 탭 📣 응원이 붙음 (꺼져 있으면 1.0과 똑같이 4개)
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CText } from './crayon';
 import { colors, crayonPalette, MAX_CONTENT_WIDTH, wobbly } from '../theme';
@@ -16,7 +16,7 @@ const BASE: { id: TabId; icon: string; label: Msg }[] = [
   { id: 'player', icon: '🎧', label: msg('플레이어') },
 ];
 export const TABS: { id: TabId; icon: string; label: Msg }[] = SHARING_ENABLED
-  ? [...BASE, { id: 'feed', icon: '🌏', label: msg('함께') }]
+  ? [...BASE, { id: 'feed', icon: '📣', label: msg('응원') }]
   : BASE;
 
 // 긴 탭 이름은 글씨를 줄임 (웹은 adjustsFontSizeToFit 가 안 돼서 직접 계산). 한중일 글자는 2칸으로 셈

@@ -250,7 +250,7 @@ for (const sec of [900.6, 901, 1200, 99999]) {
 assert.equal(MAX_DURATION_SEC, 900);
 // 1년보다 오래된 목표 (DATE-1): 폰의 오늘 - 365일까지 (서버는 UTC 오늘 - 366일 → 하루 여유)
 {
-  const OLD = '1년보다 오래된 목표는 나눌 수 없어요';
+  const OLD = '1년보다 오래된 목표는 올릴 수 없어요';
   assert.equal(canShareGoalDate('2025-12-22', '2026-12-22'), true, '딱 365일 전');
   assert.equal(canShareGoalDate('2025-12-21', '2026-12-22'), false, '366일 전');
   assert.equal(canShareGoalDate('2026-12-22', '2026-12-22'), true);
@@ -791,7 +791,7 @@ assert.equal(CONSENT_VERSION, 'guardian-1');
   assert.equal(await finishedAnyway(async () => { throw offline; }, 'g1', 'p2', offline), false, '물어보지도 못함');
 
   // 하루 한도 vs 주인 잃은 파일 (E2E-9)
-  const DAILY = '나누기는 하루에 10개까지예요. 내일 다시 해 주세요';
+  const DAILY = '연습 올리기는 하루에 10개까지예요. 내일 다시 해 주세요';
   assert.ok(KNOWN.has(DAILY));
   assert.equal(sharingErrorMessage(new Error(DAILY)), DAILY, '던진 문장이 그대로 보임');
   const tries = (...results: unknown[]) => {

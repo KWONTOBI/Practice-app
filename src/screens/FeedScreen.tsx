@@ -1,4 +1,4 @@
-// 🌏 함께 탭: 친구·팀·모두가 나눈 연습을 듣고 좋아요·싫어요.
+// 📣 응원 탭: 친구·팀·모두가 올린 연습을 듣고 좋아요·싫어요.
 // - 나눔 준비가 안 끝났으면 그 자리에 준비 단계(SharingGate)를 보여 줌
 // - 글은 메모리에만 (폰에 저장 안 함). 탭을 열 때마다 새로 불러오고, 내 빈 녹음 파일 정리(cleanupMyFiles)도 조용히 한 번
 // - 재생기는 하나만: ▶️ → 임시 재생 주소 → 재생. 오류면 새 주소로 한 번만 다시 (듣던 자리에서 이어서)
@@ -41,10 +41,10 @@ const SCOPES: { id: FeedScope; label: Msg }[] = [
   { id: 'mine', label: msg('내 글') },
 ];
 const EMPTY: Record<FeedScope, Msg> = {
-  all: msg('아직 올라온 연습이 없어요. 📒 목표에서 녹음하고 📤 나누기로 첫 연습을 올려 봐요! 🐣'),
+  all: msg('아직 올라온 연습이 없어요. 📒 목표에서 녹음하고 📣 응원받기로 첫 연습을 올려 봐요! 🐣'),
   friends: msg('친구를 추가하면 친구의 연습이 여기 보여요.'),
   team: msg('팀에 들어가면 팀 연습이 여기 보여요.'),
-  mine: msg('아직 나눈 연습이 없어요.'),
+  mine: msg('아직 올린 연습이 없어요.'),
 };
 const ALL_TEAMS = ''; // 팀 칩의 '전체' (내 팀 전부)
 // 글 하나만 다시 받을 때 쓰는 가장 큰 id: 목록 위치 (그 글의 시각, 이 id) 바로 앞 = 그 글부터
@@ -461,7 +461,7 @@ export function FeedScreen({ active }: { active: boolean }) {
 
   // ── 내 글: 나눔 그만하기 ──
   const stopSharing = (post: FeedPost) => {
-    showDialog(t('나눔을 그만할까요?'), t('서버에 올린 녹음과 받은 좋아요·싫어요가 지워져요. 폰의 목표와 녹음은 그대로예요.'), [
+    showDialog(t('응원을 그만 받을까요?'), t('서버에 올린 녹음과 받은 좋아요·싫어요가 지워져요. 폰의 목표와 녹음은 그대로예요.'), [
       { text: t('취소'), style: 'cancel' },
       {
         text: t('그만하기'), style: 'destructive', onPress: () => {
@@ -507,7 +507,7 @@ export function FeedScreen({ active }: { active: boolean }) {
       <CText style={s.contactText}>{t('🚩 신고·문의: {email}', { email: CONTACT_EMAIL })}</CText>
     </Pressable>
   );
-  const title = <CText bold style={s.h1} accessibilityRole="header">🌏 {t('함께')}</CText>;
+  const title = <CText bold style={s.h1} accessibilityRole="header">📣 {t('응원')}</CText>;
 
   // 나눔 준비가 안 끝났으면: 그 자리에 준비 단계 (SharingGate 는 스크롤이 없어서 감쌈)
   if (!ready) {

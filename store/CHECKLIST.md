@@ -78,7 +78,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 - 스토어용 빌드에서는 개발용 "로컬 네트워크" 문구가 자동으로 빠짐 (expo-dev-launcher의 빌드 단계, 2026-12-25 확인)
 
 ### 1.1(공유 기능)에서 할 일
-> 나눔 설계가 확정됐어요(`supabase/SHARING.md`). 자세한 순서·명령은 아래 **8. 1.1(공유)에서 할 일**을 따라 주세요.
+> 응원(공유) 설계가 확정됐어요(`supabase/SHARING.md`). 자세한 순서·명령은 아래 **8. 1.1(공유)에서 할 일**을 따라 주세요.
 - ⬜ 4단계 녹음 업로드·피드, 5단계 좋아요·싫어요(서버 규칙 검사)
 - ⬜ **신고·차단 기능** (애플 1.2·구글 UGC 정책 필수, 24시간 안 처리)
 - ⬜ Supabase 키를 EAS에 등록 + `EXPO_PUBLIC_SHARING=on` 등록 (아래 5-2의 3단계)
@@ -252,7 +252,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 | 사용자 콘텐츠 → 오디오 데이터 | 예 | 앱 기능 | 예 | 아니요 |
 | 위치·연락처·사진·사용 데이터·진단·광고 | 아니요 | – | – | – |
 
-> 나눔 설계 확정 뒤의 최종 답은 **8-5**의 표를 따르기 (나이대·기타 사용자 콘텐츠 추가).
+> 응원(공유) 설계 확정 뒤의 최종 답은 **8-5**의 표를 따르기 (나이대·기타 사용자 콘텐츠 추가).
 
 ## 7. 그 밖에 확인할 것
 - ⬜ 나이 등급 설문: 1.0은 5-1의 표대로 → 4+. 1.1(공유)부터 "사용자 생성 콘텐츠: 예" → 보통 13+ 근처. 약관: 나이 제한 없이 누구나 사용, 만 14세 미만 회원가입은 부모님 동의 필요
@@ -312,7 +312,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
      delete from auth.audit_log_entries;
      ```
      권한 오류가 나면 `select has_table_privilege('postgres','auth.audit_log_entries','DELETE');` 결과를 적어 두고 (false면 매일 정리도 이 기록을 못 지워요) Supabase에 문의
-   - ⬜ **메일 보내기(SMTP)**: Authentication → Emails → SMTP Settings → 서버 `smtp.gmail.com`, 포트 `587`, 사용자·보내는 주소는 앱 공용 Gmail, 비밀번호는 Gmail **앱 비밀번호**(2단계 인증을 켜야 만들 수 있음. 깃·문서·채팅에 적지 않기). 켜면 한도가 시간당 30통으로 시작 → Rate Limits에서 올리기
+   - ✅ (2026-12-25 저장함) **메일 보내기(SMTP)**: Authentication → Emails → SMTP Settings → 서버 `smtp.gmail.com`, 포트 `587`, 사용자·보내는 주소는 앱 공용 Gmail, 비밀번호는 Gmail **앱 비밀번호**(2단계 인증을 켜야 만들 수 있음. 깃·문서·채팅에 적지 않기). 켜면 한도가 시간당 30통으로 시작 → Rate Limits에서 올리기
 6. ⬜ **메일 템플릿 2개**(Magic link or OTP, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
    - 시험 ①: 한 번도 안 쓴 이메일로 보호자 흐름 → 메일에 노란 "보호자 동의" 상자(동의 내용 요약)가 보이는지
    - 시험 ②: 보통 로그인 메일에는 노란 상자가 없고, 맨 아래 "자녀의 가입 동의를 위해…" 한 줄만 있는지
@@ -334,11 +334,11 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 - ⬜ 다음 날 **점검표를 다시** 실행 ("자동 정리 마지막 결과"가 ✅). 그리고 `select private.purge_all();`을 한 번 실행해 결과의 `audit_logs`가 `null`이 **아닌지** (null이면 지울 권한이 없어 건너뛴 것)
 - ⬜ 템플릿에서 `guardian_only` 표시가 보이는지, 처음 인증번호를 받는 사용자가 어느 템플릿(Confirm sign up)을 받는지, `signInWithOtp`의 data가 사용자를 처음 만들 때만 저장되는지
 - ⬜ 무료 요금제의 저장 용량·전송량 한도 (출시 후 Pro 고려)
-- ⬜ 크롬(윈도우)에서 `audio/mp4`로 녹음해 나눈 것이 아이폰에서 재생되는지
+- ⬜ 크롬(윈도우)에서 `audio/mp4`로 녹음해 올린 것이 아이폰에서 재생되는지
 - ⬜ (선택, 리눅스 컨테이너에서) 성능 확인: `PGTEST_PERF=1 bash supabase/tests/run.sh` — 글 3만 개 피드 시간
 
 ### 8-4. 출시 7일 전: 문서 공개 (D-7) ⬜
-> 개인정보처리방침 10번·약관 15번 약속: "시행 7일 전에 알려 드립니다". 출시가 늦어져도 괜찮지만(나눔이 꺼져 있으면 서버로 가는 정보가 없음), **출시가 시행일보다 빠르면 안 돼요.**
+> 개인정보처리방침 10번·약관 15번 약속: "시행 7일 전에 알려 드립니다". 출시가 늦어져도 괜찮지만(응원 기능이 꺼져 있으면 서버로 가는 정보가 없음), **출시가 시행일보다 빠르면 안 돼요.**
 
 1. ⬜ 시행일 정하기 = 1.1 출시일 (심사 통과 뒤 공개할 날)
 2. ⬜ 이전 버전 보관: `docs/privacy.html` → `docs/privacy-1.0.html`, `docs/terms.html` → `docs/terms-1.0.html` 로 이름 바꾸기 (새 문서 맨 아래 "이전 방침/약관" 링크가 이 이름을 가리킴)
@@ -350,12 +350,12 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 
 **① 한국어 부분 맨 위 (`<section id="ko">` 바로 아래)에 넣기 — 출시 뒤 30일쯤 지나면 지워도 돼요**
 ```html
-<div class="card"><p>📢 <b>[날짜]부터 이용약관과 개인정보처리방침이 바뀌어요.</b> 나눔(연습 녹음 공유) 기능이 생기면서 바뀌는 내용이에요. <a href="terms.html">새 이용약관</a> · <a href="privacy.html">새 개인정보처리방침</a> · <a href="guardian.html">보호자 동의 안내</a></p></div>
+<div class="card"><p>📢 <b>[날짜]부터 이용약관과 개인정보처리방침이 바뀌어요.</b> 응원(연습 녹음 공유) 기능이 생기면서 바뀌는 내용이에요. <a href="terms.html">새 이용약관</a> · <a href="privacy.html">새 개인정보처리방침</a> · <a href="guardian.html">보호자 동의 안내</a></p></div>
 ```
 
 **② 한국어 소개 카드의 "🌏 … 곧 업데이트될 예정이에요." 줄을 이것으로 바꾸기**
 ```html
-<p>🌏 <b>나눔</b>: 고른 연습 녹음을 친구·팀·모두와 나누고, 서로 듣고 👍 좋아요·👎 싫어요로 응원해요. 만 14세 미만은 보호자 동의 뒤에 쓸 수 있어요.</p>
+<p>📣 <b>응원</b>: 고른 연습 녹음을 친구·팀·모두와 공유하고, 서로 듣고 👍 좋아요·👎 싫어요로 응원해요. 만 14세 미만은 보호자 동의 뒤에 쓸 수 있어요.</p>
 ```
 
 **③ 한국어 `<h2>🙋 자주 묻는 질문</h2>`부터 `<h2>📮 문의</h2>` 바로 앞까지를 통째로 바꾸기** ("곧 업데이트" 문구도 함께 사라짐)
@@ -363,16 +363,16 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 <h2>🙋 자주 묻는 질문</h2>
 <h3>로그인 인증번호 메일이 안 와요</h3>
 <p>스팸함을 확인해 주세요. 1분쯤 뒤에 "다시 받기"를 누를 수 있어요. 인증번호는 받을 때마다 새로 만들어지고, 잠시 뒤 만료돼요.</p>
-<h3>회원 탈퇴는 어떻게 하나요? 나눈 녹음도 지워지나요?</h3>
-<p>앱의 목표 탭 오른쪽 위 👤 → 회원 탈퇴. 나눔 준비 중 어느 단계에서도 할 수 있어요. 계정·프로필과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보가 지워지고 되돌릴 수 없어요. 녹음 파일은 앱이 먼저 지우고, 남은 파일이 있으면 운영자가 7일 안에 지워요. 신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요). 폰에 있는 목표·녹음은 그대로 남아요.</p>
+<h3>회원 탈퇴는 어떻게 하나요? 올린 녹음도 지워지나요?</h3>
+<p>앱의 목표 탭 오른쪽 위 👤 → 회원 탈퇴. 응원 준비 중 어느 단계에서도 할 수 있어요. 계정·프로필과 서버에 올린 녹음·글·좋아요·싫어요·친구·팀 정보가 지워지고 되돌릴 수 없어요. 녹음 파일은 앱이 먼저 지우고, 남은 파일이 있으면 운영자가 7일 안에 지워요. 신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요). 폰에 있는 목표·녹음은 그대로 남아요.</p>
 <h3>언어는 어떻게 바꾸나요?</h3>
 <p>목표 탭 오른쪽 위 ⚙️ 설정 → 언어. 처음엔 폰 언어를 따라가요.</p>
 <h3>부적절한 글이나 사람을 신고·차단하고 싶어요</h3>
-<p>🌏 함께 탭에서 글의 ⋯ → 🚩 신고를 누르고 이유를 골라 주세요. 사람은 👥 친구나 🎺 팀 목록의 ⋯ → 🚩 이 사람 신고로 신고할 수 있어요. 신고한 글은 내 화면에서 바로 사라지고, 운영자가 24시간 안에 확인해요. 🚫 차단하면 서로의 글이 안 보이고 친구 관계가 끊기며, 상대에게는 알리지 않아요. 차단은 👥 친구 → 🚫 차단한 사람에서 풀 수 있어요. 아래 이메일로 알려 주셔도 돼요.</p>
+<p>📣 응원 탭에서 글의 ⋯ → 🚩 신고를 누르고 이유를 골라 주세요. 사람은 👥 친구나 🎺 팀 목록의 ⋯ → 🚩 이 사람 신고로 신고할 수 있어요. 신고한 글은 내 화면에서 바로 사라지고, 운영자가 24시간 안에 확인해요. 🚫 차단하면 서로의 글이 안 보이고 친구 관계가 끊기며, 상대에게는 알리지 않아요. 차단은 👥 친구 → 🚫 차단한 사람에서 풀 수 있어요. 아래 이메일로 알려 주셔도 돼요.</p>
 <h3>내 글이 숨겨졌다고 나와요</h3>
 <p>서로 다른 3명이 신고한 글은 자동으로 숨겨져요 (만 14세 미만의 글은 "어린이 안전 위협" 신고 1번에 숨겨져요). 운영자가 24시간 안에 확인해서 문제가 없으면 다시 보이게 하고, 그 뒤로는 신고만으로 다시 숨겨지지 않아요. 생각이 다르면 아래 이메일로 알려 주세요.</p>
 <h3>보호자 동의를 철회하고 싶어요</h3>
-<p>동의할 때 쓴 보호자 이메일로 아래 주소에 "보호자 동의 철회"라고 보내 주세요. 확인하면 자녀의 나눔을 바로 멈추고(자녀가 그사이 만 14세가 지났어도 같아요), 7일 안에 자녀의 계정과 녹음을 지워요. 폰의 목표·녹음은 그대로예요. 자세한 내용: <a href="guardian.html">보호자 동의 안내</a></p>
+<p>동의할 때 쓴 보호자 이메일로 아래 주소에 "보호자 동의 철회"라고 보내 주세요. 확인하면 자녀의 응원 기능을 바로 멈추고(자녀가 그사이 만 14세가 지났어도 같아요), 7일 안에 자녀의 계정과 녹음을 지워요. 폰의 목표·녹음은 그대로예요. 자세한 내용: <a href="guardian.html">보호자 동의 안내</a></p>
 <h3>나이를 잘못 골랐어요</h3>
 <p>아이가 다시 고르지 못하게 앱에서는 나이를 바꿀 수 없어요. 아래 이메일로 알려 주시면 확인한 뒤 방법을 안내해 드려요. 만 14세 미만인데 14세 이상으로 가입했다면 보호자께서 알려 주세요. 계정을 지우거나 보호자 동의를 받도록 도와드려요.</p>
 ```
@@ -389,7 +389,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 
 **⑥ 영어 소개 카드의 "🌏 Sharing, … is coming soon." 줄을 이것으로 바꾸기**
 ```html
-<p>🌏 <b>Sharing</b>: share the practice recordings you choose with friends, teams or everyone, listen to each other and cheer with 👍 likes and 👎 dislikes. Children under 14 can join after a guardian consents.</p>
+<p>📣 <b>Sharing (Cheers tab)</b>: share the practice recordings you choose with friends, teams or everyone, listen to each other and cheer with 👍 likes and 👎 dislikes. Children under 14 can join after a guardian consents.</p>
 ```
 
 **⑦ 영어 `<h2>🙋 FAQ</h2>`부터 `<h2>📮 Contact</h2>` 바로 앞까지를 통째로 바꾸기**
@@ -402,7 +402,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 <h3>How do I change the language?</h3>
 <p>Goals tab → ⚙️ Settings → Language. By default the app follows your phone's language.</p>
 <h3>How do I report or block a post or a person?</h3>
-<p>In the 🌏 Together tab, tap ⋯ on a post → 🚩 Report and choose a reason. To report a person, tap ⋯ next to them in 👥 Friends or 🎺 Teams. A post you report disappears from your screen right away, and we review reports within 24 hours. 🚫 Block hides your posts from each other and ends your friendship; the other person is not told. You can unblock in 👥 Friends → 🚫 Blocked people. You can also email us.</p>
+<p>In the 📣 Cheers tab, tap ⋯ on a post → 🚩 Report and choose a reason. To report a person, tap ⋯ next to them in 👥 Friends or 🎺 Teams. A post you report disappears from your screen right away, and we review reports within 24 hours. 🚫 Block hides your posts from each other and ends your friendship; the other person is not told. You can unblock in 👥 Friends → 🚫 Blocked people. You can also email us.</p>
 <h3>My post says it is hidden</h3>
 <p>A post reported by 3 different people is hidden automatically (a post by a child under 14 is hidden after one "Threat to child safety" report). We review it within 24 hours and show it again if there is no problem; after that, reports alone won't hide it again. If you disagree, email us.</p>
 <h3>I want to withdraw guardian consent</h3>
@@ -417,13 +417,13 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 ```
 
 ### 8-5. 스토어·심사 ⬜
-- ⬜ **심사용 데모 계정**: 심사 전용 Gmail로 미리 가입 (나이는 **만 14세 이상**으로 골라야 보호자 단계 없이 바로 들어가요). 닉네임·글 몇 개·친구·팀을 만들어 두면 심사자가 함께 탭을 바로 볼 수 있어요. 주소·비밀번호는 **App Store Connect 심사 메모에만** (깃·문서·채팅 X)
+- ⬜ **심사용 데모 계정**: 심사 전용 Gmail로 미리 가입 (나이는 **만 14세 이상**으로 골라야 보호자 단계 없이 바로 들어가요). 닉네임·글 몇 개·친구·팀을 만들어 두면 심사자가 응원 탭을 바로 볼 수 있어요. 주소·비밀번호는 **App Store Connect 심사 메모에만** (깃·문서·채팅 X)
   - ⚠️ 로그인은 이메일 인증번호라서 심사자가 그 Gmail을 열어야 해요. Google이 낯선 곳 로그인을 추가 확인으로 막으면 심사가 멈출 수 있으니, 심사 기간에는 폰의 Google 알림을 살펴 주세요
 - ⬜ **심사 메모** (영어로 붙여넣기; 화면 이름은 영어 번역이 확정되면 맞추기)
   ```text
-  Sharing (user-generated content) is in the 🌏 Together tab (5th tab).
+  Sharing (user-generated content) is in the 📣 Cheers tab (5th tab).
   - Log in: Goals tab → 👤 (top right) → enter the demo email → the 6-digit code arrives in that Gmail inbox (login details below).
-  - Report a post: 🌏 Together tab → ⋯ on a post → 🚩 Report → choose a reason. Report a person: 👥 Friends or 🎺 Teams → ⋯ → 🚩 Report.
+  - Report a post: 📣 Cheers tab → ⋯ on a post → 🚩 Report → choose a reason. Report a person: 👥 Friends or 🎺 Teams → ⋯ → 🚩 Report.
   - Block: ⋯ → 🚫 Block. Their posts disappear right away. Unblock in 👥 Friends.
   - The Terms of Use (zero tolerance for objectionable content) are accepted with the 🤝 Sharing pledge before sharing; also linked in ⚙️ Settings.
   - Reports are reviewed within 24 hours. Contact: everypracticeandpeace@gmail.com
@@ -436,14 +436,14 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 |---|---|---|---|---|
 | 연락처 정보 → 이메일 주소 | 로그인 이메일, 보호자 이메일(가린 형태·해시) | 앱 기능 | 예 | 아니요 |
 | 식별자 → 사용자 ID | 회원 고유번호 | 앱 기능 | 예 | 아니요 |
-| 사용자 콘텐츠 → 오디오 데이터 | 나눈 녹음(목소리) | 앱 기능 | 예 | 아니요 |
+| 사용자 콘텐츠 → 오디오 데이터 | 올린 녹음(목소리) | 앱 기능 | 예 | 아니요 |
 | 사용자 콘텐츠 → 기타 사용자 콘텐츠 | 닉네임·주 악기, 목표 제목·상세, 팀 이름, 좋아요·싫어요, 신고 | 앱 기능 | 예 | 아니요 |
 | 기타 데이터 → 기타 데이터 유형 | 나이대 (만 14세 미만 여부·제한이 풀리는 날) | 앱 기능 | 예 | 아니요 |
 | 사용 데이터 → 제품 상호작용 | 요청 횟수 기록 (2일 뒤 삭제, 남용 방지) — 애매하면 밝히는 쪽이 안전 | 앱 기능 | 예 | 아니요 |
 | 위치·연락처·사진·진단·광고 | 수집 안 함 | – | – | – |
 
 - ⬜ **나이 등급 다시 답하기**: 사용자 생성 콘텐츠 "예". **Kids 카테고리는 고르지 않기**
-- ⬜ 실기기: 웹(윈도우)에서 mp4/webm으로 녹음해 나눈 것이 아이폰에서 재생되는지
+- ⬜ 실기기: 웹(윈도우)에서 mp4/webm으로 녹음해 올린 것이 아이폰에서 재생되는지
 - ⬜ EAS 환경 변수 `EXPO_PUBLIC_SHARING=on`은 **1.1 출시 빌드 때만** 넣기 (그 전 1.0.x 업데이트 빌드에는 넣지 않기)
 
 ### 8-6. 출시 뒤 운영 (SQL Editor) ⬜
@@ -470,7 +470,7 @@ select * from private.mod_orphan_files;
 
 **보호자 동의 철회 (메일 받은 날부터 7일 안)**
 1. 메일이 동의에 쓴 보호자 주소에서 왔는지 확인 (아니면 답장으로 확인)
-2. 자녀 찾기 + 나눔 바로 멈추기
+2. 자녀 찾기 + 응원 기능 바로 멈추기
    ```sql
    select * from private.mod_withdraw_consent('보호자@메일');
    ```
@@ -481,7 +481,7 @@ select * from private.mod_orphan_files;
    ```
 5. 보호자에게 끝났다고 답장
 
-- 철회는 자녀가 만 14세가 지나도 계속 나눔을 막아요 (WD-1). **계정을 아직 안 지웠는데, 이제 만 14세가 지난 본인이 계속 쓰고 싶다고 하면**: 본인 이메일에서 온 요청인지 확인한 뒤 철회 기록을 지우기 (만 14세 미만이면 하지 말 것 — 보호자 동의가 다시 필요)
+- 철회는 자녀가 만 14세가 지나도 계속 응원 기능을 막아요 (WD-1). **계정을 아직 안 지웠는데, 이제 만 14세가 지난 본인이 계속 쓰고 싶다고 하면**: 본인 이메일에서 온 요청인지 확인한 뒤 철회 기록을 지우기 (만 14세 미만이면 하지 말 것 — 보호자 동의가 다시 필요)
   ```sql
   select minor_until from private.member_status where user_id = '<child_id>';   -- 오늘보다 앞선 날짜인지 확인
   delete from private.guardian_consents where child_id = '<child_id>';

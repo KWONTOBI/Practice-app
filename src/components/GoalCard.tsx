@@ -39,21 +39,21 @@ export function GoalCard(p: {
     setDraft(null);
   };
   const desc = describeGoal(goal.type, goal.details, t);
-  // 나눔 버튼: 안 나눔 → 📤 나누기 / 올리다 멈춤 → ⚠️ 이어서 올리기 / 새 녹음 → 🔄 / 나눔 끝 → 좋아요 수(모르면 공개 범위)
+  // 나눔 버튼: 안 나눔 → 📣 응원받기 / 올리다 멈춤 → ⚠️ 이어서 올리기 / 새 녹음 → 🔄 / 나눔 끝 → 좋아요 수(모르면 공개 범위)
   // 1년보다 오래된 목표는 새로 올릴 수 없음 → 나누기·이어서 올리기·바꾸기 버튼을 숨김 (이미 나눈 글 관리는 그대로)
   const share = goal.share;
   const dateOk = canShareGoalDate(goal.date, dayKey(new Date()));
   let shareButton: { label: string; a11y: string; color: string } | null = null;
   if (SHARING_ENABLED && !p.isRec && !p.isCounting) {
     if (p.shareState === 'none') {
-      if (goal.recordingUri && dateOk) shareButton = { label: t('📤 나누기'), a11y: t('이 연습 나누기'), color: colors.sky };
+      if (goal.recordingUri && dateOk) shareButton = { label: t('📣 응원받기'), a11y: t('이 연습 응원받기'), color: colors.sky };
     } else if (p.shareState === 'uploading') {
       if (dateOk) shareButton = { label: t('⚠️ 이어서 올리기'), a11y: t('⚠️ 이어서 올리기'), color: colors.yellow };
     } else if (p.shareState === 'stale' && dateOk) {
       shareButton = { label: t('🔄 새 녹음으로 바꾸기'), a11y: t('녹음을 새로 했어요. 새 녹음으로 바꿀까요?'), color: colors.yellow };
     } else if (share) {
-      const label = p.likeCount !== null ? `🌏 ${t('나눈 연습 관리 (좋아요 {n}개)', { n: p.likeCount })}` : audienceLabel(share.visibility, t);
-      shareButton = { label, a11y: `${t('나눈 목표예요')} · ${label}`, color: colors.card };
+      const label = p.likeCount !== null ? `📣 ${t('올린 연습 관리 (좋아요 {n}개)', { n: p.likeCount })}` : audienceLabel(share.visibility, t);
+      shareButton = { label, a11y: `${t('올린 목표예요')} · ${label}`, color: colors.card };
     }
   }
   const recLabel = p.isPreparing ? `⏳ ${t('준비 중…')}` : p.isCounting ? `✋ ${t('취소')}` : p.isRec ? `⏹ ${t('정지')} ${fmt(p.recSeconds)}` : goal.recordingUri ? `🎙 ${t('다시 녹음')}` : `🎙 ${t('녹음')}`;

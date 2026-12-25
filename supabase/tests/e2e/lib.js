@@ -63,10 +63,10 @@ class Phone {
   async age(year, month) { await this.fill('태어난 해 (예: 2010)', String(year)); await this.tap(String(month), { role: 'radio' }); await this.tap('다음'); }
   async login(email, code = OTP) { await this.fill('이메일 주소', email); await this.tap('인증번호 받기'); await this.fill('인증번호', code); await this.tap('확인'); }
   async profile(nick, instrument) { await this.fill('닉네임', nick); if (instrument) await this.tap(instrument, { role: 'radio', last: true }); await this.tap('저장'); }
-  /** 함께 탭에서 어른으로 처음부터 가입 */
+  /** 응원 탭에서 어른으로 처음부터 가입 */
   async signup(nick, email = `${Buffer.from(nick).toString('hex')}@example.com`) {
-    await this.tab('함께'); await this.age(1990, 5); await this.see('이메일로 로그인'); await this.login(email);
-    await this.see('나눔 약속'); await this.tap('약속할게요'); await this.see('반가워요! 프로필을 만들어요'); await this.profile(nick); await this.btn('새로고침').first().waitFor();
+    await this.tab('응원'); await this.age(1990, 5); await this.see('이메일로 로그인'); await this.login(email);
+    await this.see('응원 약속'); await this.tap('약속할게요'); await this.see('반가워요! 프로필을 만들어요'); await this.profile(nick); await this.btn('새로고침').first().waitFor();
   }
   /** 보호자 동의 한 바퀴 ([보호자가 왔어요]부터 [자녀에게 돌려주기]까지) */
   async guardian(email) {

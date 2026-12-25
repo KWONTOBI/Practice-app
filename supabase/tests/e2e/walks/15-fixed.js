@@ -8,7 +8,7 @@ const alerts = async (p) => { let n = 0; while (await p.page.getByRole('alert').
 
 const setup = async (t) => {
   const p = await t.phone('나'); await p.signup('토비'); t.expectErr.push(EXP);
-  await p.goalAdd({ vis: '모두' }); await p.record(1.5); await p.tap('이 연습 나누기'); await p.tap('📤 올리기'); await p.dlg('확인', { sees: '나눴어요' }); await p.close();
+  await p.goalAdd({ vis: '모두' }); await p.record(1.5); await p.tap('이 연습 응원받기'); await p.tap('📤 올리기'); await p.dlg('확인', { sees: '올렸어요' }); await p.close();
   const old = (await posts(t))[0].id;
   await p.tap('녹음하기'); await p.dlg('다시 녹음'); await p.btn('녹음 멈추기').first().waitFor({ timeout: 15000 }); await p.page.waitForTimeout(1300); await p.tap('녹음 멈추기'); await p.page.waitForTimeout(700);
   return { p, old };
@@ -18,8 +18,8 @@ const swap = async (p) => { await p.tap(/녹음을 새로 했어요/); await p.t
 walk('15a-lost-answer-ok', async (t) => {
   const { p, old } = await setup(t);
   await t.step('바꾸기: 끝내기 답만 잃음 → 서버에 물어보고 성공으로', async () => {
-    t.fault({ method: 'POST', path: 'rpc/finish_post', after: true, times: 1 }); const m = await swap(p); console.log('  ', m); must(/나눴어요/.test(m), m);
-    const r = await posts(t); must(r.length === 1 && r[0].id !== old && r[0].status === 'ready', JSON.stringify(r)); const s = await share(p); must(s.postId === r[0].id && s.status === 'ready', JSON.stringify(s)); await p.close(); must(await p.hasBtn(/나눈 목표예요/), '카드가 나눈 상태가 아님'); });
+    t.fault({ method: 'POST', path: 'rpc/finish_post', after: true, times: 1 }); const m = await swap(p); console.log('  ', m); must(/올렸어요/.test(m), m);
+    const r = await posts(t); must(r.length === 1 && r[0].id !== old && r[0].status === 'ready', JSON.stringify(r)); const s = await share(p); must(s.postId === r[0].id && s.status === 'ready', JSON.stringify(s)); await p.close(); must(await p.hasBtn(/올린 목표예요/), '카드가 나눈 상태가 아님'); });
 });
 for (const how of ['목표지우기', '그만하기', '다시보기']) walk(`15b-lost-${{ 목표지우기: 'delete', 그만하기: 'stop', 다시보기: 'relink' }[how]}`, async (t) => {
   const { p, old } = await setup(t); let now;
@@ -27,13 +27,13 @@ for (const how of ['목표지우기', '그만하기', '다시보기']) walk(`15b
     t.fault({ method: 'POST', path: 'rpc/finish_post', after: true, times: 9 }); t.fault({ method: 'POST', path: 'rpc/my_post_for_goal', drop: true, times: 99 }); const m = await swap(p); console.log('  ', m); must(/올리지 못했어요/.test(m), m);
     const r = await posts(t); now = r[0].id; must(r.length === 1 && now !== old && r[0].status === 'ready', JSON.stringify(r)); must((await share(p)).postId === old, '폰이 옛 글을 앎'); });
   if (how === '목표지우기') await t.step('못 물어보면 지운 척 안 함 → 인터넷이 돌아온 뒤 목표 지우기(글까지) → 서버 글도 없음', async () => {
-    await p.close(); await p.tap('목표 지우기'); await p.dlg('나눈 글까지 지우기'); console.log('   안 될 때:', await p.dlg('확인')); must((await posts(t)).length === 1 && await p.has('천천히 정확하게'), '목표만 사라짐');
-    t.server.faults.length = 0; await p.tap('목표 지우기'); await p.dlg('나눈 글까지 지우기'); await p.gone('천천히 정확하게'); must((await posts(t)).length === 0, '공개 글이 남음 ' + JSON.stringify(await posts(t))); const nf = async () => (await t.sql('select name from storage.objects')).map((x) => x.name.split('/')[1].slice(0, 8)); console.log('   남은 파일(옛 녹음, 답을 잃어 경로를 모름):', await nf()); await p.page.reload(); await p.tab('함께'); await p.page.waitForTimeout(1500); must((await nf()).length === 0, '주인 없는 파일이 안 치워짐 ' + (await nf())); });
-  if (how === '그만하기') await t.step('나눔 그만하기 → 서버 글도 없음', async () => {
-    t.server.faults.length = 0; await p.close(); await p.tap(/녹음을 새로 했어요|나눈 목표예요/); await p.tap('🗑 나눔 그만하기'); await p.dlg('그만하기'); await p.page.waitForTimeout(1200); await alerts(p); must((await posts(t)).length === 0, '공개 글이 남음'); must((await share(p)) === null, '폰 기록 ' + JSON.stringify(await share(p))); });
+    await p.close(); await p.tap('목표 지우기'); await p.dlg('올린 글까지 지우기'); console.log('   안 될 때:', await p.dlg('확인')); must((await posts(t)).length === 1 && await p.has('천천히 정확하게'), '목표만 사라짐');
+    t.server.faults.length = 0; await p.tap('목표 지우기'); await p.dlg('올린 글까지 지우기'); await p.gone('천천히 정확하게'); must((await posts(t)).length === 0, '공개 글이 남음 ' + JSON.stringify(await posts(t))); const nf = async () => (await t.sql('select name from storage.objects')).map((x) => x.name.split('/')[1].slice(0, 8)); console.log('   남은 파일(옛 녹음, 답을 잃어 경로를 모름):', await nf()); await p.page.reload(); await p.tab('응원'); await p.page.waitForTimeout(1500); must((await nf()).length === 0, '주인 없는 파일이 안 치워짐 ' + (await nf())); });
+  if (how === '그만하기') await t.step('응원 그만받기 → 서버 글도 없음', async () => {
+    t.server.faults.length = 0; await p.close(); await p.tap(/녹음을 새로 했어요|올린 목표예요/); await p.tap('🗑 응원 그만받기'); await p.dlg('그만하기'); await p.page.waitForTimeout(1200); await alerts(p); must((await posts(t)).length === 0, '공개 글이 남음'); must((await share(p)) === null, '폰 기록 ' + JSON.stringify(await share(p))); });
   if (how === '다시보기') await t.step('탭을 갔다 오면 새 글로 다시 이어짐 → 지우면 글도 지워짐', async () => {
-    t.server.faults.length = 0; await p.close(); await p.tab('튜너'); await p.tab('함께'); await p.tab('목표'); await p.page.waitForTimeout(1500); const s = await share(p); console.log('   폰', JSON.stringify(s)); must(s?.postId === now && s.status === 'ready', '안 이어짐'); must(await p.hasBtn(/녹음을 새로 했어요/), '새 녹음으로 바꾸기가 안 보임'); await p.shot('이어진카드');
-    await p.tap('목표 지우기'); await p.dlg('나눈 글까지 지우기'); await p.gone('천천히 정확하게'); must((await posts(t)).length === 0, '공개 글이 남음'); });
+    t.server.faults.length = 0; await p.close(); await p.tab('튜너'); await p.tab('응원'); await p.tab('목표'); await p.page.waitForTimeout(1500); const s = await share(p); console.log('   폰', JSON.stringify(s)); must(s?.postId === now && s.status === 'ready', '안 이어짐'); must(await p.hasBtn(/녹음을 새로 했어요/), '새 녹음으로 바꾸기가 안 보임'); await p.shot('이어진카드');
+    await p.tap('목표 지우기'); await p.dlg('올린 글까지 지우기'); await p.gone('천천히 정확하게'); must((await posts(t)).length === 0, '공개 글이 남음'); });
 });
 
 walk('15c-play-errors', async (t) => {
@@ -58,5 +58,5 @@ walk('15e-layout', async (t) => {
   for (const [nick, w, loc] of [['토비기타', 390], ['토비베이스맨', 390], ['가나다라마바사아자차카타', 320], ['가나다라마바사아자차카타', 375], ['jazz_bassist', 390], ['토비베이스맨', 430]]) await t.step(`머리 단추 ${nick} ${w}`, async () => {
     await t.sql('delete from auth.users'); const p = await t.phone(`${w}`, { width: w }); const before = JSON.stringify(await p.layout(`로그인전${w}`)); await p.signup(nick); await p.tab('목표'); await p.page.waitForTimeout(400);
     const r = await p.page.evaluate(() => [...document.querySelectorAll('[role=button]')].filter((e) => /연습 기록|👤|Rig|⚙️/.test(e.innerText) && e.getBoundingClientRect().width && e.getBoundingClientRect().top < 260).map((e) => { const q = e.getBoundingClientRect(); return [e.innerText.replace(/\n/g, ' '), Math.round(q.left), Math.round(q.right)]; })); console.log('  ', w, before, JSON.stringify(r)); must(r.length >= 4 && r.every(([, a, b]) => a >= 0 && b <= w), '화면 밖'); await p.tap('연습 기록 보기'); await p.page.waitForTimeout(300); await p.shot(`머리${w}`); await p.ctx.close(); }, { optional: true });
-  for (const w of [320, 360, 375, 390, 430]) await t.step(`태어난 달 ${w}`, async () => { const p = await t.phone(`달${w}`, { width: w }); await p.tab('함께'); await p.page.waitForTimeout(300); const r = await p.page.evaluate(() => [...document.querySelectorAll('[role=radio]')].filter((e) => /^\d+$/.test(e.innerText.trim()) && e.getBoundingClientRect().width).map((e) => e.getBoundingClientRect()).filter((b) => b.left >= 0 && b.right <= innerWidth - 8).length); must(r === 12, `다 보이는 달 ${r}/12`); await p.ctx.close(); }, { optional: true });
+  for (const w of [320, 360, 375, 390, 430]) await t.step(`태어난 달 ${w}`, async () => { const p = await t.phone(`달${w}`, { width: w }); await p.tab('응원'); await p.page.waitForTimeout(300); const r = await p.page.evaluate(() => [...document.querySelectorAll('[role=radio]')].filter((e) => /^\d+$/.test(e.innerText.trim()) && e.getBoundingClientRect().width).map((e) => e.getBoundingClientRect()).filter((b) => b.left >= 0 && b.right <= innerWidth - 8).length); must(r === 12, `다 보이는 달 ${r}/12`); await p.ctx.close(); }, { optional: true });
 });

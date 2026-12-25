@@ -183,20 +183,20 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
         if (found?.status === 'ready') {
           // 서버 글의 녹음이 지금 녹음이라고 단정하지 않음 → 다르면(모르면) [새 녹음으로 바꾸기]가 보임
           onSaved({ ...base, visibility: found.visibility, share: relinkedShare(found, userId, uri, old, sharedAt) });
-          if (openId.current === g.id) showDialog(t('이미 나눈 목표예요'));
+          if (openId.current === g.id) showDialog(t('이미 올린 목표예요'));
           return;
         }
       }
       throw e;
     }
     onSaved({ ...base, visibility: choice, share: share(result.postId, 'ready') });
-    if (openId.current === g.id) showDialog(t('🎉 나눴어요! 🌏 함께 탭에서 볼 수 있어요'));
+    if (openId.current === g.id) showDialog(t('🎉 올렸어요! 📣 응원 탭에서 볼 수 있어요'));
   }, msg('올리지 못했어요'));
 
   /** 다른 계정으로 나눈 목표면 먼저 물어봄 (그 계정의 나눔 기록을 이 계정 것으로 덮으니까) */
   const startUpload = (g: Goal, choice: ShareVisibility, teamId: string | null) => {
     if (g.share && userId && g.share.ownerId !== userId) {
-      showDialog(t('다른 계정으로 나눈 목표예요. 이 계정으로 새로 나눌까요?'), undefined, [
+      showDialog(t('다른 계정으로 올린 목표예요. 이 계정으로 새로 올릴까요?'), undefined, [
         { text: t('취소'), style: 'cancel' },
         { text: t('📤 올리기'), onPress: () => { void upload(g, choice, teamId); } },
       ]);
@@ -212,7 +212,7 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
     onSaved({ ...g, visibility: choice, share: { ...s, visibility: choice, teamId } });
   });
 
-  const stopSharing = (g: Goal) => showDialog(t('나눔을 그만할까요?'), t('서버에 올린 녹음과 받은 좋아요·싫어요가 지워져요. 폰의 목표와 녹음은 그대로예요.'), [
+  const stopSharing = (g: Goal) => showDialog(t('응원을 그만 받을까요?'), t('서버에 올린 녹음과 받은 좋아요·싫어요가 지워져요. 폰의 목표와 녹음은 그대로예요.'), [
     { text: t('취소'), style: 'cancel' },
     { text: t('그만하기'), style: 'destructive', onPress: () => {
       void run(g.id, async () => {
@@ -267,7 +267,7 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={manage ? t('나눈 목표예요') : t('📤 연습 나누기')} overlay={dialogView}>
+    <Sheet visible={visible} onClose={onClose} title={manage ? t('올린 목표예요') : t('📣 응원받기')} overlay={dialogView}>
       {body}
     </Sheet>
   );
@@ -288,7 +288,7 @@ function AudiencePicker({ choice, onChoice, team, onTeam, minor, teams }: {
       <CText style={s.note}>{t(ABOUT[choice])}</CText>
       {minor && <CText style={s.note}>{t('만 14세 미만은 "모두"를 고를 수 없어요')}</CText>}
       {choice === '우리팀만' && teams.length === 0 && (
-        <CText style={s.warn}>{t('아직 팀이 없어요. 🌏 함께 탭 → 🎺 팀에서 만들거나 초대 코드로 들어가 주세요.')}</CText>
+        <CText style={s.warn}>{t('아직 팀이 없어요. 📣 응원 탭 → 🎺 팀에서 만들거나 초대 코드로 들어가 주세요.')}</CText>
       )}
       {choice === '우리팀만' && teams.length === 1 && <CText bold style={s.note}>{`🎺 ${teams[0].name}`}</CText>}
       {choice === '우리팀만' && teams.length > 1 && (
@@ -317,7 +317,7 @@ function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }
   const desc = describeGoal(goal.type, goal.details, t);
   const sec = goal.recordingSec;
   // 올릴 수 없는 목표면 이유를 먼저 보여 주고 [올리기]를 잠금
-  const blocked: Msg | null = !dateOk ? msg('1년보다 오래된 목표는 나눌 수 없어요')
+  const blocked: Msg | null = !dateOk ? msg('1년보다 오래된 목표는 올릴 수 없어요')
     : sec !== undefined && sec > MAX_DURATION_SEC ? msg('녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요')
       : null;
   return (
@@ -362,7 +362,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, canEdit, teams, o
   return (
     <View>
       <CText bold style={s.title}>{goal.title}</CText>
-      {stats && <CText bold style={s.h2}>🌏 {t('나눈 연습 관리 (좋아요 {n}개)', { n: stats.likeCount })}</CText>}
+      {stats && <CText bold style={s.h2}>📣 {t('올린 연습 관리 (좋아요 {n}개)', { n: stats.likeCount })}</CText>}
       {stats && <CText style={s.note}>{t('👍 {likes} · 👎 {dislikes} (👎는 나만 보여요)', { likes: stats.likeCount, dislikes: stats.dislikeCount })}</CText>}
       {stats?.hidden && <CText style={s.warn}>{t('🙈 이 글은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}', { email: CONTACT_EMAIL })}</CText>}
       <CText style={s.meta}>
@@ -394,7 +394,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, canEdit, teams, o
       ) : (
         <View style={s.row}>
           {canEdit && <CButton small label={`🌏 ${t('공개 범위 바꾸기')}`} color={colors.sky} disabled={busy} onPress={() => setEditing(true)} />}
-          <CButton small label={`🗑 ${t('나눔 그만하기')}`} color={colors.card} disabled={busy} onPress={onStop} />
+          <CButton small label={`🗑 ${t('응원 그만받기')}`} color={colors.card} disabled={busy} onPress={onStop} />
         </View>
       )}
     </View>

@@ -170,16 +170,16 @@ export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }:
   return (
     <View>
       <CText bold style={s.h2} accessibilityRole="header">👨‍👩‍👧 {t('보호자 동의')}</CText>
-      <CText style={s.p}>{t('안녕하세요. 자녀가 Practice and peace의 나눔(연습 녹음 공유) 기능을 쓰려고 해요. 아래 내용을 읽고 동의해 주세요.')}</CText>
+      <CText style={s.p}>{t('안녕하세요. 자녀가 Practice and peace의 응원(연습 녹음 공유) 기능을 쓰려고 해요. 아래 내용을 읽고 동의해 주세요.')}</CText>
       <View style={s.terms}>
         <CText bold style={s.item}>{t('모으는 정보')}</CText>
-        <CText style={s.item}>• {t('자녀: 이메일, 닉네임·주 악기, 제한이 풀리는 날(태어난 달로 계산), 나누기로 고른 녹음과 목표 내용, 좋아요·싫어요, 친구·팀, 신고·차단 기록')}</CText>
+        <CText style={s.item}>• {t('자녀: 이메일, 닉네임·주 악기, 제한이 풀리는 날(태어난 달로 계산), 공유하려고 올린 녹음과 목표 내용, 좋아요·싫어요, 친구·팀, 신고·차단 기록')}</CText>
         <CText style={s.item}>• {t('보호자: 이메일 (동의 확인용. 가려진 형태와 해시값(되돌리기 어려운 값)으로만 보관)')}</CText>
-        <CText style={s.item}>{t('목적: 연습 녹음 나눔과 피드백, 안전한 운영(신고·차단)')}</CText>
+        <CText style={s.item}>{t('목적: 연습 녹음 공유와 피드백, 안전한 운영(신고·차단)')}</CText>
         <CText style={s.item}>{t('보관 기간: 자녀가 탈퇴할 때까지. 동의를 철회하면 7일 안에 자녀 계정과 녹음을 지워요.')}</CText>
         <CText style={s.item}>{t('저장 위치: Supabase (미국 회사, 아시아 지역 서버)')}</CText>
-        <CText style={s.item}>{t('동의하지 않을 권리: 동의하지 않아도 연습 기능은 모두 쓸 수 있고, 나눔만 못 해요.')}</CText>
-        <CText style={s.item}>{t('만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 나눌 수 있어요. 어른이 먼저 친구 요청을 보낼 수도 없어요.')}</CText>
+        <CText style={s.item}>{t('동의하지 않을 권리: 동의하지 않아도 연습 기능은 모두 쓸 수 있고, 응원(공유) 기능만 못 써요.')}</CText>
+        <CText style={s.item}>{t('만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 공유할 수 있어요. 어른이 먼저 친구 요청을 보낼 수도 없어요.')}</CText>
         <CText style={s.item} selectable>{t('동의 철회·문의: {email}', { email: CONTACT_EMAIL })}</CText>
         <CButton small label={t('보호자 안내 전문 보기')} onPress={() => { Linking.openURL(GUARDIAN_URL).catch(() => {}); }} color={colors.card}
           style={{ alignSelf: 'flex-start', marginTop: 6 }} />

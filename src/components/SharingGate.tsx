@@ -103,14 +103,14 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
     body = (
       <View>
         <CText bold style={h2} accessibilityRole="header">📲 {t('앱을 최신 버전으로 업데이트해 주세요')}</CText>
-        <CText style={p}>{t('나눔 약속이 바뀌어서 이 버전의 앱으로는 나눔을 쓸 수 없어요. 목표·녹음·튜너 같은 연습 기능은 그대로 쓸 수 있어요.')}</CText>
+        <CText style={p}>{t('응원 약속이 바뀌어서 이 버전의 앱으로는 응원 기능을 쓸 수 없어요. 목표·녹음·튜너 같은 연습 기능은 그대로 쓸 수 있어요.')}</CText>
         <ContactLine text={t('문의: {email}', { email: CONTACT_EMAIL })} />
       </View>
     );
   } else if (gate === 'error') {
     body = (
       <View>
-        <CText bold style={h2}>📡 {t('나눔 정보를 불러오지 못했어요')}</CText>
+        <CText bold style={h2}>📡 {t('응원 정보를 불러오지 못했어요')}</CText>
         <CButton label={busy ? t('준비 중…') : `🔄 ${t('다시 시도')}`} onPress={() => run(share.refresh)} disabled={busy} color={colors.sky} />
       </View>
     );
@@ -120,7 +120,7 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
     body = (
       <View>
         <CText bold style={h2} accessibilityRole="header">{t('👨‍👩‍👧 보호자 동의가 먼저 필요해요')}</CText>
-        <CText style={p}>{t('만 14세 미만은 나눔을 쓰려면 부모님 등 보호자의 동의가 필요해요. 보호자에게 폰을 건네주세요.')}</CText>
+        <CText style={p}>{t('만 14세 미만은 응원 기능을 쓰려면 부모님 등 보호자의 동의가 필요해요. 보호자에게 폰을 건네주세요.')}</CText>
         <View style={s.row}>
           <CButton label={t('보호자가 왔어요')} onPress={() => setGuardianOpen(true)} color={colors.green} />
           {onLater && <CButton label={t('나중에 할게요')} onPress={onLater} color={colors.card} />}
@@ -146,12 +146,12 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
     const again = gate === 'terms';
     body = (
       <View>
-        <CText bold style={h2} accessibilityRole="header">{t('🤝 나눔 약속')}</CText>
+        <CText bold style={h2} accessibilityRole="header">{t('🤝 응원 약속')}</CText>
         {again && <CText bold style={p}>{t('이용약관이 바뀌었어요. 다시 읽고 약속해 주세요.')}</CText>}
         <CText style={s.item}>• {t('다른 사람을 아프게 하는 말·녹음은 올리지 않아요.')}</CText>
         <CText style={s.item}>• {t('남의 녹음·원곡 음원을 내 것처럼 올리지 않아요.')}</CText>
         <CText style={s.item}>• {t('이름·학교·전화번호 같은 개인정보는 올리지 않아요.')}</CText>
-        <CText style={s.item}>• {t('신고가 많은 글은 숨겨지고, 규칙을 어기면 나눔이 막힐 수 있어요.')}</CText>
+        <CText style={s.item}>• {t('신고가 많은 글은 숨겨지고, 규칙을 어기면 응원 기능이 막힐 수 있어요.')}</CText>
         <View style={s.row}>
           <CButton small label={t('이용약관')} onPress={() => { Linking.openURL(LEGAL_URLS.terms).catch(() => {}); }} color={colors.card} />
           <CButton small label={t('개인정보처리방침')} onPress={() => { Linking.openURL(LEGAL_URLS.privacy).catch(() => {}); }} color={colors.card} />
@@ -173,7 +173,7 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
   } else if (gate === 'profile') {
     body = (
       <View>
-        <CText bold style={p}>{t('나눔에 쓸 닉네임과 주 악기를 정해 주세요')}</CText>
+        <CText bold style={p}>{t('서로 응원할 때 쓸 닉네임과 주 악기를 정해 주세요')}</CText>
         {/* 저장하면 서버의 "프로필 있음"이 바뀌니 상태를 새로 받음 */}
         <ProfileForm notify={notify} onDone={() => { void share.refresh(); }} />
       </View>
@@ -186,8 +186,8 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
       <View>
         <CText bold style={p}>
           🚫 {Number.isFinite(end)
-            ? t('규칙 위반으로 {date}까지 나눔이 막혔어요.', { date: dayKey(new Date(end)) })
-            : t('규칙 위반으로 나눔이 잠시 막혔어요. 문의 메일로 알려 주세요')}
+            ? t('규칙 위반으로 {date}까지 응원 기능이 막혔어요.', { date: dayKey(new Date(end)) })
+            : t('규칙 위반으로 응원 기능이 잠시 막혔어요. 문의 메일로 알려 주세요')}
         </CText>
         <ContactLine text={t('문의: {email}', { email: CONTACT_EMAIL })} />
       </View>
@@ -196,7 +196,7 @@ export function SharingGate({ notify, children, compact, footer, onLater }: {
     // consent_withdrawn
     body = (
       <View>
-        <CText style={p}>{t('보호자 동의가 철회되어 나눔을 쓸 수 없어요')}</CText>
+        <CText style={p}>{t('보호자 동의가 철회되어 응원 기능을 쓸 수 없어요')}</CText>
         <ContactLine text={t('문의: {email}', { email: CONTACT_EMAIL })} />
       </View>
     );
@@ -427,7 +427,7 @@ export function AccountActions({ notify }: { notify: Notify }) {
   };
 
   const confirmDelete = () => notify(t('정말 탈퇴할까요?'),
-    t('닉네임·프로필과 나눈 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.'), [
+    t('닉네임·프로필과 올린 녹음·좋아요·친구·팀이 서버에서 지워지고 되돌릴 수 없어요.\n신고받은 적이 있으면 그 기록은 닉네임·글 제목과 함께 1년 남아요 (만 14세 미만은 닉네임도 지워요).\n이 폰에 저장된 목표·녹음은 그대로 남아요.'), [
       { text: t('취소'), style: 'cancel' },
       { text: t('탈퇴하기'), style: 'destructive', onPress: () => run(auth.deleteAccount, t('탈퇴하지 못했어요')) },
     ]);

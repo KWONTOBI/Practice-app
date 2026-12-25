@@ -2,10 +2,10 @@ const { walk } = require('../lib');
 const must = (c, m) => { if (!c) throw new Error(m); };
 walk('14a-agebypass', async (t) => {
   const mom = await t.member('엄마'); const p = await t.phone('가족폰');
-  await t.step('이미 가입한 엄마가 새 폰에서 나이(어른) → 로그인 → 로그아웃', async () => { await p.tab('함께'); await p.age(1985, 5); await p.login(mom.email); await p.btn('새로고침').first().waitFor(); console.log('   폰의 나이 답:', await p.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /age/i.test(k))))); await p.logout(); });
-  await t.step('같은 폰에서 9살 동생이 새 이메일로 → 나이를 다시 물음', async () => { await p.tab('함께'); await p.page.waitForTimeout(400); await p.shot('로그아웃뒤함께'); const year = p.input('태어난 해 (예: 2010)');
+  await t.step('이미 가입한 엄마가 새 폰에서 나이(어른) → 로그인 → 로그아웃', async () => { await p.tab('응원'); await p.age(1985, 5); await p.login(mom.email); await p.btn('새로고침').first().waitFor(); console.log('   폰의 나이 답:', await p.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /age/i.test(k))))); await p.logout(); });
+  await t.step('같은 폰에서 9살 동생이 새 이메일로 → 나이를 다시 물음', async () => { await p.tab('응원'); await p.page.waitForTimeout(400); await p.shot('로그아웃뒤함께'); const year = p.input('태어난 해 (예: 2010)');
     must(await year.count() === 1, '로그아웃 뒤 나이를 안 물음'); must(!(await p.input('이메일').count()), '나이보다 먼저 이메일 칸이 보임');
-    await p.page.reload(); await p.tab('함께'); await p.page.waitForTimeout(600); must(await year.count() === 1, '앱을 다시 켠 뒤 나이를 안 물음');
+    await p.page.reload(); await p.tab('응원'); await p.page.waitForTimeout(600); must(await year.count() === 1, '앱을 다시 켠 뒤 나이를 안 물음');
     await p.age(new Date().getFullYear() - 9, 5); await p.page.waitForTimeout(400); await p.shot('아홉살'); must(await p.has('보호자'), '9살인데 보호자 안내가 없음'); });
 });
 walk('14d-expired', async (t) => {

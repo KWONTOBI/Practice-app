@@ -402,13 +402,13 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       const cancel = { text: t('취소'), style: 'cancel' as const };
       const phoneOnly = { text: t('폰에서만 지우기'), style: 'destructive' as const, onPress: () => dropGoal(id) };
       if (canManageShare(goal, auth.userId)) {
-        return showDialog(t('나눈 목표예요'), t('폰에서만 지울까요, 나눈 글까지 지울까요?'), [
+        return showDialog(t('올린 목표예요'), t('폰에서만 지울까요, 올린 글까지 지울까요?'), [
           cancel, phoneOnly,
-          { text: t('나눈 글까지 지우기'), style: 'destructive', onPress: () => { void removeWithPost(id, share.postId); } },
+          { text: t('올린 글까지 지우기'), style: 'destructive', onPress: () => { void removeWithPost(id, share.postId); } },
         ]);
       }
       // 다른 계정(또는 로그아웃 상태)으로 나눈 글은 여기서 지울 수 없음
-      return showDialog(t('나눈 목표예요'), t('다른 계정으로 나눈 글이라 폰에서만 지울 수 있어요'), [cancel, phoneOnly]);
+      return showDialog(t('올린 목표예요'), t('다른 계정으로 올린 글이라 폰에서만 지울 수 있어요'), [cancel, phoneOnly]);
     }
     showDialog(t('이 목표를 지울까요?'), t('녹음도 함께 지워져요.'), [
       { text: t('취소'), style: 'cancel' },

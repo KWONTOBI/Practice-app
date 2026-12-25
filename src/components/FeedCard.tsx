@@ -1,6 +1,6 @@
-// 🌏 함께 탭의 글 한 장: 누가 무엇을 연습했는지, 듣기, 좋아요·싫어요, ⋯ 메뉴
+// 📣 응원 탭의 글 한 장: 누가 무엇을 연습했는지, 듣기, 좋아요·싫어요, ⋯ 메뉴
 // - 남의 글 ⋯: 🚩 신고(이유 고르기) / 🚫 차단
-// - 내 글 ⋯: 🌏 공개 범위 바꾸기 / 🗑 나눔 그만하기. 내 글에는 반응 버튼 대신 개수 줄
+// - 내 글 ⋯: 🌏 공개 범위 바꾸기 / 🗑 응원 그만받기. 내 글에는 반응 버튼 대신 개수 줄
 // ⋯ 메뉴·신고 이유·공개 범위는 창을 새로 띄우지 않고 카드 안에서 펼침 (아이폰은 창 위에 창을 못 띄움)
 // 약속 문서: supabase/SHARING.md §C.4~C.6
 import { useState } from 'react';
@@ -91,7 +91,7 @@ function AudiencePanel({ post, busy, onSave, onCancel }: {
       <PickChips options={choices.map((c) => ({ id: c, label: audienceLabel(c, t) }))} value={choice} onChange={setChoice}
         label={t('🌏 공개 범위')} />
       {choice === '우리팀만' && teams.length === 0 && (
-        <CText style={s.note}>{t('아직 팀이 없어요. 🌏 함께 탭 → 🎺 팀에서 만들거나 초대 코드로 들어가 주세요.')}</CText>
+        <CText style={s.note}>{t('아직 팀이 없어요. 📣 응원 탭 → 🎺 팀에서 만들거나 초대 코드로 들어가 주세요.')}</CText>
       )}
       {choice === '우리팀만' && teams.length >= 2 && (
         <>
@@ -160,7 +160,7 @@ export function FeedCard(p: {
           {post.isMine ? (
             <View style={s.row}>
               <CButton small label={t('🌏 공개 범위')} color={colors.sky} onPress={() => setPanel('audience')} disabled={p.busy} />
-              <CButton small label={t('🗑 나눔 그만하기')} color={colors.card} disabled={p.busy}
+              <CButton small label={t('🗑 응원 그만받기')} color={colors.card} disabled={p.busy}
                 onPress={() => { setPanel('none'); p.onStopSharing(); }} />
             </View>
           ) : (

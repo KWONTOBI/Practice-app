@@ -256,7 +256,7 @@ export function postArgs(
   const instrument = tidy(goal.instrument, INSTRUMENT_SERVER_MAX);
   if (!title || !instrument || !CLIENT_GOAL_ID_RE.test(goal.id)) return msg('입력한 내용을 다시 확인해 주세요');
   if (!DATE_RE.test(goal.date) || Number.isNaN(Date.parse(goal.date))) return msg('입력한 내용을 다시 확인해 주세요');
-  if (!canShareGoalDate(goal.date, today)) return msg('1년보다 오래된 목표는 나눌 수 없어요');
+  if (!canShareGoalDate(goal.date, today)) return msg('1년보다 오래된 목표는 올릴 수 없어요');
   const sec = typeof goal.recordingSec === 'number' && Number.isFinite(goal.recordingSec) ? Math.round(goal.recordingSec) : null;
   // 15분이 넘는 녹음은 거절. 길이를 모르는 옛 녹음(1.0)·이상한 값(0초 이하)만 null 로 보냄
   if (sec !== null && sec > MAX_DURATION_SEC) return msg('녹음이 너무 길어요 (15분까지). 조금 짧게 다시 녹음해 주세요');
