@@ -137,7 +137,25 @@ public class PracticeToneModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// 게인·NAM 섞기·IR·음량·이어폰 듣기·입력 채널 바꾸기 (바로 반영)
+    /// 🎚 내 톤: 효과의 노브 설정을 톤마다 따로 기억·되돌리기·지우기 (Rig가 꺼져 있어도 됨)
+    AsyncFunction("keepAuTone") { (id: String, key: String) -> Void in
+      PTToneEngine.keepAudioUnit(id, tone: key, engine: self.current())
+    }.runOnQueue(queue)
+
+    AsyncFunction("applyAuTone") { (id: String, key: String) -> Void in
+      PTToneEngine.useAudioUnit(id, tone: key, engine: self.current())
+    }.runOnQueue(queue)
+
+    AsyncFunction("dropAuTone") { (key: String) -> Void in
+      PTToneEngine.dropAudioUnit(tone: key)
+    }.runOnQueue(queue)
+
+    /// 🎛 기본 이펙터 설정값 개수 (화면 쪽 코드와 맞는지 확인용)
+    Function("fxCount") { () -> Int in
+      PTToneEngine.fxCount()
+    }
+
+    /// 게인·NAM 섞기·IR·이펙터·음량·이어폰 듣기·입력 채널 바꾸기 (바로 반영)
     Function("set") { (params: [String: Any]) in
       if let e = self.current() { Self.apply(e, params) }
     }
@@ -224,6 +242,7 @@ public class PracticeToneModule: Module {
           irOn: flag("irOn", true), irMix: num("irMix", 1), levelDb: num("levelDb", 0),
           monitor: flag("monitor", false), channel: Int(num("channel", -2)))
     e.setAudioUnit(on: flag("auOn", true), post: flag("auPost", true))
+    e.setFx((p["fx"] as? [Any] ?? []).map { ($0 as? NSNumber) ?? 0 })
   }
 
   /// 효과 화면을 맨 위 화면에 띄움 (화면 스레드). 아래로 쓸어 닫지 못하게 전체 화면 + '닫기' 단추 → 닫을 때 done

@@ -1,4 +1,4 @@
-// 💾 기록 백업 (설정 창 안): 목표·연습 시간·도장을 파일로 저장하고, 새 폰에서 되살리기 + 📦 녹음 모두 내보내기·다시 넣기
+// 💾 기록 백업 (설정 창 안): 목표·연습 시간·도장·내 톤을 파일로 저장하고, 새 폰에서 되살리기 + 📦 녹음 모두 내보내기·다시 넣기
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { backupName, readBackup, type Records } from '../backup';
@@ -9,9 +9,9 @@ import type { ImportResult } from '../recordingExport';
 import { colors } from '../theme';
 import { CButton, CrayonBox, CText } from './crayon';
 
-/** make: 지금 기록을 백업 글자로, restore: 합치고 새로 더한 목표·도장 수를 돌려줌 */
+/** make: 지금 기록을 백업 글자로, restore: 합치고 새로 더한 목표·도장·톤 수를 돌려줌 */
 export type BackupActions = {
-  make: () => string; restore: (b: Records) => { goals: number; stamps: number };
+  make: () => string; restore: (b: Records) => { goals: number; stamps: number; tones: number };
   recordings: number; // 녹음이 있는 목표 수
   exportAll: (onProgress: (done: number, total: number) => void) => Promise<{ saved: number; failed: number } | null>; // 취소하면 null
   importAll: (onProgress: (done: number, total: number) => void) => Promise<ImportResult | null>; // 취소하면 null
@@ -48,7 +48,7 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
     if (b === 'bad') return { ok: false, text: t('이 앱의 백업 파일이 아니에요.') };
     if (b === 'newer') return { ok: false, text: t('더 새로운 앱에서 만든 백업이에요. 앱을 업데이트해 주세요.') };
     const n = actions.restore(b);
-    return { ok: true, text: n.goals + n.stamps ? t('되살렸어요! 더한 목표 {goals}개, 도장 {stamps}개', n) : t('이 백업의 목표와 도장은 이미 모두 있어요.') };
+    return { ok: true, text: n.goals + n.stamps + n.tones ? t('되살렸어요! 더한 목표 {goals}개, 도장 {stamps}개, 톤 {tones}개', n) : t('이 백업의 기록은 이미 모두 있어요.') };
   });
   const exportAll = () => run(async () => {
     const r = await actions.exportAll((done, total) => setProgress({ of: 'export', text: `⏳ ${done + 1} / ${total}` }));
@@ -71,7 +71,7 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
   return (
     <CrayonBox color={colors.card} shadow={colors.green} shape={2} style={{ marginTop: 18 }}>
       <CText bold style={s.h2} accessibilityRole="header">💾 {t('기록 백업')}</CText>
-      <CText style={s.text}>{t('목표, 연습 시간, 도장 앨범을 파일 하나로 저장해요. 폰을 바꿔도 이 파일로 되살릴 수 있어요.')}</CText>
+      <CText style={s.text}>{t('목표, 연습 시간, 도장 앨범, 내 톤을 파일 하나로 저장해요. 폰을 바꿔도 이 파일로 되살릴 수 있어요.')}</CText>
       <CButton label={t('백업 저장하기')} onPress={save} disabled={busy} color={colors.green} style={s.btn} />
       <CButton label={t('백업에서 되살리기')} onPress={restore} disabled={busy} color={colors.card} style={s.btn} />
       {note && result(note)}

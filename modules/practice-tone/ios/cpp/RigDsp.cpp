@@ -182,7 +182,7 @@ void NamStage::processBlock(const float* in, float* out) {
 
 // ---------- RigCore ----------
 RigCore::RigCore(double sampleRate)
-    : rate_(sampleRate),
+    : pre_(sampleRate), post_(sampleRate), rate_(sampleRate),
       smooth_(float(1 - std::exp(-1 / (0.02 * sampleRate)))),
       in_(kBlock, 0.f), x_(kBlock, 0.f), a_(kBlock, 0.f), b_(kBlock, 0.f), amp_(kBlock, 0.f) {
   for (int c = 0; c < kMaxChannels; c++) {
@@ -225,6 +225,14 @@ void RigCore::setIrMix(double mix) {
   wetT_.store(w);
 }
 void RigCore::setLevelDb(double db) { levelT_.store(dbToGain(db)); }
+void RigCore::setFx(const double* v, int n) {
+  for (int i = 0; i < kFxCount; i++) fxT_[i].store(cleanFx(i, i < n ? v[i] : 0));
+}
+bool RigCore::fxStereo() const {
+  float fx[kFxCount];
+  for (int i = 0; i < kFxCount; i++) fx[i] = fxT_[i].load();
+  return ptone::fxStereo(fx);
+}
 
 void RigCore::takeInputLevel(float& peak, float& rms) {
   peak = peak_.exchange(0);
@@ -277,12 +285,15 @@ void RigCore::runBlock() {
     first_ = false;
   }
   const float k = smooth_;
+  float fx[kFxCount];
+  for (int i = 0; i < kFxCount; i++) fx[i] = fxT_[i].load();
 
-  // 1) 입력 게인 (게인은 샘플마다 부드럽게)
+  // 1) 입력 게인 (게인은 샘플마다 부드럽게) → 게이트·컴프레서·오토와우
   for (int i = 0; i < kBlock; i++) {
     approach(inGain_, gT, k);
     x_[i] = in_[i] * inGain_;
   }
+  pre_.process(x_.data(), kBlock, fx);
 
   // 2) NAM: 이번 블록에 소리가 조금이라도 필요한 모델만 계산
   const bool namActive = namK_ > 0 || namT > 0;
@@ -310,12 +321,10 @@ void RigCore::runBlock() {
   const float* wetL = wetBuf_[0].data();
   const float* wetR = nc > 1 ? wetBuf_[1].data() : wetL;
 
-  // 4) 섞기 → 음량 → 너무 크면 표시만
-  bool clip = false;
+  // 4) 섞기
   for (int i = 0; i < kBlock; i++) {
     approach(dry_, dT, k);
     approach(wet_, wT, k);
-    approach(level_, lT, k);
     float l = amp_[i], r = amp_[i];
     if (irActive) {
       approach(irK_, irT, k);
@@ -325,10 +334,16 @@ void RigCore::runBlock() {
     } else {
       irK_ = irT;
     }
-    l *= level_;
-    r *= level_;
     outBuf_[0][i] = l;
     outBuf_[1][i] = r;
+  }
+
+  // 5) 코러스·딜레이·리버브 → 음량 → 너무 크면 표시만
+  post_.process(outBuf_[0].data(), outBuf_[1].data(), kBlock, fx);
+  bool clip = false;
+  for (int i = 0; i < kBlock; i++) {
+    approach(level_, lT, k);
+    const float l = outBuf_[0][i] *= level_, r = outBuf_[1][i] *= level_;
     if (std::fabs(l) >= kClipLevel || std::fabs(r) >= kClipLevel) clip = true;
   }
   if (clip) clip_.store(true);

@@ -1,12 +1,13 @@
-// 💾 기록 백업: 목표·연습 시간·도장을 글자(JSON) 하나로 묶고, 다시 합치는 계산. 테스트: node src/goals.test.ts
-// - 녹음 소리와 보관함(MP3·NAM·IR) 파일은 너무 커서 넣지 않음
+// 💾 기록 백업: 목표·연습 시간·도장·내 톤을 글자(JSON) 하나로 묶고, 다시 합치는 계산. 테스트: node src/goals.test.ts
+// - 녹음 소리와 보관함(MP3·NAM·IR) 파일은 너무 커서 넣지 않음 → 톤은 파일 이름만 기억하고, 같은 이름의 파일을 다시 넣으면 찾음
 // - 되살릴 때는 합치기만 함: 이 폰에 있는 기록은 지우거나 바꾸지 않음
 import { parseGoals, type Goal } from './goals.ts';
 import { parsePet, type Pet } from './pet.ts';
 import { parsePracticeLog, type PracticeLog } from './practice.ts';
 import { HIDDEN_STAMPS, parseStampAlbum, parseStampBook, type StampAlbum, type StampBook } from './stamps.ts';
+import { mergeTones, parseToneList, type Tone } from './tone/tones.ts';
 
-export type Records = { goals: Goal[]; log: PracticeLog; book: StampBook; album: StampAlbum; pet: Pet };
+export type Records = { goals: Goal[]; log: PracticeLog; book: StampBook; album: StampAlbum; pet: Pet; tones: Tone[] };
 const APP = 'practice-and-peace';
 const VERSION = 1;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024; // 이보다 크면 백업 파일이 아님
@@ -16,7 +17,7 @@ export const backupName = (day: string) => `${APP}-${day}.json`;
 export function makeBackup(r: Records, at: string): string {
   // 녹음 주소와 공유 기록은 이 폰에서만 맞는 값이라 뺌
   const goals = r.goals.map(({ recordingUri: _u, recordingSec: _s, share: _h, ...rest }) => rest);
-  return JSON.stringify({ app: APP, v: VERSION, at, goals, log: r.log, book: r.book, album: r.album, pet: { seen: r.pet.seen } });
+  return JSON.stringify({ app: APP, v: VERSION, at, goals, log: r.log, book: r.book, album: r.album, pet: { seen: r.pet.seen }, tones: r.tones });
 }
 
 /** 파일 내용 읽기. 'bad' = 우리 백업이 아니거나 깨짐, 'newer' = 더 새 앱에서 만든 백업 */
@@ -37,6 +38,7 @@ export function readBackup(raw: string): Records | 'bad' | 'newer' {
     book: parseStampBook(part('book')),
     album: parseStampAlbum(part('album')),
     pet: { seen: parsePet(part('pet')).seen },
+    tones: parseToneList(d.tones),
   };
 }
 
@@ -64,5 +66,5 @@ export function mergeRecords(mine: Records, b: Records): Records {
     items: stamps.length ? [...mine.album.items, ...stamps].sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)) : mine.album.items,
     champ: Math.max(mine.album.champ, b.album.champ),
   };
-  return { goals, log, book, album, pet: { ...mine.pet, seen: Math.max(mine.pet.seen, b.pet.seen) } };
+  return { goals, log, book, album, pet: { ...mine.pet, seen: Math.max(mine.pet.seen, b.pet.seen) }, tones: mergeTones(mine.tones, b.tones) };
 }

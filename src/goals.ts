@@ -4,6 +4,7 @@
 import { koT, msg, type Translate } from './i18n/fill.ts';
 import type { Msg } from './i18n/messages.ts';
 import { isInk, isStampKind, type Ink, type StampKind } from './stamps.ts';
+import { isToneId } from './tone/tones.ts';
 
 // 아래 목록의 글자(교재·앨범·악기 이름 등)는 저장되는 값이라 한국어 그대로 저장하고, 화면에 보일 때만 번역함 (useI18n().tx)
 export const GOAL_TYPES = ['교재', '앨범', '곡', '릭', '기타'] as const;
@@ -51,6 +52,7 @@ export type Goal = {
   ink?: Ink; // 도장 색 (없으면 빨강)
   practiceSec?: number; // ⏱ 타이머로 연습한 시간 합계(초)
   share?: GoalShare; // 1.1 나눔 기록
+  toneId?: string; // 🎚 연습 시작·녹음 때 저절로 켤 내 톤 (tone/tones.ts). 지운 톤이면 아무 일도 안 함
 };
 
 export const TITLE_MAX = 60;
@@ -183,6 +185,7 @@ function toGoal(v: unknown): Goal | null {
     ...(isInk(g.ink) ? { ink: g.ink } : {}),
     ...(typeof g.practiceSec === 'number' && Number.isFinite(g.practiceSec) && g.practiceSec > 0 ? { practiceSec: Math.round(g.practiceSec) } : {}),
     ...(share ? { share } : {}),
+    ...(isToneId(g.toneId) ? { toneId: g.toneId } : {}),
   };
 }
 

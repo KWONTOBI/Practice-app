@@ -1,4 +1,4 @@
-// 🎸 Rig 창: 소리 켜기 + 입력(인터페이스·폰 마이크)·데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 외부 이펙트 → 음량·녹음
+// 🎸 Rig 창: 소리 켜기 + 내 톤 + 입력(인터페이스·폰 마이크)·데시벨 미터 → NAM A·B(Full/Lite, 섞기) → IR → 이펙터 → 외부 이펙트 → 음량·녹음
 // 여기는 조절하는 화면일 뿐, 엔진은 RigProvider(앱 맨 위)에 있음 → 이 창을 닫아도 소리는 계속 남
 // 아이폰·아이패드·안드로이드: live.ts (네이티브 엔진), 웹: live.web.ts (같은 NAM 엔진을 wasm으로)
 // 🔌 외부 이펙트(AUv3): 아이폰·아이패드에 설치된 효과 앱 하나를 NAM 앞이나 맨 뒤에 끼움 (화면 열기로 노브 조절)
@@ -6,8 +6,10 @@ import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
+import { FxPanel } from './FxPanel';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
-import { AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad } from '../tone/live';
+import { TonePanel } from './TonePanel';
+import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -218,7 +220,7 @@ export function RigSheet({ visible, onClose, busy }: {
             selectedId={picking.kind === 'ir' ? rig.irId : picking.slot === 1 ? rig.namB.id : rig.namA.id} />
         </View>
       ) : (<>
-      <CText style={s.intro}>{t('기타 소리를 앰프(NAM)·캐비닛(IR)에 통과시켜 듣고 녹음해요. 마이크로 연주하는 악기는 둘 다 끄고 써도 돼요.')}</CText>
+      <CText style={s.intro}>{t('악기 소리를 앰프(NAM)·캐비닛(IR)·이펙터에 통과시켜 듣고 녹음해요. 마이크로 연주하는 악기는 이펙터만 써도 돼요.')}</CText>
 
       {/* ---------- 소리 켜기 (버튼 하나로. 예전의 '입력 켜기'·'내 소리 듣기'는 헷갈려서 합침) */}
       <View style={s.row}>
@@ -236,8 +238,11 @@ export function RigSheet({ visible, onClose, busy }: {
       )}
       {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
 
+      {/* ---------- 🎚 내 톤 */}
+      <TonePanel busy={busy} notify={notify} onPicked={() => { if (!active && !busy) start(); }} />
+
       {/* ---------- 입력 */}
-      <Label>{`🎤 ${t('입력')}`}</Label>
+      <Label section>{`🎤 ${t('입력')}`}</Label>
       <CrayonBox color={colors.card} shadow={colors.inkSoft}>
         {inputName ? <CText bold style={s.file}>{inputName}</CText> : <CText style={s.small}>{t('켜면 입력 장치를 찾아요')}</CText>}
         {outputName && <CText style={s.small}>{`🔈 ${outputName}`}</CText>}
@@ -265,12 +270,12 @@ export function RigSheet({ visible, onClose, busy }: {
           {rig.channel === CHANNEL_AUTO && meter && <CText style={s.small}>{t('지금 {n}번 채널을 쓰고 있어요', { n: meter.channel + 1 })}</CText>}
         </>
       )}
-      <Label>{t('입력 크기')}</Label>
+      <Label section>{t('입력 크기')}</Label>
       <OptionChips options={INPUT_STEPS.map((d) => ({ id: d, label: `${d > 0 ? '+' : ''}${d}dB` }))}
         value={rig.inputGainDb} onChange={(inputGainDb) => onChange({ ...rig, inputGainDb })} label={t('입력 크기')} />
 
       {/* ---------- NAM */}
-      <Label>{`🧠 NAM (${t('앰프')})`}</Label>
+      <Label section>{`🧠 NAM (${t('앰프')})`}</Label>
       {NAM_SUPPORTED ? (
         <>
           {namLine(0)}
@@ -296,7 +301,7 @@ export function RigSheet({ visible, onClose, busy }: {
       )}
 
       {/* ---------- IR */}
-      <Label>{`🔊 IR (${t('캐비닛')})`}</Label>
+      <Label section>{`🔊 IR (${t('캐비닛')})`}</Label>
       <CrayonBox color={colors.card} shadow={ir ? colors.green : colors.inkSoft}>
         <CText bold style={s.file} numberOfLines={2}>{ir ? `${KIND_ICON.ir} ${ir.name}${ir.ms !== undefined ? ` · ${ir.ms}ms` : ''}` : t('비어 있어요')}</CText>
         {report.irOk === false && <CText style={s.warn}>⚠️ {t('불러오지 못했어요')}</CText>}
@@ -314,10 +319,13 @@ export function RigSheet({ visible, onClose, busy }: {
         </>
       )}
 
+      {/* ---------- 🎛 이펙터 (앱에 들어 있는 것) */}
+      {fxSupported() && <FxPanel fx={rig.fx} onChange={(fx, on) => change({ fx }, on)} />}
+
       {/* ---------- 🔌 외부 이펙트 (AUv3) */}
       {AU_SUPPORTED && (
         <>
-          <Label>{`🔌 ${t('외부 이펙트')} (AUv3)`}</Label>
+          <Label section>{`🔌 ${t('외부 이펙트')} (AUv3)`}</Label>
           <CrayonBox color={colors.card} shadow={rig.au.id ? colors.green : colors.inkSoft}>
             <CText bold style={s.file} numberOfLines={2}>{rig.au.id ? `🔌 ${rig.au.name || rig.au.id}` : t('비어 있어요')}</CText>
             {auBusy && <CText style={s.small}>{t('이펙트 앱을 기다리는 중…')}</CText>}
@@ -350,11 +358,11 @@ export function RigSheet({ visible, onClose, busy }: {
       )}
 
       {/* ---------- 출력·녹음 */}
-      <Label>{t('음량')}</Label>
+      <Label section>{t('음량')}</Label>
       <OptionChips options={LEVEL_STEPS.map((d) => ({ id: d, label: `${d > 0 ? '+' : ''}${d}dB` }))}
         value={rig.levelDb} onChange={(levelDb) => onChange({ ...rig, levelDb })} label={t('음량')} />
 
-      <Label>{`⏺ ${t('녹음할 때 Rig 소리로 녹음')}`}</Label>
+      <Label section>{`⏺ ${t('녹음할 때 Rig 소리로 녹음')}`}</Label>
       <OptionChips options={onOff} value={rig.on ? 'on' : 'off'} onChange={(v) => onChange({ ...rig, on: v === 'on' })} label={t('녹음할 때 Rig 소리로 녹음')} />
       <CText style={s.small}>{t('끄면 효과를 거치지 않은 소리로 녹음돼요.')}</CText>
       {/* 소리를 켜 두면 녹음할 때도 늘 들리므로, 꺼져 있을 때만 물어봄 */}

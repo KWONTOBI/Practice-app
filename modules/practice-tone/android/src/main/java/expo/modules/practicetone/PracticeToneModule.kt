@@ -36,6 +36,8 @@ class RigParams : Record {
   @Field val levelDb: Double = 0.0
   @Field val monitor: Boolean = false
   @Field val channel: Int = -2
+  /** 🎛 기본 이펙터 (값 순서는 FxDsp.hpp의 FxParam) */
+  @Field val fx: List<Double> = emptyList()
 }
 
 class OpenConfig : Record {
@@ -92,6 +94,8 @@ class PracticeToneModule : Module() {
     AsyncFunction("loadIr") { uri: String? ->
       engine?.loadIr(path(uri)) ?: STOPPED
     }.runOnQueue(queue)
+
+    Function("fxCount") { RigEngine.nativeFxCount() }
 
     Function("set") { p: RigParams ->
       params = p

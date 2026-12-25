@@ -1,5 +1,5 @@
 // 🎸 Rig (아이폰·아이패드·안드로이드): 네이티브 모듈(modules/practice-tone)로
-//   입력(폰 마이크·오디오 인터페이스) → 입력 게인 → NAM A·B → IR → 음량 → 녹음 / 이어폰
+//   입력(폰 마이크·오디오 인터페이스) → 입력 게인 → 🎛 앞 이펙터 → NAM A·B → IR → 🎛 뒤 이펙터 → 음량 → 녹음 / 이어폰
 //   🔌 외부 이펙트(AUv3)는 NAM 앞이나 맨 뒤에 하나 끼울 수 있음 (아이폰·아이패드만)
 // 웹·윈도우는 live.web.ts. 모듈이 없는 빌드(Expo Go·예전 개발용 빌드)에서는 Rig 버튼이 안 보임.
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 '음량을 낮춰 주세요'만 알려 줌.
@@ -8,12 +8,33 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from '
 import Native, { type AuInfo, type AuLoad, type AuView, type AwayInfo, type Meter, type NamLoad, type Route } from '../../modules/practice-tone/src';
 import { MicDenied, rigParams, usableAu, type RigSettings } from './rig';
 import type { IrError } from './tone';
+import { FX_COUNT } from './fx';
 
 export const TONE_SUPPORTED = Native !== null;
 /** NAM을 돌릴 수 있는지 (웹은 live.web.ts) */
 export const NAM_SUPPORTED = TONE_SUPPORTED;
 /** 외부 이펙트(AUv3)를 끼울 수 있는지 (아이폰·아이패드만) */
 export const AU_SUPPORTED = Platform.OS === 'ios' && TONE_SUPPORTED;
+let fxOk: boolean | null = null;
+/** 🎛 기본 이펙터를 쓸 수 있는 빌드인지 (예전 빌드에는 없음). 처음 물어볼 때 한 번만 확인 */
+export function fxSupported(): boolean {
+  if (fxOk === null) {
+    try {
+      fxOk = Native?.fxCount?.() === FX_COUNT;
+    } catch {
+      fxOk = false;
+    }
+  }
+  return fxOk;
+}
+
+/** 🎚 내 톤: 외부 이펙트의 노브 설정을 톤마다 기억 / 되돌리기 / 지우기 (아이폰·아이패드만, 다른 곳에서는 아무 일도 안 함) */
+export async function auTone(what: 'keep' | 'use', auId: string, toneId: string): Promise<void> {
+  if (AU_SUPPORTED) await (what === 'keep' ? Native?.keepAuTone?.(auId, toneId) : Native?.applyAuTone?.(auId, toneId));
+}
+export async function dropAuTone(toneId: string): Promise<void> {
+  if (AU_SUPPORTED) await Native?.dropAuTone?.(toneId);
+}
 export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };

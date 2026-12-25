@@ -9,6 +9,7 @@ typedef long NSInteger;
 typedef unsigned long NSUInteger;
 typedef double NSTimeInterval;
 typedef signed char BOOL;
+typedef unsigned short unichar;
 #define YES ((BOOL)1)
 #define NO ((BOOL)0)
 #define NS_ASSUME_NONNULL_BEGIN _Pragma("clang assume_nonnull begin")
@@ -58,6 +59,7 @@ __attribute__((objc_root_class))
 + (instancetype)stringWithFormat:(NSString *)format, ...;
 @property(readonly) const char *UTF8String;
 @property(readonly) NSUInteger length;
+- (unichar)characterAtIndex:(NSUInteger)i;
 - (BOOL)isEqualToString:(NSString *)s;
 - (NSString *)stringByAppendingPathComponent:(NSString *)s;
 - (NSString *)stringByAppendingString:(NSString *)s;
@@ -131,6 +133,7 @@ typedef NS_OPTIONS(NSUInteger, NSSearchPathDomainMask){NSUserDomainMask = 1};
 - (NSArray<NSURL *> *)URLsForDirectory:(NSSearchPathDirectory)d inDomains:(NSSearchPathDomainMask)m;
 - (BOOL)createDirectoryAtPath:(NSString *)path withIntermediateDirectories:(BOOL)c attributes:(nullable NSDictionary *)a error:(NSError **)e;
 - (BOOL)fileExistsAtPath:(NSString *)path;
+- (BOOL)removeItemAtPath:(NSString *)path error:(NSError **)e;
 @end
 
 typedef NS_ENUM(NSUInteger, NSPropertyListFormat){NSPropertyListBinaryFormat_v1_0 = 200};

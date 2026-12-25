@@ -1,4 +1,4 @@
-# 안드로이드 Rig 엔진. 소리 계산(RigDsp·ToneDsp·NAM)은 아이폰과 같은 파일을 씀 (../ios)
+# 안드로이드 Rig 엔진. 소리 계산(RigDsp·ToneDsp·FxDsp·NAM)은 아이폰과 같은 파일을 씀 (../ios)
 cmake_minimum_required(VERSION 3.22.1)
 project(practice_tone CXX)
 
@@ -11,7 +11,7 @@ file(GLOB_RECURSE NAM_SOURCES CONFIGURE_DEPENDS "${IOS}/third_party/NAM/*.cpp")
 
 add_library(practice_tone SHARED
   jni.cpp RigEngine.cpp AacWriter.cpp
-  "${IOS}/cpp/RigDsp.cpp" "${IOS}/cpp/ToneDsp.cpp"
+  "${IOS}/cpp/RigDsp.cpp" "${IOS}/cpp/ToneDsp.cpp" "${IOS}/cpp/FxDsp.cpp"
   ${NAM_SOURCES})
 target_include_directories(practice_tone PRIVATE "${IOS}/cpp")
 target_include_directories(practice_tone SYSTEM PRIVATE "${IOS}/third_party" "${IOS}/third_party/nlohmann")

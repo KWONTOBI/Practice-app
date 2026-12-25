@@ -1,6 +1,7 @@
-// 🎸 Rig 설정: 입력 게인 → NAM A·B(섞기) → IR → 음량, 입력 채널, 내 소리 듣기 (화면·소리 장치와 상관없는 순수 계산)
+// 🎸 Rig 설정: 입력 게인 → 🎛 앞 이펙터 → NAM A·B(섞기) → IR → 🎛 뒤 이펙터 → 음량, 입력 채널, 내 소리 듣기 (화면·소리 장치와 상관없는 순수 계산)
 // NAM·IR 파일은 보관함(src/library)의 id로 기억 → 앱을 껐다 켜도 그대로
 // 테스트: node src/tone.test.ts
+import { DEFAULT_FX, fxValues, parseFx, type FxSettings } from './fx.ts';
 import { LEVEL_STEPS, MIX_STEPS } from './tone.ts';
 
 export const RIG_KEY = 'practice-app/rig/v1';
@@ -46,6 +47,10 @@ export type RigSettings = {
   monitor: boolean;
   channel: number;
   au: AuSlot;
+  /** 🎛 기본 이펙터 */
+  fx: FxSettings;
+  /** 🎚 지금 고른 내 톤 (tones.ts). null = 고르지 않음 */
+  toneId: string | null;
 };
 
 export const DEFAULT_RIG: RigSettings = {
@@ -63,6 +68,8 @@ export const DEFAULT_RIG: RigSettings = {
   monitor: false,
   channel: CHANNEL_AUTO,
   au: DEFAULT_AU,
+  fx: DEFAULT_FX,
+  toneId: null,
 };
 
 const pick = <T extends number>(steps: readonly T[], v: unknown, d: T): T => ((steps as readonly unknown[]).includes(v) ? (v as T) : d);
@@ -103,6 +110,8 @@ export function parseRig(raw: string | null): RigSettings {
       monitor: d.monitor === true,
       channel: typeof ch === 'number' && Number.isInteger(ch) && ch >= CHANNEL_AUTO && ch <= MAX_CHANNEL ? ch : CHANNEL_AUTO,
       au: auSlot(d.au),
+      fx: parseFx(d.fx),
+      toneId: id(d.toneId),
     };
     // 옛 버전에는 이 값이 없음 → Rig로 녹음하면서 앰프·캐비닛·이펙트를 골라 둔 사람은 켜 둠
     const picked = !!(rig.namA.id || rig.namB.id || rig.irId || rig.au.id);
@@ -144,6 +153,7 @@ export function rigParams(rig: RigSettings, monitor: boolean) {
     channel: rig.channel,
     auOn: rig.au.on && !!rig.au.id,
     auPost: rig.au.post,
+    fx: fxValues(rig.fx),
   };
 }
 

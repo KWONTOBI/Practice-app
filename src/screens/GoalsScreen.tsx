@@ -39,6 +39,7 @@ import { sharingErrorMessage } from '../sharing/errors';
 import { ShareSheet } from '../components/ShareSheet';
 import { GoalForm } from '../components/GoalForm';
 import { GoalCard } from '../components/GoalCard';
+import { GoalToneSheet } from '../components/GoalToneSheet';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
 import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
@@ -84,11 +85,23 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [syncTick, setSyncTick] = useState(0);
 
   // 🎸 Rig(NAM·IR·이펙트): 엔진과 설정은 앱 맨 위(RigProvider)에 있음
-  const { phase: rigPhase } = useRig();
+  const { phase: rigPhase, tones, tone: toneActions, rig, setRig } = useRig();
+  const [toneGoalId, setToneGoalId] = useState<string | null>(null); // 🎚 톤을 고르는 중인 목표
+  const linkTone = (id: string, toneId: string | null) => {
+    setGoals((prev) => prev.map((g) => {
+      if (g.id !== id) return g;
+      const { toneId: _old, ...rest } = g;
+      return toneId ? { ...rest, toneId } : rest;
+    }));
+    if (toneId && !rig.on) setRig({ ...rig, on: true }); // 톤을 골랐으니 녹음도 그 소리로 (Rig에서 다시 끌 수 있음)
+  };
+  /** 연습을 시작할 때: 연결해 둔 톤이 있으면 켬 */
+  const wakeTone = (goal: Goal) => { if (TONE_SUPPORTED && goal.toneId) toneActions.wake(goal.toneId); };
   const [rigOpen, setRigOpen] = useState(false);
   const recorder = useToneRecorder();
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [countingId, setCountingId] = useState<string | null>(null);
+  const [preparingId, setPreparingId] = useState<string | null>(null); // 녹음을 준비하는 중 (연결한 톤을 불러오느라 몇 초 걸릴 수 있음)
   const metronome = useCountIn(countIn);
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer(null, KEEP_ALIVE);
@@ -172,14 +185,14 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   };
 
   // 💾 백업 만들기·합치기. 파일을 고르는 동안 기록이 바뀔 수 있어서, 부르는 순간의 최신 기록을 씀
-  const recordsRef = useRef<Records>({ goals, log, book: stampBook, album, pet });
-  useEffect(() => { recordsRef.current = { goals, log, book: stampBook, album, pet }; });
+  const recordsRef = useRef<Records>({ goals, log, book: stampBook, album, pet, tones: tones.list });
+  useEffect(() => { recordsRef.current = { goals, log, book: stampBook, album, pet, tones: tones.list }; });
   const backup = {
     make: () => makeBackup(recordsRef.current, new Date().toISOString()),
     restore: (b: Records) => {
       const old = recordsRef.current, m = mergeRecords(old, b);
-      setGoals(m.goals); setLog(m.log); setStampBook(m.book); setAlbum(m.album); setPet(m.pet);
-      return { goals: m.goals.length - old.goals.length, stamps: m.album.items.length - old.album.items.length };
+      setGoals(m.goals); setLog(m.log); setStampBook(m.book); setAlbum(m.album); setPet(m.pet); toneActions.merge(b.tones);
+      return { goals: m.goals.length - old.goals.length, stamps: m.album.items.length - old.album.items.length, tones: m.tones.length - old.tones.length };
     },
     recordings: goals.filter((g) => g.recordingUri).length,
     exportAll: async (onProgress: (done: number, total: number) => void) => {
@@ -206,7 +219,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const onTimerPress = (goal: Goal) => {
     const same = timer?.goalId === goal.id;
     stopTimer();
-    if (!same) { const t0 = nowMs(); setNow(t0); setTimer({ goalId: goal.id, startedAt: t0 }); }
+    if (!same) { const t0 = nowMs(); setNow(t0); setTimer({ goalId: goal.id, startedAt: t0 }); if (!busy) wakeTone(goal); }
   };
   const openCompare = (goal: Goal) => {
     const first = firstRecordingFor(goals, goal);
@@ -230,17 +243,19 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   };
 
   const stopListening = () => { player.pause(); setSelectedId(null); };
-  const busy = !!recordingId || !!countingId;
+  const busy = !!recordingId || !!countingId || !!preparingId;
   const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion, busy, stopListening); // 숨은 도장 등장 효과
 
   // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
   const startRecording = async (goal: Goal) => {
-    if (recordingId || metronome.counting) return showDialog(t('이미 다른 녹음을 하고 있어요'));
-    const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
+    if (busy || metronome.counting) return showDialog(t('이미 다른 녹음을 하고 있어요'));
+    setPreparingId(goal.id);
     try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
       stopListening();
       await setMode(RECORD_MODE);
+      wakeTone(goal);
       await recorder.prepare(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
       setCountingId(goal.id);
       metronome.start(countIn, () => {
@@ -253,6 +268,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       recorder.release();
       setCountingId(null);
       showDialog(t('녹음을 시작하지 못했어요'), t('잠시 후 다시 시도해 주세요.'));
+    } finally {
+      setPreparingId(null);
     }
   };
 
@@ -378,7 +395,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     dropGoalRef.current(id);
   };
   const remove = (id: string) => {
-    if (recordingId === id || countingId === id) return showDialog(t('녹음 중에는 지울 수 없어요'), t('먼저 녹음을 멈춰 주세요.'));
+    if ([recordingId, countingId, preparingId].includes(id)) return showDialog(t('녹음 중에는 지울 수 없어요'), t('먼저 녹음을 멈춰 주세요.'));
     const goal = goals.find((g) => g.id === id);
     if (SHARING_ENABLED && goal?.share) {
       const share = goal.share;
@@ -473,7 +490,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, timer, now, rigPhase, auth.profile, auth.email, recordingId, countingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
+            extraData={[lang, timer, now, rigPhase, tones, auth.profile, auth.email, recordingId, countingId, preparingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
@@ -501,7 +518,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             renderItem={({ item, index }) => (
               <GoalCard
                 goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
-                isRec={recordingId === item.id} isCounting={countingId === item.id} recSeconds={recorder.durationMillis / 1000} recInput={recorder.inputName}
+                isRec={recordingId === item.id} isCounting={countingId === item.id} isPreparing={preparingId === item.id} recSeconds={recorder.durationMillis / 1000} recInput={recorder.inputName}
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
                 timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}
@@ -510,6 +527,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 player={{ playing: status.playing, current: status.currentTime, duration: status.duration, rate }}
                 onToggle={() => toggle(item.id)} onDelete={() => remove(item.id)} onRecord={() => onRecordPress(item)}
                 onSelect={() => select(item)} onRename={(t) => rename(item.id, t)} onPlayToggle={playToggle} onSkip={skip} onRate={changeRate} onExport={() => exportOne(item)}
+                tone={TONE_SUPPORTED && tones.list.length > 0 ? { name: tones.list.find((x) => x.id === item.toneId)?.name ?? null } : null} onTone={() => setToneGoalId(item.id)}
                 shareState={SHARING_ENABLED ? goalShareState(item, userId) : 'none'} likeCount={SHARING_ENABLED ? likeCountOf(item) : null}
                 onShare={() => { setShareId(item.id); setShareOpen(true); }}
               />
@@ -529,6 +547,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
           reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} busy={busy} />}
+        {TONE_SUPPORTED && <GoalToneSheet goal={goals.find((g) => g.id === toneGoalId) ?? null} onClose={() => setToneGoalId(null)} onLink={linkTone} busy={busy} />}
         <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}
           reminder={reminder} onReminderChange={changeReminder} ink={ink} onInkChange={changeInk} backup={backup}
           onShowOnboarding={() => {

@@ -1,11 +1,12 @@
-// 🎸 웹·윈도우 Rig: 입력 → 입력 게인 → NAM A·B → (원래 소리 + IR 울림) → 음량 → 녹음 / 이어폰. 데시벨 미터.
-// NAM은 휴대폰과 같은 C++ 엔진을 wasm으로 (namEngine.ts), 나머지는 브라우저 기능으로. 휴대폰·태블릿은 live.ts
+// 🎸 웹·윈도우 Rig: 입력 → 입력 게인 → 🎛 앞 이펙터 → NAM A·B → (원래 소리 + IR 울림) → 🎛 뒤 이펙터 → 음량 → 녹음 / 이어폰. 데시벨 미터.
+// NAM·기본 이펙터는 휴대폰과 같은 C++ 엔진을 wasm으로 (namEngine.ts), 나머지는 브라우저 기능으로. 휴대폰·태블릿은 live.ts
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
 import type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
 import { MicDenied, OVERLOAD_CPU, type RigSettings } from './rig';
-import { checkNam, createNamNode, namAvailable, type NamNode } from './namEngine';
+import { fxAfter, fxBefore, fxValues } from './fx';
+import { checkNam, createNamNode, createPostNode, namAvailable, type NamNode, type PostNode } from './namEngine';
 import { SHARING_ENABLED } from '../features';
 import { cleanName, isBuiltInMic, isInterface, pickInput } from '../audio/inputChoice';
 import { chosenInput, listInputs, openMic, onInputsChange } from '../audio/webInput';
@@ -16,6 +17,11 @@ export const TONE_SUPPORTED = true;
 export const NAM_SUPPORTED = namAvailable();
 /** 외부 이펙트(AUv3)는 아이폰·아이패드만 */
 export const AU_SUPPORTED = false;
+/** 🎛 기본 이펙터: NAM과 같은 엔진이라 NAM이 되는 브라우저면 됨 */
+export const fxSupported = () => NAM_SUPPORTED;
+/** 외부 이펙트가 없어서 톤마다 기억할 노브 설정도 없음 */
+export async function auTone(): Promise<void> {}
+export async function dropAuTone(): Promise<void> {}
 export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
@@ -177,14 +183,17 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     conv.normalize = false; // 크기는 prepareIr에서 이미 맞춤
     const dry = ctx.createGain();
     const wet = ctx.createGain();
+    const mix = ctx.createGain(); // 원래 소리 + IR 울림을 더한 곳
     const level = ctx.createGain();
+    const mute = ctx.createGain(); // 엔진을 끼우는 순간만 잠깐 0
     const monitorOut = ctx.createGain();
     monitorOut.gain.value = 0;
     src.connect(mono).connect(inGain);
-    inGain.connect(amp); // NAM이 있으면 inGain → NAM → amp 로 바뀜
-    amp.connect(dry).connect(level);
-    amp.connect(conv).connect(wet).connect(level);
-    level.connect(monitorOut).connect(ctx.destination);
+    inGain.connect(amp); // NAM·앞 이펙터를 쓰면 inGain → NAM → amp 로 바뀜
+    amp.connect(dry).connect(mix);
+    amp.connect(conv).connect(wet).connect(mix);
+    mix.connect(level); // 뒤 이펙터를 쓰면 mix → 뒤 이펙터 → level 로 바뀜
+    level.connect(mute).connect(monitorOut).connect(ctx.destination);
 
     let hasIr = false;
     let last = { rig, monitor };
@@ -192,7 +201,10 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     const builtInMic = isBuiltInMic(mic.device.name);
     let out = await outputInfo();
     let nam: NamNode | null = null;
-    let cpu = 0;
+    let post: PostNode | null = null;
+    const load = { nam: 0, post: 0 }; // 두 엔진이 얼마나 힘든지 (같은 일꾼 줄에서 돌아서 더해서 봄)
+    const overload = () => load.nam + load.post >= OVERLOAD_CPU;
+    const opening = { nam: false, post: false };
     const apply = (r: RigSettings, monitor: boolean) => {
       last = { rig: r, monitor };
       const now = ctx.currentTime;
@@ -203,41 +215,77 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       wet.gain.setTargetAtTime(g.wet, now, 0.02);
       level.gain.setTargetAtTime(dbToGain(r.levelDb), now, 0.02);
       monitorOut.gain.setTargetAtTime(monitor && !(builtInMic && out.builtInSpeaker) ? 1 : 0, now, 0.02);
-      nam?.set(r.namOn, r.namMix); // 부드럽게 바꾸기·한쪽만 있을 때 처리는 엔진이 함
+      const fx = fxValues(r.fx);
+      nam?.set(r.namOn, r.namMix, fx); // 부드럽게 바꾸기·한쪽만 있을 때 처리는 엔진이 함
+      post?.set(fx);
+      // 이펙터 엔진은 처음 켤 때만 끼움 (끈 뒤에도 그대로 둠: 거의 힘이 안 들고, 남은 울림이 끝까지 남)
+      if (NAM_SUPPORTED && fxBefore(r.fx) && !nam && !opening.nam) {
+        opening.nam = true;
+        inLine(async () => { if (!nam) await withNam((n) => n.load(0, null, false)); }).finally(() => { opening.nam = false; });
+      }
+      if (NAM_SUPPORTED && fxAfter(r.fx) && !post && !opening.post) {
+        opening.post = true;
+        inLine(openPost).finally(() => { opening.post = false; });
+      }
     };
     const setIr = (b: AudioBuffer | null) => {
       hasIr = !!b;
       if (b) conv.buffer = b;
       apply(last.rig, last.monitor);
     };
-    // NAM 불러오기는 한 번에 하나씩 (빨리 여러 번 눌러도 순서대로, 마지막에 고른 것이 남게)
+    // 엔진 끼우기·NAM 불러오기는 한 번에 하나씩 (빨리 여러 번 눌러도 순서대로, 마지막에 고른 것이 남게)
     let queue: Promise<unknown> = Promise.resolve();
-    const loadNam: RigLive['loadNam'] = (slot, uri, lite) => {
-      const job = queue.then(async (): Promise<NamLoad> => {
-        if (closed) return { ok: false, reason: 'stopped' };
+    function inLine<T>(job: () => Promise<T>): Promise<T | undefined> {
+      const p = queue.then(() => (closed ? undefined : job())).catch(() => undefined);
+      queue = p;
+      return p;
+    }
+    /** 엔진을 켜거나 모델을 읽는 동안 소리 일꾼이 잠깐 멈춰서 '툭' 소리가 남 → 소리를 줄였다가 다시 켬 */
+    async function quietly<T>(job: () => Promise<T>): Promise<T> {
+      for (const g of [amp, mute]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.005);
+      await new Promise((done) => setTimeout(done, 40));
+      try {
+        return await job();
+      } finally {
+        if (!closed) for (const g of [amp, mute]) g.gain.setTargetAtTime(1, ctx.currentTime + 0.02, 0.01);
+      }
+    }
+    /** NAM·앞 이펙터 엔진으로 할 일. 아직 없으면 (다 내려받은 뒤에) 끼움 */
+    async function withNam<T>(job: (n: NamNode) => Promise<T>): Promise<T> {
+      const fresh = nam ? null : await createNamNode(ctx, { onCpu: (v) => { load.nam = v; } });
+      return quietly(async () => {
+        if (fresh) {
+          fresh.set(last.rig.namOn, last.rig.namMix, fxValues(last.rig.fx));
+          inGain.disconnect(amp);
+          inGain.connect(fresh.node).connect(amp);
+          nam = fresh;
+        }
+        load.nam = 0;
+        return job(nam!);
+      });
+    }
+    async function openPost() {
+      if (post) return;
+      const p = await createPostNode(ctx, { onCpu: (v) => { load.post = v; } });
+      await quietly(async () => {
+        if (!(await p.set(fxValues(last.rig.fx))) || closed) return; // 엔진이 안 켜지면 이펙터 없이 그대로
+        mix.disconnect(level);
+        mix.connect(p.node).connect(level);
+        p.set(fxValues(last.rig.fx)); // 켜는 동안 바꾼 값
+        post = p;
+      });
+    }
+    const loadNam: RigLive['loadNam'] = async (slot, uri, lite) => {
+      const r = await inLine(async (): Promise<NamLoad> => {
+        if (!uri && !nam) return { ok: true };
         try {
-          if (!uri && !nam) return { ok: true };
           const bytes = uri ? await readBytes(uri) : null;
-          const fresh = nam ? null : await createNamNode(ctx, { onCpu: (v) => { cpu = v; } });
-          // 불러오는 동안 소리 일꾼이 잠깐 멈춰서 '툭' 소리가 남 → 소리를 줄였다가 다시 켬
-          amp.gain.setTargetAtTime(0, ctx.currentTime, 0.005);
-          await new Promise((done) => setTimeout(done, 40));
-          if (fresh) {
-            nam = fresh;
-            nam.set(last.rig.namOn, last.rig.namMix);
-            inGain.disconnect(amp);
-            inGain.connect(nam.node).connect(amp);
-          }
-          cpu = 0;
-          return await nam!.load(slot, bytes, lite);
+          return await withNam((n) => n.load(slot, bytes, lite));
         } catch (e) {
-          return closed ? { ok: false, reason: 'stopped' } : { ok: false, reason: 'notNam', detail: e instanceof Error ? e.message : String(e) };
-        } finally {
-          if (!closed) amp.gain.setTargetAtTime(1, ctx.currentTime + 0.02, 0.01);
+          return { ok: false, reason: 'notNam', detail: e instanceof Error ? e.message : String(e) };
         }
       });
-      queue = job;
-      return job;
+      return closed || !r ? { ok: false, reason: 'stopped' } : r;
     };
     const report: LoadReport = {};
     if (files.ir) {
@@ -248,16 +296,23 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     if (files.namA) report.a = await loadNam(0, files.namA, rig.namA.lite);
     if (files.namB) report.b = await loadNam(1, files.namB, rig.namB.lite);
     apply(rig, monitor);
+    await queue; // 켜 둔 이펙터까지 끼운 뒤에 시작 (바로 녹음해도 처음부터 걸리게)
 
     // 데시벨 미터: 게인 전 입력 크기(0.05초마다) + 출력이 최대치에 닿았는지 (소리는 건드리지 않고 재기만)
     const inMeter = ctx.createAnalyser();
     inMeter.fftSize = 2048;
     mono.connect(inMeter);
-    const outMeter = ctx.createAnalyser();
-    outMeter.fftSize = 2048;
-    level.connect(outMeter);
+    // 왼쪽·오른쪽 따로 봄 (핑퐁 딜레이처럼 한쪽만 클 수 있음)
+    const sides = ctx.createChannelSplitter(2);
+    level.connect(sides);
+    const outMeters = [0, 1].map((ch) => {
+      const m = ctx.createAnalyser();
+      m.fftSize = 2048;
+      sides.connect(m, ch);
+      return m;
+    });
     const a = new Float32Array(inMeter.fftSize);
-    const b = new Float32Array(outMeter.fftSize);
+    const b = new Float32Array(2048);
     const track = stream.getAudioTracks()[0];
     const channels = track?.getSettings().channelCount ?? 1;
     // 브라우저는 장치 종류를 알려 주지 않아서 이름으로 짐작 (모르는 이름은 '그 밖의 장치')
@@ -279,15 +334,17 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     });
     timers.push(setInterval(() => {
       inMeter.getFloatTimeDomainData(a);
-      outMeter.getFloatTimeDomainData(b);
       let peak = 0, sq = 0, clip = false;
       for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; sq += a[i] * a[i]; }
-      for (let i = 0; i < b.length; i++) if (Math.abs(b[i]) >= CLIP_LEVEL) { clip = true; break; }
+      for (const m of outMeters) {
+        m.getFloatTimeDomainData(b);
+        for (let i = 0; i < b.length; i++) if (Math.abs(b[i]) >= CLIP_LEVEL) { clip = true; break; }
+      }
       if (take?.on) {
         if (clip) take.clipped = true;
-        if (cpu >= OVERLOAD_CPU) take.overload = true;
+        if (overload()) take.overload = true;
       }
-      h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: cpu >= OVERLOAD_CPU });
+      h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: overload() });
     }, 50));
 
     const drop = () => {

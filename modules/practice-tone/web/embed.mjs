@@ -7,7 +7,7 @@ import { join } from 'node:path';
 /** wasm에 들어가는 원본 전체의 지문. 원본만 바꾸고 다시 안 만들면 test/web_test.mjs가 알려 줌 */
 export function sourceHash() {
   const root = join(import.meta.dirname, '..');
-  const files = globSync(['ios/cpp/{RigDsp,ToneDsp}.{hpp,cpp}', 'ios/third_party/NAM/**/*.{h,cpp}', 'web/{nam_web.cpp,build.sh}'], { cwd: root }).sort();
+  const files = globSync(['ios/cpp/{RigDsp,ToneDsp,FxDsp}.{hpp,cpp}', 'ios/third_party/NAM/**/*.{h,cpp}', 'web/{nam_web.cpp,build.sh}'], { cwd: root }).sort();
   const h = createHash('sha256');
   for (const f of files) h.update(f).update(readFileSync(join(root, f)));
   return h.digest('hex').slice(0, 16);

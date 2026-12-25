@@ -191,6 +191,8 @@ export function createRigHost(d: HostDeps) {
       loaded = { ...loaded, au: '?' };
       return sync();
     },
+    /** 엔진 일과 겹치지 않게 차례대로 할 일 (🎚 내 톤: 파일을 바꾸기 전에 이펙트 앱의 노브부터 저장·되돌리기) */
+    inLine: run,
     turnOn: () => run(open),
     turnOff: () => run(async () => {
       if (!live || taking) return;

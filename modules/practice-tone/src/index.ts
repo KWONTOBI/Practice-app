@@ -43,6 +43,8 @@ export type RigParams = {
   auOn: boolean;
   /** AUv3 위치: true = 맨 뒤(스테레오), false = NAM 앞 */
   auPost: boolean;
+  /** 🎛 기본 이펙터 (src/tone/fx.ts의 fxValues. 순서는 C++ FxParam과 같음) */
+  fx: number[];
 };
 
 /** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만)
@@ -92,6 +94,12 @@ declare class PracticeToneModule extends NativeModule<Events> {
   listAudioUnits(): Promise<AuInfo[]>;
   /** 켜져 있는 동안 AUv3 효과 바꾸기 (null = 비우기) */
   loadAu(id: string | null): Promise<AuLoad>;
+  /** 🎛 기본 이펙터 설정값 개수 (예전 빌드에는 없음) */
+  fxCount?(): number;
+  /** 🎚 내 톤: 효과의 노브 설정을 톤(key)마다 기억 / 되돌리기 / 지우기 (아이폰·아이패드만). key는 영문 소문자·숫자·- 만 */
+  keepAuTone?(id: string, key: string): Promise<void>;
+  applyAuTone?(id: string, key: string): Promise<void>;
+  dropAuTone?(key: string): Promise<void>;
   /** 효과 앱 화면 띄우기. 닫으면 끝남 (노브 설정은 기억됨) */
   showAuView(): Promise<AuView>;
   /** 켜진 채로 녹음 파일 준비 (startRecording으로 바로 시작). dry = 효과를 거치지 않은 소리로 */

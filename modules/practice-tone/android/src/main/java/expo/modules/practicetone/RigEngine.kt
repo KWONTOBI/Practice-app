@@ -22,7 +22,7 @@ class RigEngine {
   }
 
   fun set(p: RigParams, monitor: Boolean) = use(Unit) {
-    nativeSet(it, p.inputGainDb, p.namOn, p.namMix, p.irOn, p.irMix, p.levelDb, monitor, p.channel)
+    nativeSet(it, p.inputGainDb, p.namOn, p.namMix, p.irOn, p.irMix, p.levelDb, monitor, p.channel, p.fx.toDoubleArray())
   }
 
   /** 실패한 이유 (성공이면 빈 글자) */
@@ -103,7 +103,10 @@ class RigEngine {
     @JvmStatic private external fun nativeLoadIr(h: Long, path: ByteArray?): Array<String>
     @JvmStatic private external fun nativeSet(
       h: Long, gain: Double, namOn: Boolean, namMix: Double, irOn: Boolean, irMix: Double, level: Double, monitor: Boolean, channel: Int,
+      fx: DoubleArray,
     )
+    /** 🎛 기본 이펙터 설정값 개수 (화면 쪽 코드와 맞는지 확인용) */
+    @JvmStatic external fun nativeFxCount(): Int
     @JvmStatic private external fun nativeStart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): String
     @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): Boolean
     @JvmStatic private external fun nativeStartRecording(h: Long)

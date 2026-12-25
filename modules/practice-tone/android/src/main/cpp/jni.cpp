@@ -2,6 +2,7 @@
 // 파일 주소는 글자 대신 바이트(UTF-8)로 받음: 이모지가 든 이름도 깨지지 않게
 #include <jni.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -90,10 +91,16 @@ JNIEXPORT jobjectArray FN(nativeLoadIr)(JNIEnv* env, jclass, jlong h, jbyteArray
   return strings(env, {why, std::to_string(ir.ms), std::to_string(ir.channels.size())});
 }
 
-JNIEXPORT void FN(nativeSet)(JNIEnv*, jclass, jlong h, jdouble gain, jboolean namOn, jdouble namMix, jboolean irOn, jdouble irMix,
-                             jdouble level, jboolean monitor, jint channel) {
-  eng(h)->setParams(gain, namOn == JNI_TRUE, namMix, irOn == JNI_TRUE, irMix, level, monitor == JNI_TRUE, channel);
+JNIEXPORT void FN(nativeSet)(JNIEnv* env, jclass, jlong h, jdouble gain, jboolean namOn, jdouble namMix, jboolean irOn, jdouble irMix,
+                             jdouble level, jboolean monitor, jint channel, jdoubleArray fx) {
+  double v[kFxCount] = {};
+  const int n = fx ? std::min(int(env->GetArrayLength(fx)), int(kFxCount)) : 0;
+  if (n > 0) env->GetDoubleArrayRegion(fx, 0, n, v);
+  eng(h)->setParams(gain, namOn == JNI_TRUE, namMix, irOn == JNI_TRUE, irMix, level, monitor == JNI_TRUE, channel, v, n);
 }
+
+/** 기본 이펙터 설정값 개수 */
+JNIEXPORT jint FN(nativeFxCount)(JNIEnv*, jclass) { return kFxCount; }
 
 /** 실패한 이유 (성공이면 빈 글자) */
 JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {

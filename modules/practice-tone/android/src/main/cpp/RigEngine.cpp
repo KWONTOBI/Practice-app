@@ -65,13 +65,14 @@ void RigEngine::clearIr() {
 }
 
 void RigEngine::setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor,
-                          int channel) {
+                          int channel, const double* fx, int fxCount) {
   core_.setInputGainDb(inputGainDb);
   core_.setNamOn(namOn);
   core_.setNamMix(namMix);
   core_.setIrOn(irOn);
   core_.setIrMix(irMix);
   core_.setLevelDb(levelDb);
+  core_.setFx(fx, fxCount);
   irOn_.store(irOn);
   monitor_.store(monitor);
   picker_.setMode(channel);
@@ -105,7 +106,12 @@ void RigEngine::receive(const float* in, int stride, int frames) {
     }
     if (monitor_.load(std::memory_order_relaxed)) ring_.push(L_.data(), R_.data(), n);
     inWrite_.store(true);  // 먼저 표시하고 나서 recording_을 봄 → 파일을 닫는 순간과 겹치지 않음
-    if (recording_.load() && writer_) writer_->push(recDry_ ? mono_.data() : L_.data(), recDry_ ? mono_.data() : R_.data(), n);
+    if (recording_.load() && writer_) {
+      // 모노로 시작한 녹음 도중에 스테레오 효과를 켬 → 두 쪽을 합쳐서 (핑퐁 딜레이 한쪽이 사라지지 않게). 같은 소리면 그대로
+      if (!recDry_ && !recStereo_)
+        for (size_t i = 0; i < size_t(n); i++) L_[i] = 0.5f * (L_[i] + R_[i]);
+      writer_->push(recDry_ ? mono_.data() : L_.data(), recDry_ ? mono_.data() : R_.data(), n);
+    }
     inWrite_.store(false);
     done += n;
   }
@@ -249,8 +255,9 @@ bool RigEngine::prepareRecording(const std::string& path, bool dry) {
   finishRecording();
   writer_ = std::make_unique<AacWriter>();
   recDry_ = dry;
-  // 스테레오 IR을 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
-  if (writer_->open(path, kRate, !dry && irStereo_.load() && irOn_.load() ? 2 : 1)) return true;
+  // 스테레오 IR·이펙터(코러스·딜레이·리버브)를 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
+  recStereo_ = !dry && ((irStereo_.load() && irOn_.load()) || core_.fxStereo());
+  if (writer_->open(path, kRate, recStereo_ ? 2 : 1)) return true;
   writer_.reset();
   return false;
 }

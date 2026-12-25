@@ -1,4 +1,5 @@
 // 🎸 아이폰 Rig 엔진: 입력(폰 마이크·오디오 인터페이스) → 입력 게인 → NAM A·B 섞기 → IR → 음량 → 이어폰 / 녹음(.m4a)
+// 🎛 기본 이펙터: 게이트·컴프레서·오토와우는 NAM 앞, 코러스·딜레이·리버브는 IR 뒤 (cpp/FxDsp)
 // 🔌 다른 앱의 AUv3 효과 하나를 'NAM 앞' 또는 '맨 뒤'에 끼울 수 있음 (PTAudioUnitHost)
 // 오디오 인터페이스(USB)가 꽂혀 있으면 입력·출력을 그쪽으로 잡음 (꽂고 빼면 다시 연결).
 // 소리를 깎는 장치(리미터·EQ)는 없음. 너무 크면 takeMeter의 clip으로 알려 주기만 함.
@@ -46,6 +47,14 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 /// 지금 노브 설정을 기억 (효과 화면을 닫을 때. 끝낼 때는 stop이 알아서)
 - (void)saveAudioUnitState;
 
+/// 🎚 내 톤: 효과의 노브 설정을 톤마다 따로 기억. key = 톤 이름표 (영문 소문자·숫자·-)
+/// 지금 노브 설정(또는 마지막으로 기억한 설정)을 톤 것으로 저장. engine은 켜져 있지 않으면 nil
++ (void)keepAudioUnit:(NSString *)ident forTone:(NSString *)key engine:(nullable PTToneEngine *)engine NS_SWIFT_NAME(keepAudioUnit(_:tone:engine:));
+/// 톤에 저장해 둔 노브 설정으로 되돌림. 그 효과가 끼워져 있으면 바로, 아니면 다음에 불러올 때 적용
++ (void)useAudioUnit:(NSString *)ident forTone:(NSString *)key engine:(nullable PTToneEngine *)engine NS_SWIFT_NAME(useAudioUnit(_:tone:engine:));
+/// 톤을 지울 때 저장해 둔 노브 설정도 지움
++ (void)dropAudioUnitForTone:(NSString *)key NS_SWIFT_NAME(dropAudioUnit(tone:));
+
 /// 소리 설정. 아무 때나 (소리 도중에도) 바꿀 수 있음 (부드럽게 바뀜)
 - (void)setInputGainDb:(double)inputGainDb
                  namOn:(BOOL)namOn
@@ -56,6 +65,10 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
                monitor:(BOOL)monitor
                channel:(NSInteger)channel
     NS_SWIFT_NAME(set(inputGainDb:namOn:namMix:irOn:irMix:levelDb:monitor:channel:));
+/// 🎛 기본 이펙터 설정 (값 순서는 cpp/FxDsp.hpp의 FxParam, 모자라면 끔). 아무 때나
+- (void)setFx:(NSArray<NSNumber *> *)values NS_SWIFT_NAME(setFx(_:));
+/// 기본 이펙터 설정값 개수 (화면 쪽 코드와 같은 버전인지 확인용)
++ (NSInteger)fxCount NS_SWIFT_NAME(fxCount());
 
 /// 입력·이어폰 켜기
 - (BOOL)startAndReturnError:(NSError **)error NS_SWIFT_NAME(start());

@@ -11,6 +11,7 @@ import {
   toggleItemTag, type Kind, type LibItem,
 } from '../library/library';
 import { MAX_IR_SECONDS } from '../tone/tone';
+import { useRig } from '../tone/RigProvider';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDialog } from '../dialog';
@@ -56,6 +57,7 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
 }) {
   const { t } = useI18n();
   const { lib, importFile, update, remove } = useLibrary();
+  const { tones } = useRig();
   const [tab, setTab] = useState<Tab>(initialKind ?? kinds[0]);
   const [folder, setFolder] = useState<string | 'all'>('all');
   const [tag, setTag] = useState<string | null>(null);
@@ -146,7 +148,8 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
     ]);
   };
   const askRemoveItem = (it: LibItem) => {
-    notify(t('파일을 지울까요?'), it.name, [
+    const used = tones.list.filter((x) => [x.rig.namA.id, x.rig.namB.id, x.rig.irId].includes(it.id)).map((x) => x.name);
+    notify(t('파일을 지울까요?'), used.length ? `${it.name}\n⚠️ ${t('이 파일을 쓰는 내 톤: {names}', { names: used.join(', ') })}` : it.name, [
       { text: t('취소'), style: 'cancel' },
       { text: t('지우기'), style: 'destructive', onPress: () => { remove(it.id); setEditing(null); } },
     ]);

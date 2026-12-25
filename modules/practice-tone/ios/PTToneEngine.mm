@@ -87,7 +87,7 @@ struct StereoRing {
 // 소리 스레드 두 개(입력·출력)가 같이 쓰는 것들
 struct State {
   std::unique_ptr<ptone::RigCore> core;
-  int fileChannels = 1;  // 녹음 파일 채널 수 (스테레오 IR을 켜고 시작했으면 2)
+  int fileChannels = 1;  // 녹음 파일 채널 수 (스테레오 IR·이펙터를 켜고 시작했으면 2)
   bool fileDry = false;  // 효과를 거치지 않은 소리로 녹음
   std::vector<float> mono = std::vector<float>(kChunk, 0.f);
   std::vector<float> dry = std::vector<float>(kChunk, 0.f);
@@ -233,6 +233,9 @@ struct State {
   void write(int n) {
     inWrite.store(true);  // 먼저 표시하고 나서 recording을 봄 → stop()이 파일을 닫는 순간과 겹치지 않음
     if (recording.load() && file) {
+      // 모노로 시작한 녹음 도중에 스테레오 효과를 켬 → 두 쪽을 합쳐서 (핑퐁 딜레이 한쪽이 사라지지 않게). 같은 소리면 그대로
+      if (fileChannels == 1 && !fileDry)
+        for (int i = 0; i < n; i++) L[size_t(i)] = 0.5f * (L[size_t(i)] + R[size_t(i)]);
       abl->mBuffers[0].mData = fileDry ? dry.data() : L.data();
       abl->mBuffers[0].mDataByteSize = UInt32(n * sizeof(float));
       if (fileChannels > 1) {
@@ -385,6 +388,16 @@ NSString *auStatePath(NSString *ident) {
   return [dir stringByAppendingPathComponent:[ident stringByAppendingString:@".plist"]];
 }
 
+/// 톤마다 따로 기억하는 노브 설정 파일 (AudioUnitStates/tone-이름표.plist). 이름표가 이상하면 nil
+NSString *toneStatePath(NSString *key) {
+  if (key.length == 0 || key.length > 64) return nil;
+  for (NSUInteger i = 0; i < key.length; i++) {
+    const unichar c = [key characterAtIndex:i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return nil;
+  }
+  return auStatePath([@"tone-" stringByAppendingString:key]);
+}
+
 }  // namespace
 
 @implementation PTToneEngine {
@@ -414,6 +427,7 @@ NSString *auStatePath(NSString *ident) {
   BOOL _irStereo;
   double _inGain, _namMix, _irMix, _level;
   BOOL _namOn, _irOn;
+  double _fx[ptone::kFxCount];  // 기본 이펙터 (처음엔 모두 0 = 끔)
   NSString *_auId;  // 불러온 AUv3 효과 이름표
   id _auObserver;   // 효과 앱이 멈췄다는 알림
   NSString *_problem;      // 마지막으로 소리가 멈춘 까닭 (_paramMutex로 지킴)
@@ -557,6 +571,7 @@ NSString *auStatePath(NSString *ident) {
   c.setIrOn(_irOn);
   c.setIrMix(_irMix);
   c.setLevelDb(_level);
+  c.setFx(_fx, ptone::kFxCount);
 }
 
 - (NSDictionary<NSString *, id> *)loadNamSlot:(NSInteger)slot path:(NSString *)path lite:(BOOL)lite {
@@ -720,6 +735,47 @@ NSString *auStatePath(NSString *ident) {
   }
 }
 
+// ---------- 🎚 내 톤: 톤마다 따로 기억하는 노브 설정
+
++ (void)keepAudioUnit:(NSString *)ident forTone:(NSString *)key engine:(PTToneEngine *)engine {
+  AudioComponentDescription desc = {};
+  NSString *to = toneStatePath(key);
+  if (!to || !parseAuId(ident, desc)) return;
+  [engine saveAudioUnitState];  // 지금 끼워져 있는 효과의 노브 자리를 먼저 파일로
+  NSString *from = auStatePath(ident);
+  NSData *data = from ? [NSData dataWithContentsOfFile:from] : nil;
+  if (data.length > 0) [data writeToFile:to atomically:YES];
+  else [NSFileManager.defaultManager removeItemAtPath:to error:nil];  // 기억한 것이 없으면 옛 톤 것을 남기지 않음
+}
+
++ (void)useAudioUnit:(NSString *)ident forTone:(NSString *)key engine:(PTToneEngine *)engine {
+  AudioComponentDescription desc = {};
+  NSString *from = toneStatePath(key);
+  if (!from || !parseAuId(ident, desc)) return;
+  NSData *data = [NSData dataWithContentsOfFile:from];
+  NSString *to = auStatePath(ident);
+  if (data.length == 0 || !to) return;  // 저장해 둔 것이 없으면 지금 노브 자리 그대로
+  if (![engine applyAudioUnitState:data ident:ident]) [data writeToFile:to atomically:YES];
+}
+
++ (void)dropAudioUnitForTone:(NSString *)key {
+  NSString *path = toneStatePath(key);
+  if (path) [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+}
+
+/// 끼워져 있는 효과가 ident면 노브 설정을 바로 바꾸고 기억. 다른 효과거나 없으면 NO
+- (BOOL)applyAudioUnitState:(NSData *)data ident:(NSString *)ident {
+  @synchronized(self) {
+    ptone::AuHost *host = _state ? _state->au.load() : nullptr;
+    if (!host || host->isDead() || ![_auId isEqualToString:ident]) return NO;
+    id saved = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
+    if ([saved isKindOfClass:[NSDictionary class]]) host->unit().fullState = saved;
+    NSString *path = auStatePath(ident);
+    if (path) [data writeToFile:path atomically:YES];
+    return YES;
+  }
+}
+
 - (void)setInputGainDb:(double)inputGainDb
                  namOn:(BOOL)namOn
                 namMix:(double)namMix
@@ -737,6 +793,18 @@ NSString *auStatePath(NSString *ident) {
   _wantMonitor.store(monitor);
   [self applyMonitor];
   _state->channelMode.store(int(channel));
+}
+
+- (void)setFx:(NSArray<NSNumber *> *)values {
+  {
+    std::lock_guard<std::mutex> g(_paramMutex);
+    for (int i = 0; i < ptone::kFxCount; i++) _fx[i] = NSUInteger(i) < values.count ? values[NSUInteger(i)].doubleValue : 0;
+  }
+  if (_state) [self applyParams];
+}
+
++ (NSInteger)fxCount {
+  return ptone::kFxCount;
 }
 
 - (void)applyMonitor {
@@ -922,7 +990,12 @@ NSString *auStatePath(NSString *ident) {
   State &st = *_state;
   const bool wasRecording = st.recording.exchange(false);
   while (st.inWrite.load()) usleep(200);
-  st.core = std::make_unique<ptone::RigCore>(_rate);
+  auto fresh = std::make_unique<ptone::RigCore>(_rate);
+  {
+    std::lock_guard<std::mutex> g(_paramMutex);  // 설정을 바꾸는 쪽이 옛 계산기를 쓰는 중에 지우지 않게
+    st.core.swap(fresh);
+  }
+  fresh.reset();
   [self applyParams];
   for (int s = 0; s < 2; s++) {
     if (!_namPath[s]) continue;
@@ -965,10 +1038,10 @@ NSString *auStatePath(NSString *ident) {
       return NO;
     }
     [self closeFile];
-    // 스테레오 IR이나 맨 뒤 AUv3 효과(대부분 스테레오)가 있으면 스테레오로 녹음
+    // 스테레오 IR·이펙터(코러스·딜레이·리버브)나 맨 뒤 AUv3 효과(대부분 스테레오)가 있으면 스테레오로 녹음
     const bool auStereo = _state->au.load() != nullptr && _state->auOn.load() && _state->auPost.load();
     _state->fileDry = dry;
-    _state->fileChannels = !dry && ((_irStereo && _irOn) || auStereo) ? 2 : 1;
+    _state->fileChannels = !dry && ((_irStereo && _irOn) || auStereo || _state->core->fxStereo()) ? 2 : 1;
     return [self openFile:path error:error];
   }
 }

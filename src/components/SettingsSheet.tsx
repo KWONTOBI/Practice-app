@@ -53,7 +53,7 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           {options.map((o, i) => {
             const on = o.id === choice;
             return (
-              <Pressable key={o.id} onPress={() => setChoice(o.id)} accessibilityRole="radio" accessibilityState={{ checked: on }}
+              <Pressable key={o.id} onPress={() => setChoice(o.id)} accessibilityRole="radio" aria-checked={on}
                 accessibilityLanguage={o.id === 'auto' ? undefined : o.id}
                 style={({ pressed }) => [s.item, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length], borderColor: colors.ink, borderStyle: 'solid' },
                   pressed && { transform: [{ scale: 0.97 }] }]}>
@@ -72,7 +72,7 @@ export function SettingsSheet({ visible, onClose, onShowOnboarding, reminder, on
           {INKS.map((x, i) => {
             const on = x.id === ink;
             return (
-              <Pressable key={x.id} onPress={() => onInkChange(x.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t(x.name)}
+              <Pressable key={x.id} onPress={() => onInkChange(x.id)} accessibilityRole="radio" aria-checked={on} accessibilityLabel={t(x.name)}
                 style={({ pressed }) => [s.ink, wobbly(i), on && s.inkOn, pressed && { transform: [{ scale: 0.95 }] }]}>
                 <StampFace kind="dove" ink={x.id} />
                 <CText bold={on} style={s.inkName}>{on ? '✓ ' : ''}{t(x.name)}</CText>

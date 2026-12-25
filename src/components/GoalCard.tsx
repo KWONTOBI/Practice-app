@@ -14,15 +14,19 @@ import { audienceLabel } from './ShareSheet';
 
 export type PlayerState = { playing: boolean; current: number; duration: number; rate: number };
 
+/** 긴 톤 이름은 줄여서 (버튼이 두 줄이 되지 않게) */
+const shorten = (name: string) => { const c = [...name]; return c.length > 12 ? `${c.slice(0, 11).join('')}…` : name; };
+
 export function GoalCard(p: {
   goal: Goal; index: number; reduceMotion: boolean; stampAnimate: boolean;
-  isRec: boolean; isCounting: boolean; recSeconds: number; recInput: string | null; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
+  isRec: boolean; isCounting: boolean; isPreparing: boolean; recSeconds: number; recInput: string | null; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
   selected: boolean; player: PlayerState;
   timerSec: number | null; // 이 목표의 ⏱ 타이머가 돌고 있으면 지금까지 몇 초인지, 아니면 null
   compare: 'none' | 'first' | 'three'; // 같은 곡의 더 이전 녹음: 없음 / 처음 것만 / 처음·직전 둘 다 → 🆚 비교 버튼
   onTimer: () => void; onCompare: () => void;
   onToggle: () => void; onDelete: () => void; onRecord: () => void; onSelect: () => void; onRename: (title: string) => void;
   onPlayToggle: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void; onExport: () => void;
+  tone: { name: string | null } | null; onTone: () => void; // 🎚 연결한 내 톤 이름 (name이 null = 연결 안 함, tone이 null = 버튼 숨김)
   // 1.1 나눔 (스위치가 켜졌을 때만 보임): 나눔 상태, 좋아요 수(모르면 null), 나눔 시트 열기
   shareState: 'none' | 'uploading' | 'shared' | 'stale'; likeCount: number | null; onShare: () => void;
 }) {
@@ -52,7 +56,7 @@ export function GoalCard(p: {
       shareButton = { label, a11y: `${t('나눈 목표예요')} · ${label}`, color: colors.card };
     }
   }
-  const recLabel = p.isCounting ? `✋ ${t('취소')}` : p.isRec ? `⏹ ${t('정지')} ${fmt(p.recSeconds)}` : goal.recordingUri ? `🎙 ${t('다시 녹음')}` : `🎙 ${t('녹음')}`;
+  const recLabel = p.isPreparing ? `⏳ ${t('준비 중…')}` : p.isCounting ? `✋ ${t('취소')}` : p.isRec ? `⏹ ${t('정지')} ${fmt(p.recSeconds)}` : goal.recordingUri ? `🎙 ${t('다시 녹음')}` : `🎙 ${t('녹음')}`;
   return (
     <CrayonBox tilt={index % 2 ? 0.6 : -0.6} shape={index} shadow={crayonPalette[index % crayonPalette.length]} style={{ marginBottom: 16 }}>
       {draft !== null && (
@@ -64,7 +68,7 @@ export function GoalCard(p: {
         </View>
       )}
       <Pressable onPress={p.onToggle} onLongPress={p.onDelete} style={s.top}
-        accessibilityRole="checkbox" accessibilityState={{ checked: goal.done }}
+        accessibilityRole="checkbox" aria-checked={goal.done}
         accessibilityHint={t('누르면 일일연습 완료 도장, 길게 누르면 삭제')}>
         <View style={{ flex: 1 }}>
           {draft === null && <CText bold style={s.title}>{goal.title}</CText>}
@@ -83,6 +87,10 @@ export function GoalCard(p: {
           accessibilityLabel={p.isCounting ? t('카운트 취소') : p.isRec ? t('녹음 멈추기') : t('녹음하기')} />
         {goal.recordingUri && !p.isRec && !p.isCounting && !p.selected && (
           <CButton small label={`▶️ ${t('듣기')}`} color={colors.green} onPress={p.onSelect} accessibilityLabel={t('녹음 듣기')} />
+        )}
+        {p.tone && !p.isRec && !p.isCounting && (
+          <CButton small label={`🎚 ${p.tone.name ? shorten(p.tone.name) : t('톤')}`} color={p.tone.name ? colors.yellow : colors.card} onPress={p.onTone}
+            accessibilityLabel={p.tone.name ? t('이 목표의 톤: {name}', { name: p.tone.name }) : t('목표에 톤 연결')} />
         )}
         {shareButton && (
           <CButton small label={shareButton.label} color={shareButton.color} onPress={p.onShare} accessibilityLabel={shareButton.a11y} />

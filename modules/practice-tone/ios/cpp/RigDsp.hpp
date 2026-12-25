@@ -1,5 +1,5 @@
 // 🎸 Rig 소리 계산 (C++). 기기 기능 없이 순수 계산만 (아이폰·안드로이드·웹이 같이 씀).
-// 신호 순서: 입력 게인 → NAM (A·B 섞기, 끄면 그대로) → IR (끄면 그대로) → 음량 → 너무 크면 표시만
+// 신호 순서: 입력 게인 → 앞 이펙터(FxPre) → NAM (A·B 섞기, 끄면 그대로) → IR (끄면 그대로) → 뒤 이펙터(FxPost) → 음량 → 너무 크면 표시만
 // - NamStage: .nam 파일 하나. Full = 원래대로, Lite = 파일 안에 작은 모델이 있으면 그것,
 //   없으면 반 속도(샘플 절반)로 계산 → CPU 약 절반, 소리는 조금 달라짐
 // - NAM 출력 크기는 파일에 적힌 loudness로 -18dB에 맞춤 (A·B 바꿔도 크기가 비슷하게. 소리 모양은 그대로)
@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "FxDsp.hpp"
 #include "ToneDsp.hpp"
 
 namespace nam { class DSP; }
@@ -97,6 +98,10 @@ class RigCore {
   void setIrOn(bool on) { irOnT_.store(on); }
   void setIrMix(double mix);
   void setLevelDb(double db);
+  /** 기본 이펙터 설정 (FxParam 순서, 모자란 칸은 0 = 끔) */
+  void setFx(const double* v, int n);
+  /** 좌우가 다른 소리를 내는 이펙터가 켜져 있는지 */
+  bool fxStereo() const;
 
   /** 소리 스레드: in 모노 frames개 → outL·outR frames개 */
   void process(const float* in, float* outL, float* outR, int frames);
@@ -108,6 +113,10 @@ class RigCore {
 
  private:
   void runBlock();
+  static_assert(kBlock == kFxBlock);
+  FxPre pre_;
+  FxPost post_;
+  std::atomic<float> fxT_[kFxCount] = {};
   double rate_;
   float smooth_;
   std::mutex lock_;

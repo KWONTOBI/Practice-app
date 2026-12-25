@@ -50,7 +50,7 @@ export function TabBar({ value, onChange, badges }: { value: TabId; onChange: (t
         // 숫자 배지(받은 친구 요청 수)는 빨간 동그라미 + 화면 읽기에도 숫자를 읽어 줌
         const count = !!badge && /^\d+$/.test(badge);
         return (
-          <Pressable key={tab.id} onPress={() => onChange(tab.id)} accessibilityRole="tab" accessibilityState={{ selected: on }}
+          <Pressable key={tab.id} onPress={() => onChange(tab.id)} accessibilityRole="tab" aria-selected={on}
             accessibilityLabel={count ? `${t(tab.label)} ${badge}` : t(tab.label)}
             style={({ pressed }) => [s.tab, wobbly(i), on && { backgroundColor: crayonPalette[i], borderColor: colors.ink, borderStyle: 'solid' },
               pressed && { transform: [{ scale: 0.94 }] }]}>

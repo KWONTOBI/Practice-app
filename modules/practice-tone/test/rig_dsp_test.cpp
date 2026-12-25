@@ -223,6 +223,38 @@ static void testRigMix() {
   CHECK(maxDiff(run(0, false, false, true, 0, -6), [&](size_t i) { return x[i] * 0.501187f; }) < 1e-5, "level -6dB");
   std::printf("ok  RigCore: A만·B만·반반·한쪽만 있음·NAM 끄기·게인·음량\n");
 
+  // 기본 이펙터: 끄면 부르지 않은 것과 비트까지 같고, NAM 앞·IR 뒤 자리에서 일하고, 켜면 좌우가 갈라짐
+  {
+    double fx[kFxCount] = {};
+    auto runFx = [&](const double* v, bool nam) {
+      RigCore core(kRate);
+      if (nam) core.setNam(0, NamStage::load(pa, false, kRate, err));
+      if (v) core.setFx(v, kFxCount);
+      std::vector<float> L(x.size()), R(x.size());
+      for (size_t p = 0; p < x.size(); p += 128) core.process(&x[p], &L[p], &R[p], int(std::min<size_t>(128, x.size() - p)));
+      return std::pair(L, R);
+    };
+    const auto plain = runFx(nullptr, true);
+    CHECK(runFx(fx, true) == plain, "이펙터를 다 끄면 소리가 그대로여야 함");
+    fx[kGateOn] = 1;
+    {
+      RigCore core(kRate);
+      core.setFx(fx, kFxCount);
+      CHECK(!core.fxStereo(), "게이트는 모노");
+      fx[kReverbType] = kHall;
+      core.setFx(fx, kFxCount);
+      CHECK(core.fxStereo(), "리버브는 스테레오");
+      core.setFx(fx, 2);  // 모자란 칸은 끔
+      CHECK(!core.fxStereo(), "모자란 칸은 0");
+    }
+    fx[kReverbMix] = 1;
+    const auto wide = runFx(fx, false);
+    double diff = 0;
+    for (size_t i = 0; i < x.size(); i++) diff = std::max(diff, double(std::fabs(wide.first[i] - wide.second[i])));
+    CHECK(diff > 0.01, "리버브를 켜면 좌우가 달라야 함 %g", diff);
+    std::printf("ok  RigCore + 기본 이펙터: 끄면 그대로 · 켜면 좌우 갈라짐\n");
+  }
+
   // 입력 미터: 크기 0.5 사인 → peak 0.5, rms 0.354
   RigCore core(kRate);
   std::vector<float> s(4800), L(4800), R(4800);

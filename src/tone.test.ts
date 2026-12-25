@@ -6,6 +6,12 @@ import {
 } from './tone/rig.ts';
 import { createRigHost } from './tone/rigHost.ts';
 import type { LiveHandlers, RigFiles, RigLive } from './tone/live';
+import { DEFAULT_FX, DELAY_MAX_MS, DELAY_MIN_MS, delayKnob, delayMsAt, delayMsOf, FX_COUNT, fxAfter, fxBefore, fxValues, parseFx, type FxSettings } from './tone/fx.ts';
+import {
+  applyTone, beforeId, isToneId, makeTone, MAX_TONES, mergeTones, NO_TONES, nextToneNumber, parseToneList, parseTones, putTone, renameTone, resolveTone, sameTone, type Tone,
+} from './tone/tones.ts';
+import type { Library } from './library/library.ts';
+import { snapKnob } from './audio/volume.ts';
 
 const SR = 48000;
 const energy = (c: Float32Array) => c.reduce((s, x) => s + x * x, 0);
@@ -64,7 +70,7 @@ assert.deepEqual(parseRig('null'), DEFAULT_RIG);
   assert.equal(effectiveMix({ ...both, namB: { id: null, lite: false } }), 0);
   assert.equal(effectiveMix({ ...both, namA: { id: null, lite: false } }), 1);
   assert.equal(effectiveMix(DEFAULT_RIG), 0);
-  assert.deepEqual(rigParams(both, true), { inputGainDb: 0, namOn: true, namMix: 0.75, irOn: true, irMix: 1, levelDb: 0, monitor: true, channel: CHANNEL_AUTO, auOn: false, auPost: true });
+  assert.deepEqual(rigParams(both, true), { inputGainDb: 0, namOn: true, namMix: 0.75, irOn: true, irMix: 1, levelDb: 0, monitor: true, channel: CHANNEL_AUTO, auOn: false, auPost: true, fx: fxValues(DEFAULT_FX) });
 }
 
 // 데시벨 미터
@@ -223,6 +229,86 @@ assert.ok(bandGain([new Float32Array([0.5, 0.5])], SR) > 0.95);
   const saved = (name: string) => parseRig(JSON.stringify({ ...DEFAULT_RIG, au: { id: '61756678-12345678-abcdef01', name, on: true, post: true } })).au;
   assert.deepEqual([saved('ToneBridge').id, saved('ToneBridge').name], [null, '']);
   assert.deepEqual([saved('TH-U').id, saved('TH-U').name], ['61756678-12345678-abcdef01', 'TH-U']);
+}
+
+// 🎛 이펙터 설정: 깨진 값은 기본값, 처음엔 다 꺼짐
+{
+  assert.deepEqual(parseFx(undefined), DEFAULT_FX);
+  assert.deepEqual(parseRig('{}').fx, DEFAULT_FX, '이펙터가 없던 때 저장한 값');
+  assert.ok(!fxBefore(DEFAULT_FX) && !fxAfter(DEFAULT_FX));
+  const mine: FxSettings = {
+    gate: { on: true, amount: 0.7 }, comp: { on: true, sustain: 0.1, level: 0.9 }, wah: { on: false, sens: 0, peak: 1 }, chorus: { on: true, rate: 0.2, depth: 0.3, mix: 0.4 },
+    delay: { on: true, type: 'pingpong', ms: 451, repeat: 0.6, mix: 0.5 }, reverb: { on: true, type: 'plate', size: 0.8, mix: 0.25 },
+  };
+  assert.deepEqual(parseRig(JSON.stringify({ fx: mine })).fx, mine);
+  const bad = parseFx({ gate: 3, comp: { on: 'yes', sustain: 9, level: null }, delay: { on: true, type: 'x', ms: 99999, repeat: -1 }, reverb: { type: 'hall', size: NaN } });
+  assert.deepEqual(bad, { ...DEFAULT_FX, comp: { on: false, sustain: 1, level: 0.5 }, delay: { ...DEFAULT_FX.delay, on: true, ms: DELAY_MAX_MS, repeat: 0 }, reverb: { ...DEFAULT_FX.reverb, type: 'hall' } });
+  // 엔진에 넘기는 순서 (C++의 FxParam)
+  assert.deepEqual(fxValues(mine), [1, 0.7, 1, 0.1, 0.9, 0, 0, 1, 1, 0.2, 0.3, 0.4, 1, 451, 0.6, 0.5, 3, 0.8, 0.25]);
+  assert.equal(fxValues(DEFAULT_FX).length, FX_COUNT);
+  assert.deepEqual([fxValues(DEFAULT_FX)[12], fxValues(DEFAULT_FX)[16]], [0, 0], '끄면 종류 0');
+  assert.deepEqual([fxBefore({ ...DEFAULT_FX, wah: mine.wah }), fxBefore({ ...DEFAULT_FX, gate: mine.gate }), fxAfter({ ...DEFAULT_FX, reverb: mine.reverb })], [false, true, true]);
+  // 딜레이 간격 노브: +를 계속 누르면 끝까지 가고, −로 돌아옴 (중간에 걸리지 않음)
+  const step = (ms: number, d: number) => delayMsAt(snapKnob(delayKnob(ms) + d, 0.01));
+  let ms = DELAY_MIN_MS, n = 0;
+  for (; ms < DELAY_MAX_MS; n++) { const next = step(ms, 0.01); assert.ok(next > ms, `${ms} → ${next}`); ms = next; }
+  for (; ms > DELAY_MIN_MS; n--) { const next = step(ms, -0.01); assert.ok(next < ms, `${ms} → ${next}`); ms = next; }
+  assert.equal(n, 0);
+  assert.deepEqual([120, 60, 40, 30, 300, 2000].map(delayMsOf), [500, 1000, 750, 1000, 200, DELAY_MIN_MS], '한 박 길이, 너무 길면 반으로');
+}
+
+// 🎚 내 톤: 저장 → 읽기 → 바꾸기
+{
+  const it = (id: string, kind: 'nam' | 'ir', name: string) => ({ id, kind, name, folderId: null, tagIds: [] }) as never;
+  const lib = { items: [it('n1', 'nam', '클린'), it('n2', 'nam', '크런치'), it('i1', 'ir', '4x12')], folders: [], tags: [] } as unknown as Library;
+  const au = { id: '61756678-74786d78-494b4d6d', name: 'TONEX', on: true, post: false };
+  const rig: RigSettings = { ...DEFAULT_RIG, on: true, live: true, channel: 1, namA: { id: 'n1', lite: true }, irId: 'i1', irMix: 0.5, levelDb: 3, inputGainDb: 6, au,
+    fx: { ...DEFAULT_FX, reverb: { on: true, type: 'hall', size: 0.9, mix: 0.5 } } };
+  const tone = makeTone(rig, lib, 't-1', '솔로');
+  assert.deepEqual(tone.files, { namA: '클린', ir: '4x12' });
+  assert.ok(!('channel' in tone.rig) && !('live' in tone.rig) && !('on' in tone.rig), '장비·상황에 따른 값은 톤에 안 들어감');
+  assert.deepEqual(parseToneList(JSON.parse(JSON.stringify([tone]))), [tone], '저장했다 읽어도 그대로');
+
+  const other: RigSettings = { ...DEFAULT_RIG, channel: 2, live: true, monitor: true };
+  const on = applyTone(other, tone, lib, true);
+  assert.deepEqual([on.namA.id, on.irId, on.levelDb, on.fx.reverb.type, on.au.id, on.toneId], ['n1', 'i1', 3, 'hall', au.id, 't-1']);
+  assert.deepEqual([on.channel, on.live, on.monitor, on.on], [2, true, true, false], '입력 채널·소리 켜기·녹음 방식은 그대로');
+  assert.equal(sameTone(on, tone, lib, true), true);
+  assert.equal(sameTone({ ...on, levelDb: 0 }, tone, lib, true), false);
+  assert.equal(sameTone({ ...on, fx: { ...on.fx, reverb: { ...on.fx.reverb, mix: 0.6 } } }, tone, lib, true), false);
+  assert.equal(sameTone({ ...on, namB: { id: null, lite: true }, namMix: 0.75 }, tone, lib, true), true, '빈 칸의 Lite·섞는 양은 소리와 상관없음');
+  // 외부 이펙트를 못 쓰는 기기: 빼고 쓰고, 그래서 '바뀜'이라고 하지도 않음
+  const noAu = applyTone(other, tone, lib, false);
+  assert.equal(noAu.au.id, null);
+  assert.equal(sameTone(noAu, tone, lib, false), true);
+
+  // 파일을 지웠다가 같은 이름으로 다시 넣음 / 아예 없음
+  const again = { ...lib, items: [it('new', 'nam', '클린'), it('x', 'nam', '4x12')] } as Library;
+  const r = resolveTone(tone, again, true);
+  assert.deepEqual([r.rig.namA, r.rig.irId, r.missing], [{ id: 'new', lite: true }, null, ['4x12']], '이름으로 찾되 종류가 같아야 함');
+  assert.equal(sameTone(applyTone(other, tone, again, true), tone, again, true), true);
+
+  // 목록 고치기
+  const list = [tone, { ...tone, id: 't-2', name: '톤 1' }];
+  assert.equal(nextToneNumber(list, (n) => `톤 ${n}`), 2);
+  assert.equal(putTone(list, { ...tone, name: '새 솔로' })[0].name, '새 솔로');
+  assert.deepEqual(renameTone(list, 't-2', '  클린 톤 ').map((x) => x.name), ['솔로', '클린 톤']);
+  assert.equal(renameTone(list, 't-2', '   '), list, '빈 이름으로는 안 바뀜');
+  const many: Tone[] = Array.from({ length: MAX_TONES }, (_, i) => ({ ...tone, id: `m-${i}` }));
+  assert.equal(putTone(many, tone), many, '꽉 차면 안 늘어남');
+  assert.deepEqual(mergeTones(list, [{ ...tone, name: '백업' }, { ...tone, id: 't-3' }]).map((x) => `${x.id} ${x.name}`), ['t-1 솔로', 't-2 톤 1', 't-3 솔로'], '이 폰의 톤이 이김');
+  assert.equal(mergeTones(many, [tone]).length, MAX_TONES);
+  // 되돌리기 자리는 번갈아 (이펙트 노브 파일이 겹치지 않게)
+  assert.equal(beforeId(NO_TONES), 'before-1');
+  assert.equal(beforeId({ list, before: { ...tone, id: 'before-1', from: null } }), 'before-2');
+
+  // 깨진 저장값
+  assert.deepEqual(parseTones(null), NO_TONES);
+  assert.deepEqual(parseTones('{깨짐'), NO_TONES);
+  assert.deepEqual(parseTones('null'), NO_TONES);
+  assert.deepEqual(parseTones(JSON.stringify({ list, before: { ...tone, id: 'before-1', from: 't-2' } })), { list, before: { ...tone, id: 'before-1', from: 't-2' } });
+  assert.deepEqual(parseToneList([null, 3, tone, tone, { ...tone, id: '../x' }, { ...tone, id: 't-9', name: ' ' }, { id: 't-8', name: 'x' }]), [tone]);
+  assert.deepEqual(['a-1', 'A', '../x', '', 'x'.repeat(65), 5].map(isToneId), [true, false, false, false, false, false]);
 }
 
 // 🎸 엔진 관리인: 가짜 엔진으로 순서와 상태 확인
@@ -431,6 +517,25 @@ async function hostTests() {
     assert.equal((await trip())?.problem, 'interrupted 1');
     info = { away: 60, heard: 60, gap: 0, problem: '' };
     assert.equal(await trip(), null);
+  }
+  { // 🎚 톤 바꾸기: 이펙트 앱의 노브 저장 → 되돌리기 → 이펙트 바꾸기 순서. 목표에서 켜면 다 켜진 뒤에 녹음 준비
+    const x = setup();
+    const B = { ...A, namA: { id: 'b', lite: false }, au: { ...A.au, id: 'v' } };
+    await x.host.set({ ...A, au: { ...A.au, id: 'u' } });
+    await x.host.turnOn();
+    x.take();
+    x.host.inLine(async () => { await null; x.log.push('keep u'); });
+    x.host.inLine(async () => { await null; x.log.push('use v'); });
+    await x.host.set(B);
+    assert.deepEqual(x.take(), ['keep u', 'use v', 'nam0 file:b', 'au v']);
+    await x.host.turnOff();
+    x.take();
+    x.host.inLine(async () => { throw new Error('노브 저장 실패'); }).catch(() => {});
+    x.host.set(A);
+    x.host.turnOn();
+    assert.equal(await x.host.ready(), true, '노브 저장이 실패해도 톤은 켜짐');
+    await x.host.prepareTake(false);
+    assert.deepEqual(x.take(), ['start file:a true', 'prep wet']);
   }
   { // 이펙트 무음 알림
     const x = setup();

@@ -1,9 +1,11 @@
 // 크레용 느낌 기본 부품: 글씨(CText), 상자(CrayonBox), 버튼(CButton), 칩(Chips), 입력칸(CInput)
 import { ReactNode } from 'react';
 import {
-  GestureResponderEvent, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
+  GestureResponderEvent, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
 } from 'react-native';
 import { colors, crayonPalette, fonts, wobbly } from '../theme';
+
+const WEB = Platform.OS === 'web';
 
 // 개구 글씨체는 같은 크기에서 작아 보여서 기본 크기를 조금 키움
 export function CText({ bold, style, ...rest }: TextProps & { bold?: boolean }) {
@@ -53,6 +55,7 @@ export function Chips({ items, value, onChange, label, show, wrap }: {
     const on = value === it;
     return (
       <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+        aria-checked={WEB ? on : undefined} // 웹은 이 값만 읽힘
         style={({ pressed }) => [s.chip, wrap && s.chipWrap, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] },
           on && s.chipOn, pressed && s.pressed]}>
         <CText bold={on} style={{ fontSize: 18 }}>{show ? show(it) : it}</CText>
@@ -85,8 +88,9 @@ export function CInput({ style, ...rest }: TextInputProps & { style?: StyleProp<
   return <TextInput placeholderTextColor={colors.hint} {...rest} style={[s.input, wobbly(2), style]} />;
 }
 
-export function Label({ children }: { children: ReactNode }) {
-  return <CText bold style={s.label}>{children}</CText>;
+/** section: 새 칸이 시작되는 제목 (위를 조금 띄움) */
+export function Label({ children, section }: { children: ReactNode; section?: boolean }) {
+  return <CText bold style={[s.label, section && s.labelSection]}>{children}</CText>;
 }
 
 const s = StyleSheet.create({
@@ -104,4 +108,5 @@ const s = StyleSheet.create({
   input: { borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff',
     marginBottom: 8, fontFamily: fonts.regular, fontSize: 18, color: colors.ink, minHeight: 44 },
   label: { fontSize: 17, color: colors.inkSoft, marginBottom: 2 },
+  labelSection: { marginTop: 14 },
 });

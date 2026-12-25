@@ -38,7 +38,9 @@ class RigEngine {
   RigCore& core() { return core_; }
   std::string loadIr(const std::string& path, PreparedIr& ir);
   void clearIr();
-  void setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor, int channel);
+  /** fx = 기본 이펙터 설정 (값 순서는 FxDsp.hpp의 FxParam, 모자라면 끔) */
+  void setParams(double inputGainDb, bool namOn, double namMix, bool irOn, double irMix, double levelDb, bool monitor, int channel,
+                 const double* fx, int fxCount);
 
   /** 켜기. 실패하면 이유 */
   std::string start(const Devices& d);
@@ -104,7 +106,7 @@ class RigEngine {
   std::shared_ptr<oboe::AudioStream> in_, out_;
   std::unique_ptr<oboe::LatencyTuner> tuner_;
   std::unique_ptr<AacWriter> writer_;
-  bool recDry_ = false;
+  bool recDry_ = false, recStereo_ = false;
 
   std::atomic<bool> monitor_{false}, recording_{false}, inWrite_{false}, irOn_{true}, irStereo_{false};
   std::atomic<bool> interrupted_{false}, uiClip_{false}, recClip_{false};

@@ -4,6 +4,9 @@ import {
   addToBook, champAt, champDue, CHUSEOK, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, pickStamp, sectionDone, SEOLLAL, STAMP_SECTIONS,
   stick, toNextChamp, unstick, type StampAlbum,
 } from './stamps.ts';
+import { DEFAULT_RIG } from './tone/rig.ts';
+import { makeTone } from './tone/tones.ts';
+import { EMPTY_LIBRARY } from './library/library.ts';
 import { backupName, makeBackup, mergeRecords, readBackup, type Records } from './backup.ts';
 import { exportedFolders, exportFolder, exportName, importFolders, makeIndex, matchRecordings, nameMaker, uniqueName } from './recordingExport.ts';
 import { daysToGrow, parsePet, petStage, visitPet } from './pet.ts';
@@ -272,13 +275,15 @@ assert.equal(DETAIL_MAX, 100);
 // 💾 백업: 묶기 → 읽기 → 합치기
 {
   const g = (id: string, done: boolean, more = {}) => ({ id, title: `목표${id}`, type: '곡', instrument: '드럼', visibility: '나만', done, date: '2026-12-01', ...more });
+  const tone = (id: string, name: string) => makeTone(DEFAULT_RIG, EMPTY_LIBRARY, id, name);
   const old: Records = {
-    goals: [g('300', true, { stamp: 'king', doneAt: '2026-12-03', ink: 'blue', recordingUri: 'file:///x/Documents/a.m4a', recordingSec: 9, practiceSec: 60,
+    goals: [g('300', true, { toneId: 't-1', stamp: 'king', doneAt: '2026-12-03', ink: 'blue', recordingUri: 'file:///x/Documents/a.m4a', recordingSec: 9, practiceSec: 60,
       share: { postId: 'p', ownerId: 'o', visibility: '모두', teamId: null, recordingUri: 'u', status: 'ready', sharedAt: 's' } }), g('100', true, { doneAt: '2026-12-01' })],
     log: { '2026-12-01': 600, '2026-12-03': 60 },
     book: { owl: { first: '2026-12-01', last: '2026-12-03', n: 3 } },
     album: { items: [{ id: '50', kind: 'dove', day: '2026-11-01' }, { id: '100', kind: 'dove', day: '2026-12-01' }, { id: '300', kind: 'owl', day: '2026-12-03', ink: 'blue' }], champ: 1 },
     pet: { seen: 3, visit: '2026-12-03' },
+    tones: [tone('t-1', '솔로'), tone('t-2', '클린')],
   };
   old.goals[0].stamp = 'owl';
   const text = makeBackup(old, '2026-12-23T00:00:00Z');
@@ -287,10 +292,11 @@ assert.equal(DETAIL_MAX, 100);
   assert.deepEqual(b.goals.map((x) => [x.id, x.stamp, x.ink, x.practiceSec, x.doneAt]), [['300', 'owl', 'blue', 60, '2026-12-03'], ['100', undefined, undefined, undefined, '2026-12-01']]);
 
   // 새 폰: 그대로 돌아옴
-  const empty: Records = { goals: [], log: {}, book: {}, album: { items: [], champ: 0 }, pet: { seen: 0, visit: '2026-12-23' } };
+  const empty: Records = { goals: [], log: {}, book: {}, album: { items: [], champ: 0 }, pet: { seen: 0, visit: '2026-12-23' }, tones: [] };
   const fresh = mergeRecords(empty, b);
   assert.deepEqual(fresh.goals, b.goals);
-  assert.deepEqual([fresh.log, fresh.book, fresh.album], [old.log, old.book, old.album]);
+  assert.deepEqual([fresh.log, fresh.book, fresh.album, fresh.tones], [old.log, old.book, old.album, old.tones]);
+  assert.equal(fresh.goals[0].toneId, 't-1', '목표에 연결한 톤도 그대로');
   assert.deepEqual(fresh.pet, { seen: 3, visit: '2026-12-23' });
   assert.deepEqual(mergeRecords(fresh, b), fresh, '두 번 넣어도 같음');
 
@@ -301,6 +307,7 @@ assert.equal(DETAIL_MAX, 100);
     book: { owl: { first: '2026-12-02', last: '2026-12-09', n: 1 } },
     album: { items: [{ id: '400', kind: 'dove', day: '2026-12-02' }], champ: 0 },
     pet: { seen: 4 },
+    tones: [tone('t-1', '내가 바꾼 이름')],
   };
   const m = mergeRecords(mine, b);
   assert.deepEqual(m.goals.map((x) => x.id), ['400', '300', '100']);
@@ -309,11 +316,13 @@ assert.equal(DETAIL_MAX, 100);
   assert.deepEqual(m.book, { owl: { first: '2026-12-01', last: '2026-12-09', n: 3 } });
   assert.deepEqual(m.album.items.map((x) => x.id), ['50', '100', '400']);
   assert.deepEqual([m.album.champ, m.pet.seen], [1, 4]);
+  assert.deepEqual(m.tones.map((x) => x.name), ['내가 바꾼 이름', '클린']);
 
   // 이상한 파일
   for (const bad of ['', '{', 'null', '[]', '{"app":"other","v":1,"goals":[]}', '{"app":"practice-and-peace","v":1}']) assert.equal(readBackup(bad), 'bad', bad);
   assert.equal(readBackup('{"app":"practice-and-peace","v":2,"goals":[]}'), 'newer');
   const evil = readBackup(JSON.stringify({ app: 'practice-and-peace', v: 1, goals: [g('1', true, { recordingUri: 'file:///etc/x' }), null, 5], log: 3, album: 'x', pet: [] })) as Records;
+  assert.deepEqual(evil.tones, [], '톤이 없던 때의 백업도 읽힘');
   assert.deepEqual([evil.goals.length, evil.goals[0].recordingUri, evil.log, evil.album.items, evil.pet], [1, undefined, {}, [], { seen: 0 }]);
   assert.equal(backupName('2026-12-23'), 'practice-and-peace-2026-12-23.json');
 }
