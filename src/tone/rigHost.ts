@@ -2,7 +2,7 @@
 // 화면(RigSheet)이 닫혀도 엔진은 여기 있어서 소리가 계속 남.
 // 켜기·끄기·불러오기·녹음 준비가 겹치지 않게 모두 한 줄(queue)로 차례대로 함.
 // 화면·소리 장치와 상관없는 순수 로직 (엔진은 밖에서 넣어 줌). 테스트: node src/tone.test.ts
-import { createSilentCheck, DEFAULT_RIG, MicDenied, type RigSettings } from './rig.ts';
+import { AWAY_QUIET_MS, createSilentCheck, DEFAULT_RIG, MicDenied, QUIET_PEAK, speakerLoop, type RigSettings } from './rig.ts';
 import type { LoadReport, LiveHandlers, RigFiles, RigLive, Route, Meter, ToneTake, AuView, NamLoad, AuLoad } from './live';
 
 export type StartResult = 'ok' | 'denied' | 'error';
@@ -24,6 +24,7 @@ export type HostDeps = {
   /** 앱 전체 소리 방식을 Rig가 잡음 / 놓음 (audio/session.ts) */
   claim: (own: boolean, restore?: boolean) => Promise<void>;
   wait?: (ms: number) => Promise<void>;
+  now?: () => number;
 };
 
 const OFF: HostState = { phase: 'off', route: null, report: {}, auBusy: false, auSilent: null };
@@ -35,6 +36,7 @@ const wants = (r: RigSettings): Loaded => ({
 
 export function createRigHost(d: HostDeps) {
   const wait = d.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = d.now ?? Date.now;
   let rig = DEFAULT_RIG;
   let live: RigLive | null = null;
   /** 소리를 꺼 둔 채 녹음할 때 녹음 동안만 켜는 엔진 */
@@ -43,6 +45,8 @@ export function createRigHost(d: HostDeps) {
   let taking = false; // 녹음 준비부터 끝까지
   let stale = false; // 녹음 중에 장치가 바뀜 → 녹음이 끝나면 다시 켬
   let paused = false;
+  let away = false; // 다른 앱을 보는 중
+  let heardAt = 0; // 그동안 마지막으로 연주 소리가 들어온 때
   let loaded = wants(DEFAULT_RIG);
   let state = OFF;
   const holds = new Set<string>();
@@ -70,7 +74,9 @@ export function createRigHost(d: HostDeps) {
     const bad = rig.au.on && !!rig.au.id && !m.auDead && silent.push(m);
     if (bad && !state.auSilent) patch({ auSilent: { input: m.auIn ?? 0, error: m.auError ?? 0 } });
     if (!bad && state.auSilent) patch({ auSilent: null });
-    meters.forEach((f) => f(m));
+    if (!away) return meters.forEach((f) => f(m)); // 안 보이는 화면은 그리지 않음
+    if (taking || (m.peak > QUIET_PEAK && !speakerLoop(state.route))) heardAt = now();
+    else if (now() - heardAt > AWAY_QUIET_MS && !holds.has('away')) hold('away');
   };
   const onRoute = (route: Route) => patch({ route });
 
@@ -84,6 +90,11 @@ export function createRigHost(d: HostDeps) {
       await d.claim(true);
       await live.resume().catch(() => {}); // 못 켜면 엔진이 스스로 다시 해 봄
     }
+  };
+
+  const hold = (why: string) => {
+    holds.add(why);
+    return run(setPaused);
   };
 
   const open = async (): Promise<StartResult> => {
@@ -185,16 +196,26 @@ export function createRigHost(d: HostDeps) {
       await d.claim(false, true);
       patch(OFF);
     }),
-    /** 잠깐 멈춤 (튜너가 마이크를 쓸 때·앱이 뒤로 갈 때). 멈춘 까닭이 모두 풀려야 다시 소리가 남 */
-    hold: (why: string) => {
-      holds.add(why);
-      return run(setPaused);
-    },
+    /** 잠깐 멈춤 (튜너가 마이크를 쓸 때). 멈춘 까닭이 모두 풀려야 다시 소리가 남 */
+    hold,
     release: (why: string, afterMs = 0) => {
       if (!holds.delete(why)) return Promise.resolve();
       return run(async () => {
         if (afterMs && live && paused) await wait(afterMs); // 튜너 마이크가 완전히 꺼질 때까지
         await setPaused();
+      });
+    },
+    /** 다른 앱을 보러 감(true) / 돌아옴(false). 소리는 계속 나고, 막혀 있거나(하울링) 오래 조용할 때만 쉼 */
+    setAway: (on: boolean): Promise<void> => {
+      away = on;
+      heardAt = now();
+      if (on) return live && !taking && speakerLoop(state.route) ? hold('away') : Promise.resolve();
+      holds.delete('away');
+      return run(async () => {
+        const was = paused;
+        await setPaused();
+        // 전화 같은 것이 소리를 가져갔다가 끝났다고 안 알려 줄 때가 있음 → 돌아왔을 때 확인해서 다시 켬
+        if (live && !was && !paused) await live.resume().catch(() => {});
       });
     },
     /** 이펙트 앱 화면 띄우기. 닫을 때까지 기다리므로 줄에 세우지 않음 */

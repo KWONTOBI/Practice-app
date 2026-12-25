@@ -62,6 +62,8 @@ export type OpenConfig = {
   ir?: string;
   /** AUv3 효과 id */
   au?: string;
+  /** 켜져 있는 동안 보일 알림 글 (안드로이드만) */
+  notice?: string;
   params: RigParams;
 };
 
@@ -87,7 +89,7 @@ declare class PracticeToneModule extends NativeModule<Events> {
   /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
    * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
   finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
-  /** 잠깐 멈춤 / 다시 이어 감 (튜너·앱이 뒤로 갈 때). 불러온 것은 그대로 */
+  /** 잠깐 멈춤 / 다시 이어 감 (튜너, 다른 앱을 보는 동안 오래 조용할 때). 불러온 것은 그대로 */
   pause(): Promise<void>;
   resume(): Promise<void>;
   /** 끄기 */

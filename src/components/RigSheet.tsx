@@ -9,7 +9,7 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { AU_SUPPORTED, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad, type Route } from '../tone/live';
 import {
-  CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, toDb, type MeterAdvice, type RigSettings,
+  CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
 import { LEVEL_STEPS, MIX_STEPS } from '../tone/tone';
 import { useRig } from '../tone/RigProvider';
@@ -65,7 +65,6 @@ export function RigSheet({ visible, onClose, busy }: {
   const meter = active ? meterRaw : null;
 
   // 내장 마이크 + 내장 스피커면 삐- 소리(하울링)가 나서 엔진이 소리를 막아 둠 → 까닭을 보여 줌
-  const speakerLoop = (r: Route | null) => !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
   const muted = active && speakerLoop(route);
 
   const start = async () => {
@@ -226,7 +225,8 @@ export function RigSheet({ visible, onClose, busy }: {
         <CButton label={active ? `🔊 ${t('소리 켜짐 (누르면 꺼져요)')}` : starting ? t('켜는 중…') : `▶ ${t('소리 켜기')}`}
           onPress={active ? turnOff : start} disabled={busy || starting} color={active ? colors.green : colors.yellow} />
       </View>
-      <CText style={s.small}>{t('켜 두면 이 창을 닫아도, 다른 탭에서도 내 연주 소리가 계속 나요.')}</CText>
+      <CText style={s.small}>{t('켜 두면 이 창을 닫아도, 다른 앱을 보는 동안에도 내 연주 소리가 계속 나요.')}</CText>
+      {!WEB && <CText style={s.small}>{t('다른 앱을 보는 동안 30분 넘게 조용하면 배터리를 아끼려고 쉬어요. 이 앱으로 돌아오면 다시 나요.')}</CText>}
       {busy && <CText style={s.small}>{t('녹음 중에는 켜거나 끌 수 없어요.')}</CText>}
       {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
 

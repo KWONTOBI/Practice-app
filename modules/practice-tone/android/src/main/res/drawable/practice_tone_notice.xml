@@ -1,0 +1,6 @@
+<!-- 알림 칸의 작은 그림: 기타 피크 (흰색 한 가지만 됨) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF"
+    android:pathData="M12,3C7,3 3,4.6 3,7.6C3,11.6 8.4,21 12,21C15.6,21 21,11.6 21,7.6C21,4.6 17,3 12,3Z" />
+</vector>

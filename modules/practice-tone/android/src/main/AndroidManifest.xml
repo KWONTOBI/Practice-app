@@ -1,0 +1,11 @@
+<!-- 다른 앱을 보는 동안에도 Rig가 마이크를 쓰려면 '켜져 있다'고 알림을 띄우는 서비스가 있어야 함 (안드로이드 규칙) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <application>
+    <service
+      android:name=".RigService"
+      android:exported="false"
+      android:foregroundServiceType="microphone" />
+  </application>
+</manifest>

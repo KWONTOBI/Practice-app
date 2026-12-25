@@ -153,6 +153,16 @@ export function createSilentCheck() {
   };
 }
 
+/** 내장 마이크로 받아 내장 스피커로 내보내는 중인지 (삐- 하울링이 나서 엔진이 소리를 막아 둠) */
+export function speakerLoop(r: { input: { type: string }; output: { type: string } } | null): boolean {
+  return !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
+}
+
+/** 다른 앱을 보는 동안 이만큼 조용하면 쉼 (켜 둔 걸 잊어도 밤새 마이크·배터리를 쓰지 않게) */
+export const AWAY_QUIET_MS = 30 * 60_000;
+/** 이보다 작으면(-40dB) 연주하지 않는 것으로 봄 */
+export const QUIET_PEAK = 0.01;
+
 // ---------- 데시벨 미터
 export const METER_FLOOR_DB = -60;
 /** 0~1 크기 → dB (-60 아래는 -60) */

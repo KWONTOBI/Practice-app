@@ -1,6 +1,6 @@
 // 튜너 탭: 한 줄씩(정밀) / 한 번에(폴리) 튜닝, 튜닝 레퍼런스, 기준음 듣기
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { KEEP_ALIVE, PLAY_MODE, setMode } from '../audio/session';
 import { useRig } from '../tone/RigProvider';
@@ -122,6 +122,27 @@ export function TunerScreen({ active }: { active: boolean }) {
     if (r !== 'ok') giveBack();
     return r;
   };
+
+  // 다른 앱으로 가면 튜너 마이크를 끄고(그동안 🎸 Rig 소리는 다시 남), 돌아오면 다시 들음
+  const begin = useRef(beginListening);
+  useEffect(() => { begin.current = beginListening; });
+  const again = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background' && (listening || resumeTimer.current)) {
+        again.current = true;
+        cancelResume();
+        stopMic();
+        rigHost.release('tuner');
+      }
+      if (st === 'active' && again.current) {
+        again.current = false;
+        begin.current();
+      }
+    });
+    return () => sub.remove();
+  }, [listening, stopMic, rigHost]);
 
   const toggleMic = async () => {
     const resuming = !!resumeTimer.current;

@@ -1,7 +1,7 @@
 // 🎸 Rig 네이티브 모듈 (안드로이드): 자바스크립트(src/tone/live.ts)와 Rig 엔진(RigEngine)을 잇는 곳
 // 아이폰의 PracticeToneModule.swift와 같은 이름·같은 결과. 다른 점: AUv3(다른 앱 효과)는 애플에만 있음
 // - 한 번 켜면(open) 끌 때까지(stop) 계속 소리가 남. 녹음은 켜진 채로 prepareRecording → startRecording → finishRecording
-// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함 (꺼지면 마이크가 막힘)
+// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 하고, 알림(RigService)을 띄워서 다른 앱을 보는 동안에도 소리가 나게 함
 // - 녹음 파일: 앱 문서 폴더(files/ToneRecordings/tone-시각.m4a)
 // - 켜져 있는 동안 0.05초마다 onMeter, 장치가 바뀌면 다시 연결하고 onRoute
 package expo.modules.practicetone
@@ -44,6 +44,7 @@ class OpenConfig : Record {
   @Field val namB: String? = null
   @Field val liteB: Boolean = false
   @Field val ir: String? = null
+  @Field val notice: String? = null
   @Field val params: RigParams = RigParams()
 }
 
@@ -61,7 +62,7 @@ class PracticeToneModule : Module() {
   /** 폰 마이크 + 폰 스피커면 내 소리 듣기를 막음 (하울링) */
   @Volatile private var loop = false
   @Volatile private var restarting = false
-  /** 튜너를 쓰는 중이거나 앱이 뒤에 있음 */
+  /** 튜너를 쓰는 중이거나, 다른 앱을 보는 동안 오래 조용해서 쉬는 중 */
   @Volatile private var paused = false
   private var recording: File? = null
   private var picked: Picked? = null
@@ -175,6 +176,8 @@ class PracticeToneModule : Module() {
     paused = false
     engine = e
     keepScreenOn(true)
+    RigService.onQuit = { queue.launch { close() } }
+    appContext.reactContext?.let { RigService.start(it, config.notice ?: "") }
     val route = routeNow()
     loop = AudioDevices.speakerLoop(route)
     apply()
@@ -209,6 +212,8 @@ class PracticeToneModule : Module() {
     main.post { unwatch() }
     keepScreenOn(false)
     e.stop()
+    RigService.onQuit = null
+    appContext.reactContext?.let { RigService.stop(it) }
   }
 
   private fun keepScreenOn(on: Boolean) = main.post {

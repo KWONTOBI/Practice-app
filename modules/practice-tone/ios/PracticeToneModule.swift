@@ -1,8 +1,8 @@
 // 🎸 Rig 네이티브 모듈: 자바스크립트(src/tone/live.ts)와 아이폰 Rig 엔진(PTToneEngine)을 잇는 곳
 // - NAM·IR 파일은 보관함(src/library, 문서 폴더 Library/)이 갖고 있고, 여기엔 주소만 넘어옴
 // - 한 번 켜면(open) 끌 때까지(stop) 계속 소리가 남. 녹음은 켜진 채로 prepareRecording → startRecording → finishRecording
-// - 튜너를 쓸 때·앱이 뒤로 갈 때는 pause, 돌아오면 resume (불러온 것은 그대로)
-// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함 (꺼지면 소리도 끊김)
+// - 튜너를 쓸 때는 pause, 끝나면 resume (불러온 것은 그대로)
+// - 켜져 있는 동안 화면이 저절로 꺼지지 않게 함. 다른 앱을 보는 동안에도 계속 남 (app.json의 UIBackgroundModes audio)
 // - 녹음 파일: 문서 폴더(Documents/ToneRecordings/tone-시각.m4a) → 목표에 연결해서 계속 보관
 // - 켜져 있는 동안 0.05초마다 onMeter(입력 크기·너무 큰 소리), 장치가 바뀌면 onRoute
 // - 🔌 AUv3: 설치된 효과 목록, 불러오기(엔진이 켜져 있을 때), 효과 화면 띄우기 (노브 설정은 엔진이 파일로 기억)
@@ -162,7 +162,7 @@ public class PracticeToneModule: Module {
       self.finish(self.current(), keep: keep)
     }.runOnQueue(queue)
 
-    /// 잠깐 멈춤 / 다시 이어 감 (튜너·앱이 뒤로 갈 때)
+    /// 잠깐 멈춤 / 다시 이어 감 (튜너, 다른 앱을 보는 동안 오래 조용할 때). resume은 앱으로 돌아올 때마다 불러서 끊긴 소리도 살림
     AsyncFunction("pause") { () -> Void in
       guard let e = self.current() else { return }
       e.pause()

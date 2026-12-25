@@ -221,6 +221,7 @@ async function hostTests() {
     const log: string[] = [];
     let h: LiveHandlers = {};
     let owned = false;
+    let clock = 0;
     const start = async (_: RigSettings, files: RigFiles, monitor: boolean, handlers: LiveHandlers) => {
       const e = o.fail?.();
       if (e) throw e;
@@ -242,8 +243,10 @@ async function hostTests() {
       } as unknown as RigLive;
       return { live, report: {} };
     };
-    const host = createRigHost({ start, uri: async (id) => `file:${id}`, nam: true, claim: async (own) => { owned = own; }, wait: async () => {} });
-    return { host, log, take: () => log.splice(0), stale: () => h.onStale?.(), meter: (auIn: number, auOut: number) => h.onMeter?.({ auIn, auOut } as never), owned: () => owned };
+    const host = createRigHost({ start, uri: async (id) => `file:${id}`, nam: true, claim: async (own) => { owned = own; }, wait: async () => {}, now: () => clock });
+    return { host, log, take: () => log.splice(0), stale: () => h.onStale?.(), meter: (auIn: number, auOut: number) => h.onMeter?.({ auIn, auOut } as never),
+      later: (min: number, peak: number) => { clock += min * 60_000; h.onMeter?.({ peak } as never); },
+      route: (input: string, output: string) => h.onRoute?.({ input: { type: input }, output: { type: output } } as never), owned: () => owned };
   };
   const A = { ...DEFAULT_RIG, on: true, namA: { id: 'a', lite: false } };
 
@@ -339,6 +342,53 @@ async function hostTests() {
     assert.equal(x.owned(), false);
     e = null;
     assert.equal(await x.host.turnOn(), 'ok');
+  }
+  { // 다른 앱을 보는 동안: 소리는 그대로. 오래 조용하면 쉬고, 돌아오면 다시 남
+    const x = setup();
+    await x.host.turnOn();
+    x.route('usb', 'usb');
+    x.take();
+    let drawn = 0;
+    x.host.onMeter(() => { drawn++; });
+    await x.host.setAway(true);
+    x.later(29, 0);
+    x.later(5, 0.3); // 다시 연주함 → 처음부터 셈
+    x.later(29, 0.001);
+    await x.host.ready();
+    assert.deepEqual(x.take(), [], '계속 소리가 남');
+    assert.equal(drawn, 0, '안 보이는 미터는 안 그림');
+    await x.host.setAway(false);
+    assert.deepEqual(x.take(), ['resume'], '돌아오면 끊긴 게 없는지 확인');
+    x.later(1, 0);
+    assert.equal(drawn, 1);
+    await x.host.setAway(true);
+    x.later(31, 0);
+    x.later(1, 0);
+    await x.host.ready();
+    assert.deepEqual(x.take(), ['pause'], '30분 넘게 조용하면 쉼');
+    await x.host.setAway(false);
+    assert.deepEqual(x.take(), ['resume']);
+
+    // 하울링 때문에 막혀 있으면 들리지도 않으니 바로 쉼. 녹음 중이면 그대로
+    x.route('builtIn', 'builtIn');
+    await x.host.setAway(true);
+    assert.deepEqual(x.take(), ['pause']);
+    await x.host.setAway(false);
+    await x.host.prepareTake(false);
+    x.take();
+    await x.host.setAway(true);
+    x.later(60, 0);
+    await x.host.ready();
+    assert.deepEqual(x.take(), [], '녹음 중에는 쉬지 않음');
+    await x.host.finishTake(true);
+    await x.host.setAway(false);
+
+    // 꺼져 있을 때 나갔다 와도 아무 일 없음
+    await x.host.turnOff();
+    x.take();
+    await x.host.setAway(true);
+    await x.host.setAway(false);
+    assert.deepEqual(x.take(), []);
   }
   { // 이펙트 무음 알림
     const x = setup();

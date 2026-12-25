@@ -59,7 +59,7 @@ static const NSInteger PTChannelMix = -1;   ///< 모든 채널 평균
 
 /// 입력·이어폰 켜기
 - (BOOL)startAndReturnError:(NSError **)error NS_SWIFT_NAME(start());
-/// 잠깐 멈춤 (튜너를 쓸 때·앱이 뒤로 갈 때). 불러온 NAM·IR·AUv3 효과는 그대로 둠
+/// 잠깐 멈춤 (튜너를 쓸 때, 다른 앱을 보는 동안 오래 조용할 때). 불러온 NAM·IR·AUv3 효과는 그대로 둠
 - (void)pause;
 /// 다시 이어 감 (멈춘 적이 없어도 불러도 됨: 멈춰 있으면 다시 켬)
 - (BOOL)resumeAndReturnError:(NSError **)error NS_SWIFT_NAME(resume());

@@ -91,13 +91,15 @@ export type RigLive = {
 /** 보통 녹음(Rig 소리로 녹음 끔)도 이 엔진으로 하는지. 폰은 expo-audio 녹음기를 그대로 씀 */
 export const PLAIN_BY_ENGINE = false;
 
-/** 입력·출력 켜기. stop을 부를 때까지 계속 소리가 남 (monitor가 true일 때). 마이크 권한이 없으면 MicDenied */
-export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers): Promise<{ live: RigLive; report: LoadReport }> {
+/** 입력·출력 켜기. stop을 부를 때까지 계속 소리가 남 (monitor가 true일 때). 마이크 권한이 없으면 MicDenied.
+ *  notice: 켜져 있는 동안 안드로이드 알림 칸에 보일 말 (다른 앱을 보는 동안에도 마이크를 쓰려면 꼭 있어야 함) */
+export async function startLive(rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers, notice?: string): Promise<{ live: RigLive; report: LoadReport }> {
   const m = mod();
   if (!(await requestRecordingPermissionsAsync()).granted) throw new MicDenied();
   const res = await m.open({
     namA: files.namA, liteA: rig.namA.lite, namB: files.namB, liteB: rig.namB.lite, ir: files.ir,
     au: rig.au.id ?? undefined,
+    notice,
     params: rigParams(rig, monitor),
   });
   const subs = [h.onMeter && m.addListener('onMeter', h.onMeter), h.onRoute && m.addListener('onRoute', h.onRoute)];
