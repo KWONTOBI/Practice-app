@@ -434,7 +434,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 
 **② 한국어 소개 카드의 "🌏 … 곧 업데이트될 예정이에요." 줄을 이것으로 바꾸기**
 ```html
-<p>📣 <b>응원</b>: 고른 연습 녹음을 친구·팀·모두와 공유하고, 서로 듣고 👍 좋아요·👎 싫어요로 응원해요. 만 14세 미만은 보호자 동의 뒤에 쓸 수 있어요.</p>
+<p>📣 <b>응원</b>: 고른 연습 녹음을 우리 팀이나 모두에게 공유하고, 서로 듣고 👍 좋아요·👎 싫어요로 응원해요. 만 14세 미만은 보호자 동의 뒤에 쓸 수 있어요.</p>
 ```
 
 **③ 한국어 `<h2>🙋 자주 묻는 질문</h2>`부터 `<h2>📮 문의</h2>` 바로 앞까지를 통째로 바꾸기** ("곧 업데이트" 문구도 함께 사라짐)
@@ -468,7 +468,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 
 **⑥ 영어 소개 카드의 "🌏 Sharing, … is coming soon." 줄을 이것으로 바꾸기**
 ```html
-<p>📣 <b>Sharing (Cheers tab)</b>: share the practice recordings you choose with friends, teams or everyone, listen to each other and cheer with 👍 likes and 👎 dislikes. Children under 14 can join after a guardian consents.</p>
+<p>📣 <b>Sharing (Cheers tab)</b>: share the practice recordings you choose with your team or everyone, listen to each other and cheer with 👍 likes and 👎 dislikes. Children under 14 can join after a guardian consents.</p>
 ```
 
 **⑦ 영어 `<h2>🙋 FAQ</h2>`부터 `<h2>📮 Contact</h2>` 바로 앞까지를 통째로 바꾸기**
