@@ -26,9 +26,9 @@ begin
                              else coalesce(r.target_nickname,
                                            (select pr.nickname from public.profiles pr where pr.id = old.id)) end
   where r.target_user_id = old.id and r.target_deleted_at is null;
-  -- 남은 녹음 파일 줄의 주인 표시를 비움 (예전 프로젝트의 owner FK 때문에 삭제가 실패하지 않게. UPDATE 라서 삭제 금지 장치에 안 걸림)
+  -- 남은 녹음·프로필 사진 파일 줄의 주인 표시를 비움 (예전 프로젝트의 owner FK 때문에 삭제가 실패하지 않게. UPDATE 라서 삭제 금지 장치에 안 걸림)
   update storage.objects o set owner = null, owner_id = null
-  where o.bucket_id = 'recordings' and (o.owner = old.id or o.owner_id = old.id::text);
+  where o.bucket_id in ('recordings', 'avatars') and (o.owner = old.id or o.owner_id = old.id::text);
   return old;
 end;
 $$;
@@ -116,6 +116,7 @@ revoke all on function private.purge_all() from public, anon, authenticated;
 -- 열린 신고 목록 (오래된 순): select * from private.mod_open_reports;
 --   신고당한 사람이 탈퇴했으면 target_user_id 는 null, 닉네임은 신고 당시 것, target_deleted_at 에 탈퇴 시각 (한 건씩 따로 보임)
 --   (만 14세 미만이었거나 보호자 동의가 철회된 사람은 author_nickname 이 null)
+--   kind = 'avatar' 는 프로필 이모지·사진 신고: title 에 신고 당시 이모지(또는 '사진 파일이름'), avatar_now 에 지금 것
 create or replace view private.mod_open_reports with (security_invoker = true) as
 select r.post_id,
        r.kind,
@@ -127,12 +128,14 @@ select r.post_id,
        array_agg(distinct r.reason order by r.reason) as reasons,
        min(r.created_at) as oldest_report_at,
        private.is_minor(r.target_user_id) as author_is_minor,
-       max(r.target_deleted_at) as target_deleted_at
+       max(r.target_deleted_at) as target_deleted_at,
+       case when r.kind = 'avatar' then coalesce(av.emoji, av.photo_path) end as avatar_now
 from public.reports r
 left join public.posts p on p.id = r.post_id
 left join public.profiles pr on pr.id = r.target_user_id
+left join public.avatars av on av.user_id = r.target_user_id
 where r.status = 'open'
-group by r.post_id, r.kind, r.target_user_id, pr.nickname, p.audio_path,
+group by r.post_id, r.kind, r.target_user_id, pr.nickname, p.audio_path, av.emoji, av.photo_path,
          case when r.post_id is null then r.post_title end,
          case when r.target_user_id is null then r.id end
 order by min(r.created_at);
@@ -183,6 +186,49 @@ end;
 $$;
 revoke all on function private.mod_delete_post(uuid) from public, anon, authenticated;
 
+-- 프로필 이모지·사진: 숨기기(true, 새로 골라도 계속 숨김) / 괜찮음(false, 지금 것은 신고로 다시 숨지 않음)
+create or replace function private.mod_hide_avatar(p_user uuid, p_hide boolean)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+begin
+  if p_hide then
+    update public.avatars x set hidden_at = coalesce(x.hidden_at, now()), hidden_reason = 'moderator'
+    where x.user_id = p_user;
+  else
+    update public.avatars x set review_locked = true, hidden_at = null, hidden_reason = null
+    where x.user_id = p_user;
+  end if;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  update public.reports r set status = case when p_hide then 'actioned' else 'dismissed' end, resolved_at = now()
+  where r.kind = 'avatar' and r.target_user_id = p_user and r.status = 'open';
+end;
+$$;
+revoke all on function private.mod_hide_avatar(uuid, boolean) from public, anon, authenticated;
+
+-- 프로필 이모지·사진 없애기 (숨김도 풀려서 새로 고를 수 있음) → 사진이면 파일 경로를 돌려줌 (운영자가 Storage 의 avatars 에서 지움)
+create or replace function private.mod_delete_avatar(p_user uuid)
+returns text
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  v_path text;
+begin
+  delete from public.avatars x where x.user_id = p_user returning x.photo_path into v_path;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  update public.reports r set status = 'actioned', resolved_at = now()
+  where r.kind = 'avatar' and r.target_user_id = p_user and r.status = 'open';
+  return v_path;
+end;
+$$;
+revoke all on function private.mod_delete_avatar(uuid) from public, anon, authenticated;
+
 -- 정지 (p_until = 'infinity' 면 영구, null 이면 풀기)
 create or replace function private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)
 returns void
@@ -199,7 +245,8 @@ end;
 $$;
 revoke all on function private.mod_suspend(uuid, timestamptz, text) from public, anon, authenticated;
 
--- 보호자 동의 철회: 그 보호자 이메일로 동의한 자녀 모두 철회 + 자녀별 녹음 파일 이름
+-- 보호자 동의 철회: 그 보호자 이메일로 동의한 자녀 모두 철회 + 자녀별 파일 이름
+--   (녹음은 recordings 버킷 안의 이름 그대로, 프로필 사진은 앞에 'avatars/' 가 붙음)
 -- 절차(store/CHECKLIST.md): 파일 삭제 → delete from auth.users where id = '<child_id>'; (7일 안)
 create or replace function private.mod_withdraw_consent(p_guardian_email text)
 returns table (child_id uuid, files text[])
@@ -215,8 +262,10 @@ begin
     returning g.child_id as cid
   )
   select w.cid,
-         coalesce((select array_agg(o.name order by o.name) from storage.objects o
-                   where o.bucket_id = 'recordings' and (storage.foldername(o.name))[1] = w.cid::text),
+         coalesce((select array_agg(case o.bucket_id when 'avatars' then 'avatars/' else '' end || o.name
+                                    order by o.bucket_id desc, o.name)
+                   from storage.objects o
+                   where o.bucket_id in ('recordings', 'avatars') and (storage.foldername(o.name))[1] = w.cid::text),
                   '{}'::text[])
   from w;
 end;
@@ -248,13 +297,13 @@ end;
 $$;
 revoke all on function private.mod_add_banned_term(text, text) from public, anon, authenticated;
 
--- 1일 지난, 글이 없는 녹음 파일 (매주 확인해서 Storage 화면에서 지움)
+-- 1일 지난, 주인 글이 없는 녹음과 안 쓰는 프로필 사진 (매주 확인해서 Storage 화면의 그 버킷에서 지움)
 create or replace view private.mod_orphan_files with (security_invoker = true) as
-select o.name, o.created_at, (o.metadata ->> 'size')::bigint as size_bytes
+select o.name, o.created_at, (o.metadata ->> 'size')::bigint as size_bytes, o.bucket_id
 from storage.objects o
-where o.bucket_id = 'recordings'
-  and o.created_at <= now() - interval '1 day'
-  and not exists (select 1 from public.posts p where p.audio_path = o.name)
+where o.created_at <= now() - interval '1 day'
+  and ((o.bucket_id = 'recordings' and not exists (select 1 from public.posts p where p.audio_path = o.name))
+       or (o.bucket_id = 'avatars' and not exists (select 1 from public.avatars a where a.photo_path = o.name)))
 order by o.created_at;
 
 -- ④ 신고 알림 (선택): pg_net + Vault 의 report_webhook_url 이 있을 때만. 없거나 실패해도 신고는 그대로 저장
@@ -297,7 +346,7 @@ revoke create on schema public from public, anon, authenticated;
 revoke all on all tables in schema public from anon;
 -- 1.1 새 public 표는 앱이 직접 못 읽고 못 씀 (서버 함수로만)
 revoke all on table public.friend_requests, public.friendships, public.blocks, public.teams,
-  public.team_members, public.posts, public.reactions, public.reports from anon, authenticated;
+  public.team_members, public.posts, public.reactions, public.reports, public.avatars from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 -- profiles 는 authenticated 에 select·insert·update 유지 (000 파일)
 revoke all on all tables in schema private from public, anon, authenticated;
@@ -305,7 +354,7 @@ revoke all on all sequences in schema private from public, anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
 revoke all on all functions in schema private from public, anon, authenticated;
 
--- 앱(로그인한 사람)이 부를 수 있는 서버 함수: 딱 이 33개
+-- 앱(로그인한 사람)이 부를 수 있는 서버 함수: 딱 이 39개
 grant execute on function
   public.register_member(text, text),
   public.accept_terms(text),
@@ -339,9 +388,16 @@ grant execute on function
   public.list_blocked(),
   public.report_post(uuid, text),
   public.report_user(uuid, text),
+  public.start_avatar_photo(),
+  public.set_avatar(text, text, text),
+  public.clear_avatar(),
+  public.my_avatar(),
+  public.get_avatars(uuid[]),
+  public.report_avatar(uuid, text),
   public.delete_my_account()
 to authenticated;
 
--- 저장소 정책이 부르는 private 함수 2개 (정책은 부르는 사람 권한으로 실행돼서 필요)
-grant execute on function private.can_view_audio(text), private.can_attach_audio(text) to authenticated;
+-- 저장소 정책이 부르는 private 함수 4개 (정책은 부르는 사람 권한으로 실행돼서 필요)
+grant execute on function private.can_view_audio(text), private.can_attach_audio(text),
+  private.can_view_avatar_file(text), private.can_attach_avatar(text) to authenticated;
 -- supabase_realtime 발행에는 아무 표도 넣지 않음

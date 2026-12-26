@@ -27,7 +27,7 @@ select test.ok(not exists (
   where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'EXECUTE')),
   'anon 은 public·private 함수 실행 불가');
 
--- 4) authenticated 가 실행할 수 있는 public 함수 = 허용 목록 33개 정확히 (touch_updated_at 등 그 밖은 없음)
+-- 4) authenticated 가 실행할 수 있는 public 함수 = 허용 목록 39개 정확히 (touch_updated_at 등 그 밖은 없음)
 create temp table want_public (sig text primary key) on commit drop;
 insert into want_public values
   ('register_member(text,text)'), ('accept_terms(text)'), ('create_guardian_consent(text,text)'),
@@ -41,8 +41,10 @@ insert into want_public values
   ('join_team(text)'), ('leave_team(uuid)'), ('remove_team_member(uuid,uuid)'), ('rotate_team_code(uuid)'),
   ('delete_team(uuid)'), ('list_my_teams()'), ('list_team_members(uuid)'), ('block_user(uuid)'),
   ('unblock_user(uuid)'), ('list_blocked()'), ('report_post(uuid,text)'), ('report_user(uuid,text)'),
+  ('start_avatar_photo()'), ('set_avatar(text,text,text)'), ('clear_avatar()'), ('my_avatar()'),
+  ('get_avatars(uuid[])'), ('report_avatar(uuid,text)'),
   ('delete_my_account()');
-select test.eq((select count(*) from want_public)::int, 33, '허용 목록은 33개');
+select test.eq((select count(*) from want_public)::int, 39, '허용 목록은 39개');
 
 create temp table got_public on commit drop as
 select p.proname || '(' || coalesce((select string_agg(format_type(t, null), ',' order by i)
@@ -57,12 +59,12 @@ select test.eq((select string_agg(sig, ', ' order by sig) from (select sig from 
 select test.ok(not has_function_privilege('authenticated', 'public.touch_updated_at()', 'EXECUTE'),
                'touch_updated_at 실행 불가');
 
--- 5) private 함수 중 authenticated 실행 = 정확히 can_view_audio(text), can_attach_audio(text)
+-- 5) private 함수 중 authenticated 실행 = 저장소 정책이 부르는 4개만
 select test.eq((select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text)
                 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                 where n.nspname = 'private' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-               'private.can_attach_audio(text), private.can_view_audio(text)',
-               'private 함수 실행 권한은 2개만');
+               'private.can_attach_audio(text), private.can_attach_avatar(text), private.can_view_audio(text), private.can_view_avatar_file(text)',
+               'private 함수 실행 권한은 4개만');
 
 -- 6) 트리거 함수: public 에는 1.0 의 touch_updated_at 하나뿐, 1.1 것은 전부 private
 select test.eq((select string_agg(p.proname, ',' order by p.proname)
@@ -102,19 +104,22 @@ select test.eq((select string_agg(w.sig, ', ')
                 where not p.prosecdef),
                null::text, 'security definer 가 아닌 공개 RPC');
 
--- 8) storage.objects 정책 = 정확히 3개 (UPDATE 정책 없음)
+-- 8) storage.objects 정책 = 정확히 6개 (UPDATE 정책 없음)
 select test.eq((select string_agg(policyname || ':' || cmd, ',' order by policyname)
                 from pg_policies where schemaname = 'storage' and tablename = 'objects'),
+               'avatars_delete:DELETE,avatars_insert:INSERT,avatars_select:SELECT,'
                'recordings_delete:DELETE,recordings_insert:INSERT,recordings_select:SELECT',
-               'storage.objects 정책 3개');
+               'storage.objects 정책 6개');
 select test.ok((select public = false and file_size_limit = 16777216
                        and allowed_mime_types = array['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/webm']
                 from storage.buckets where id = 'recordings'), 'recordings 버킷 비공개·16MiB·mime');
+select test.ok((select public = false and file_size_limit = 204800 and allowed_mime_types = array['image/jpeg']
+                from storage.buckets where id = 'avatars'), 'avatars 버킷 비공개·200KB·JPEG');
 
 -- 9) 1.1 표: authenticated 에 SELECT·INSERT·UPDATE·DELETE 없음, 정책도 없음
 select test.ok(not exists (
   select 1 from unnest(array['public.friend_requests', 'public.friendships', 'public.blocks', 'public.teams',
-                             'public.team_members', 'public.posts', 'public.reactions', 'public.reports',
+                             'public.team_members', 'public.posts', 'public.reactions', 'public.reports', 'public.avatars',
                              'private.settings', 'private.member_status', 'private.guardian_tokens',
                              'private.guardian_consents', 'private.rate_events', 'private.banned_terms']) as t(tbl)
   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as pr(p)
@@ -143,6 +148,7 @@ select test.throws('select private.setting(''terms_version'')', '42501', 'privat
 select test.throws('select * from public.teams', '42501', 'teams 직접 SELECT');
 select test.throws('delete from public.friendships', '42501', 'friendships 직접 DELETE');
 select test.throws('update public.reports set status = ''dismissed''', '42501', 'reports 직접 UPDATE');
+select test.throws('select * from public.avatars', '42501', 'avatars 직접 SELECT');
 
 -- 11) authenticated 는 public 에 표를 못 만듦
 select test.throws('create table public.evil (x int)', '42501', 'authenticated create table');
@@ -151,7 +157,7 @@ select test.throws('create table public.evil (x int)', '42501', 'anon create tab
 select test.throws('select public.get_feed(''all'')', '42501', 'anon 은 RPC 실행 불가');
 select test.throws('select * from public.profiles', '42501', 'anon 은 profiles 못 읽음');
 
--- 12) 에러 코드 29개는 모두 마이그레이션 어딘가에서 쓰임 (B 의 SERVER_ERROR_CODES 와 같은 목록)
+-- 12) 에러 코드 30개는 모두 마이그레이션 어딘가에서 쓰임 (B 의 SERVER_ERROR_CODES 와 같은 목록)
 select test.admin();
 select test.eq((select string_agg(c, ', ') from unnest(array[
   'not_signed_in', 'not_registered', 'already_registered', 'terms_outdated', 'no_profile', 'suspended',
@@ -159,7 +165,7 @@ select test.eq((select string_agg(c, ', ') from unnest(array[
   'invalid_input', 'text_not_allowed', 'rate_limited', 'not_found', 'own_post', 'dislike_not_allowed',
   'dislike_author_limit', 'already_shared', 'too_many_posts', 'upload_missing', 'upload_invalid',
   'minor_public_not_allowed', 'team_required', 'not_team_member', 'not_team_owner', 'too_many_teams',
-  'minors_closed', 'app_outdated']) as c
+  'minors_closed', 'app_outdated', 'minor_photo_not_allowed']) as c
   where not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname in ('public', 'private') and p.prosrc like '%raise exception ''' || c || '''%')),
   null::text, '함수 본문에서 안 쓰인 에러 코드');

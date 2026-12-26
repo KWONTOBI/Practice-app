@@ -159,7 +159,7 @@ create index if not exists reactions_dislike_author on public.reactions (user_id
 --   탈퇴 시각은 target_deleted_at 에 (300 의 탈퇴 트리거가 적음). 1년 뒤 purge_all 이 지움
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
-  kind text not null check (kind in ('post', 'user')),
+  kind text not null check (kind in ('post', 'user', 'avatar')),   -- 글 / 사람(닉네임) / 프로필 이모지·사진
   reporter_id uuid references auth.users on delete set null,
   post_id uuid references public.posts on delete set null,
   post_title text,                                   -- 신고 당시 제목 (증거용)
@@ -198,6 +198,13 @@ begin
                                            and a.attname = 'target_user_id')]::smallint[]) then
     alter table public.reports add constraint reports_target_user_id_fkey
       foreign key (target_user_id) references auth.users on delete set null;
+  end if;
+  -- 신고 종류에 'avatar'(프로필 이모지·사진)가 없던 옛 규칙이면 바꿈
+  if exists (select 1 from pg_constraint k
+             where k.conrelid = 'public.reports'::regclass and k.conname = 'reports_kind_check'
+               and pg_get_constraintdef(k.oid) not like '%avatar%') then
+    alter table public.reports drop constraint reports_kind_check;
+    alter table public.reports add constraint reports_kind_check check (kind in ('post', 'user', 'avatar'));
   end if;
 end $$;
 create unique index if not exists reports_one_per_post on public.reports (reporter_id, post_id)
@@ -1590,6 +1597,308 @@ end;
 $$;
 revoke all on function public.report_user(uuid, text) from public, anon, authenticated;
 
+-- ⑧-2 프로필 이모지·사진 (닉네임 옆 그림)
+--   '나만'은 서버에 아무것도 저장하지 않음 (기기에만). 서버에는 'team'(나와 같은 팀) / 'all'(응원 이용자 모두) 만 있음
+--   만 14세 미만: 'all' 불가, 사진은 서버에 아예 올릴 수 없음 (이모지를 팀에게만)
+
+create table if not exists public.avatars (
+  user_id uuid primary key references auth.users on delete cascade,
+  emoji text,                                        -- private.avatar_emoji_ok 목록의 것만
+  photo_path text unique,                            -- avatars 버킷의 '<내 id>/<무작위>.jpg'
+  audience text not null default 'team' check (audience in ('team', 'all')),
+  pending_path text,                                 -- 지금 올리는 중인 사진 경로 (1시간 동안만)
+  pending_at timestamptz,
+  hidden_at timestamptz,                             -- 신고·운영자가 숨김. 이모지·사진을 바꿔도 풀리지 않음 (운영자만 풂)
+  hidden_reason text check (hidden_reason in ('reports', 'moderator')),
+  review_locked boolean not null default false,      -- 운영자가 괜찮다고 본 것: 신고로 다시 숨기지 않음 (새 것으로 바꾸면 풀림)
+  set_at timestamptz not null default now(),         -- 지금 이모지·사진을 고른 시각 (그 뒤의 신고만 셈)
+  updated_at timestamptz not null default now(),
+  constraint avatars_one_kind check (emoji is null or photo_path is null)
+);
+alter table public.avatars enable row level security;
+revoke all on table public.avatars from anon, authenticated;
+create index if not exists avatars_pending on public.avatars (pending_path) where pending_path is not null;
+create index if not exists reports_avatar on public.reports (target_user_id, reporter_id) where kind = 'avatar';
+
+-- 고를 수 있는 이모지 (앱의 src/avatar/avatar.ts 목록과 같아야 함 → src/avatar.test.ts 가 비교)
+--   아무 이모지나 받지 않는 까닭: 놀리는 뜻으로 쓰이는 것을 막고, 오래된 폰에서도 보이는 것만 쓰려고
+create or replace function private.avatar_emoji_ok(p text)
+returns boolean
+language sql immutable security definer
+set search_path = ''
+as $$
+  select coalesce(p = any (array[
+    '🎸', '🎹', '🥁', '🎻', '🎷', '🎺', '🎤', '🎧', '🎵', '🎶', '🎼', '📻',
+    '🐦', '🐤', '🐧', '🦉', '🦅', '🦆', '🐶', '🐱', '🐰', '🐹', '🐭', '🦊', '🐻', '🐼', '🐨', '🐯',
+    '🦁', '🐮', '🐷', '🐸', '🐵', '🐺', '🦄', '🐝', '🦋', '🐢', '🐙', '🐬', '🐳', '🦖', '🐲', '🦔',
+    '😀', '😄', '😆', '😊', '😎', '🤓', '😴', '🤩', '😇', '😋', '🤠', '🥳', '🤖', '👻', '👽', '🎃',
+    '🍎', '🍓', '🍉', '🍋', '🍇', '🍍', '🍔', '🍕', '🍜', '🍙', '🍩', '🍪', '🍰', '🍦',
+    '🌸', '🌻', '🌵', '🍀', '🌈', '🌙', '⭐', '🔥', '⚡', '🌊', '🚀', '🎈', '🎁', '🏆', '⚽', '🏀',
+    '🎨', '🎮',
+    '🧡', '💛', '💚', '💙', '💜', '🖤', '💖', '💎'
+  ]), false)
+$$;
+revoke all on function private.avatar_emoji_ok(text) from public, anon, authenticated;
+
+-- 보는 규칙 (유일한 규칙: 목록·사진 파일·신고가 모두 이것만 씀)
+create or replace function private.can_see_avatar_as(a public.avatars, viewer uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(viewer is not null and (a.emoji is not null or a.photo_path is not null) and (
+    a.user_id = viewer
+    or ( a.hidden_at is null
+     and private.can_read(viewer) and private.is_active(a.user_id)
+     and not private.blocked_between(viewer, a.user_id)
+     and not exists (select 1 from public.reports r
+                     where r.kind = 'avatar' and r.reporter_id = viewer and r.target_user_id = a.user_id
+                       and r.created_at >= a.set_at)
+     and case a.audience
+           when 'all'  then true
+           when 'team' then exists (select 1 from public.team_members x join public.team_members y on y.team_id = x.team_id
+                                    where x.user_id = viewer and y.user_id = a.user_id)
+           else false end)), false)
+$$;
+revoke all on function private.can_see_avatar_as(public.avatars, uuid) from public, anon, authenticated;
+
+-- 저장소 보기 정책이 부름: 이 사진을 지금 로그인한 사람이 볼 수 있나
+create or replace function private.can_view_avatar_file(p_name text)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.avatars a
+                 where a.photo_path = p_name and private.can_see_avatar_as(a, auth.uid()))
+$$;
+revoke all on function private.can_view_avatar_file(text) from public, anon, authenticated;
+
+-- 저장소 넣기 정책이 부름: start_avatar_photo 가 방금(1시간 안) 준 내 경로일 때만
+create or replace function private.can_attach_avatar(p_name text)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.avatars a
+                 where a.pending_path = p_name
+                   and a.user_id = auth.uid()
+                   and a.pending_at > now() - interval '1 hour')
+     and private.is_active(auth.uid()) and not private.is_minor(auth.uid())
+$$;
+revoke all on function private.can_attach_avatar(text) from public, anon, authenticated;
+
+-- 사진 저장소: 비공개 버킷, 200KB(앱이 256×256 으로 줄여서 올림), JPEG 만
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', false, 204800, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists avatars_insert on storage.objects;
+create policy avatars_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars'
+              and (storage.foldername(name))[1] = (select auth.uid())::text
+              and private.can_attach_avatar(name));
+drop policy if exists avatars_select on storage.objects;
+create policy avatars_select on storage.objects for select to authenticated
+  using (bucket_id = 'avatars'
+         and ((storage.foldername(name))[1] = (select auth.uid())::text or private.can_view_avatar_file(name)));
+drop policy if exists avatars_delete on storage.objects;
+create policy avatars_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- UPDATE 정책 없음 (검사받은 사진을 다른 것으로 바꿔치기 불가)
+
+-- 사진 올리기 1단계: 올릴 경로를 받음 (지금 보이는 이모지·사진은 그대로)
+create or replace function public.start_avatar_photo()
+returns text
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  me uuid := private.require_writer();
+  v_path text;
+begin
+  if private.is_minor(me) then
+    raise exception 'minor_photo_not_allowed';
+  end if;
+  if not private.take_rate(me, 'avatar_photo', 20, interval '1 day') then
+    raise exception 'rate_limited';
+  end if;
+  v_path := me::text || '/' || gen_random_uuid()::text || '.jpg';
+  insert into public.avatars (user_id, pending_path, pending_at) values (me, v_path, now())
+  on conflict (user_id) do update set pending_path = excluded.pending_path, pending_at = excluded.pending_at;
+  return v_path;
+end;
+$$;
+revoke all on function public.start_avatar_photo() from public, anon, authenticated;
+
+-- 이모지나 사진 정하기 (둘 중 하나만) + 누구에게 보일지. 같은 것을 다시 보내면 범위만 바뀜
+--   사진은 방금 올린 것(3단계) 또는 지금 쓰는 것만. 옛 사진 파일은 앱이 지움
+create or replace function public.set_avatar(p_emoji text, p_photo_path text, p_audience text)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  me uuid := private.require_writer();
+  a public.avatars%rowtype;
+  md jsonb;
+  changed boolean;
+begin
+  if p_audience is null or p_audience not in ('team', 'all')
+     or (p_emoji is null) = (p_photo_path is null)
+     or (p_emoji is not null and not private.avatar_emoji_ok(p_emoji)) then
+    raise exception 'invalid_input';
+  end if;
+  if private.is_minor(me) then
+    if p_photo_path is not null then
+      raise exception 'minor_photo_not_allowed';
+    elsif p_audience <> 'team' then
+      raise exception 'minor_public_not_allowed';
+    end if;
+  end if;
+  if not private.take_rate(me, 'avatar_set', 100, interval '1 day') then
+    raise exception 'rate_limited';
+  end if;
+  select * into a from public.avatars x where x.user_id = me for update;
+  if p_photo_path is not null and p_photo_path is distinct from a.photo_path then
+    if p_photo_path is distinct from a.pending_path then
+      raise exception 'not_found';
+    end if;
+    select o.metadata into md from storage.objects o where o.bucket_id = 'avatars' and o.name = p_photo_path;
+    if not found then
+      raise exception 'upload_missing';
+    end if;
+    if coalesce(md ->> 'size', '') !~ '^[0-9]{1,18}$' or (md ->> 'size')::bigint not between 1 and 204800
+       or lower(btrim(split_part(coalesce(md ->> 'mimetype', ''), ';', 1))) <> 'image/jpeg' then
+      raise exception 'upload_invalid';
+    end if;
+  end if;
+  changed := p_emoji is distinct from a.emoji or p_photo_path is distinct from a.photo_path;
+  insert into public.avatars as x (user_id, emoji, photo_path, audience)
+  values (me, p_emoji, p_photo_path, p_audience)
+  on conflict (user_id) do update set
+    emoji = excluded.emoji, photo_path = excluded.photo_path, audience = excluded.audience,
+    pending_path = case when x.pending_path = excluded.photo_path then null else x.pending_path end,
+    set_at = case when changed then now() else x.set_at end,
+    review_locked = x.review_locked and not changed,
+    updated_at = now();
+end;
+$$;
+revoke all on function public.set_avatar(text, text, text) from public, anon, authenticated;
+
+-- 서버에서 내리기 (정지 중에도 됨). 숨겨진 상태는 남겨 둠 → 지웠다 다시 골라도 숨김이 풀리지 않음
+create or replace function public.clear_avatar()
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  me uuid := private.require_user();
+begin
+  delete from public.avatars x where x.user_id = me and x.hidden_at is null;
+  update public.avatars x
+  set emoji = null, photo_path = null, pending_path = null, review_locked = false, set_at = now(), updated_at = now()
+  where x.user_id = me;
+end;
+$$;
+revoke all on function public.clear_avatar() from public, anon, authenticated;
+
+-- 내 것 (숨겨졌는지 포함). 서버에 둔 적이 없으면 0줄
+create or replace function public.my_avatar()
+returns table (emoji text, photo_path text, audience text, hidden boolean)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  me uuid := private.require_user();
+begin
+  return query
+  select a.emoji, a.photo_path, a.audience, a.hidden_at is not null
+  from public.avatars a
+  where a.user_id = me and (a.emoji is not null or a.photo_path is not null or a.hidden_at is not null);
+end;
+$$;
+revoke all on function public.my_avatar() from public, anon, authenticated;
+
+-- 여러 사람의 것 한 번에 (응원 카드·친구·팀 화면). 내가 볼 수 있는 것만 나옴
+create or replace function public.get_avatars(p_user_ids uuid[])
+returns table (user_id uuid, emoji text, photo_path text)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  me uuid := private.require_user();
+begin
+  if p_user_ids is null or cardinality(p_user_ids) > 100 then
+    raise exception 'invalid_input';
+  end if;
+  return query
+  select a.user_id, a.emoji, a.photo_path
+  from public.avatars a
+  where a.user_id = any (p_user_ids) and private.can_see_avatar_as(a, me);
+end;
+$$;
+revoke all on function public.get_avatars(uuid[]) from public, anon, authenticated;
+
+-- 이모지·사진 신고: 신고한 사람에게는 바로 안 보임. 서로 다른 신고자 수가 기준(3) 이상이면 모두에게 자동 숨김
+--   사진을 '어린이 안전'으로 신고하면 1번에 숨김 (한 사람이 하루 한 번만: 남의 사진을 마구 숨기지 못하게)
+create or replace function public.report_avatar(p_user uuid, p_reason text)
+returns void
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  me uuid := private.require_reader();
+  a public.avatars%rowtype;
+  reporters int;
+  instant boolean;
+begin
+  if p_user is null or p_user = me
+     or p_reason is null or p_reason not in ('spam', 'abuse', 'hate', 'sexual', 'violence',
+                                             'privacy', 'copyright', 'child_safety', 'other') then
+    raise exception 'invalid_input';
+  end if;
+  if not private.take_rate(me, 'report', 20, interval '1 day') then
+    raise exception 'rate_limited';
+  end if;
+  -- 계정 줄을 먼저 잡음 (그 사람의 탈퇴와 순서를 맞춰 교착 방지)
+  perform 1 from auth.users u where u.id = p_user for key share;
+  select * into a from public.avatars x where x.user_id = p_user for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if exists (select 1 from public.reports r
+             where r.kind = 'avatar' and r.reporter_id = me and r.target_user_id = p_user and r.created_at >= a.set_at) then
+    return;                         -- 이미 신고함: 두 번 세지 않음
+  end if;
+  if not private.can_see_avatar_as(a, me) then
+    raise exception 'not_found';
+  end if;
+  instant := a.photo_path is not null and p_reason = 'child_safety'
+             and not exists (select 1 from public.reports r
+                             where r.kind = 'avatar' and r.reporter_id = me and r.reason = 'child_safety'
+                               and r.created_at > now() - interval '1 day');
+  begin
+    insert into public.reports (kind, reporter_id, post_title, target_user_id, target_nickname, reason)
+    values ('avatar', me, coalesce(a.emoji, '사진 ' || split_part(a.photo_path, '/', 2)), p_user,
+            (select pr.nickname from public.profiles pr where pr.id = p_user), p_reason);
+  exception when foreign_key_violation then
+    raise exception 'not_found';       -- 바로 그 순간 탈퇴함
+  end;
+  if a.hidden_at is null and not a.review_locked then
+    select count(distinct r.reporter_id) into reporters
+    from public.reports r
+    where r.kind = 'avatar' and r.target_user_id = p_user and r.status = 'open' and r.created_at >= a.set_at;
+    if instant or reporters >= coalesce(private.setting('report_hide_threshold')::int, 3) then
+      update public.avatars x set hidden_at = now(), hidden_reason = 'reports' where x.user_id = p_user;
+    end if;
+  end if;
+end;
+$$;
+revoke all on function public.report_avatar(uuid, text) from public, anon, authenticated;
+
 -- ⑨ 이 파일 서버 함수의 실행 권한 (위에서 함수마다 권한을 뺐으니, 이 파일만 다시 실행해도 앱이 멈추지 않게 다시 줌)
 --    전체 허용 목록 정리는 파일 300 끝에서 한 번 더
 grant execute on function
@@ -1620,7 +1929,14 @@ grant execute on function
   public.unblock_user(uuid),
   public.list_blocked(),
   public.report_post(uuid, text),
-  public.report_user(uuid, text)
+  public.report_user(uuid, text),
+  public.start_avatar_photo(),
+  public.set_avatar(text, text, text),
+  public.clear_avatar(),
+  public.my_avatar(),
+  public.get_avatars(uuid[]),
+  public.report_avatar(uuid, text)
 to authenticated;
--- 저장소 정책이 부르는 private 함수 2개 (정책은 부르는 사람 권한으로 실행돼서 필요)
-grant execute on function private.can_view_audio(text), private.can_attach_audio(text) to authenticated;
+-- 저장소 정책이 부르는 private 함수 4개 (정책은 부르는 사람 권한으로 실행돼서 필요)
+grant execute on function private.can_view_audio(text), private.can_attach_audio(text),
+  private.can_view_avatar_file(text), private.can_attach_avatar(text) to authenticated;

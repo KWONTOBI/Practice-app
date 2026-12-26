@@ -45,16 +45,16 @@ c as (
 ),
 want_tables(t) as (
   select unnest(array['public.profiles', 'public.friend_requests', 'public.friendships', 'public.blocks', 'public.teams',
-    'public.team_members', 'public.posts', 'public.reactions', 'public.reports', 'private.settings', 'private.member_status',
+    'public.team_members', 'public.posts', 'public.reactions', 'public.reports', 'public.avatars', 'private.settings', 'private.member_status',
     'private.guardian_tokens', 'private.guardian_consents', 'private.rate_events', 'private.banned_terms'])
 ),
-want_fns(f) as (   -- 앱이 부르는 서버 함수 33개 (300 파일 맨 끝의 목록과 같음)
+want_fns(f) as (   -- 앱이 부르는 서버 함수 39개 (300 파일 맨 끝의 목록과 같음)
   select unnest(array['register_member', 'accept_terms', 'create_guardian_consent', 'my_sharing_status', 'create_post',
     'finish_post', 'my_post_for_goal', 'update_post_audience', 'delete_post', 'my_orphan_files', 'get_feed', 'my_post_stats',
     'set_reaction', 'my_reaction_stats', 'send_friend_request', 'respond_friend_request', 'cancel_friend_request',
     'remove_friend', 'list_friends', 'create_team', 'join_team', 'leave_team', 'remove_team_member', 'rotate_team_code',
     'delete_team', 'list_my_teams', 'list_team_members', 'block_user', 'unblock_user', 'list_blocked', 'report_post',
-    'report_user', 'delete_my_account'])
+    'report_user', 'start_avatar_photo', 'set_avatar', 'clear_avatar', 'my_avatar', 'get_avatars', 'report_avatar', 'delete_my_account'])
 ),
 rels as (   -- 우리 앱 스키마의 표·뷰
   select c.oid, n.nspname || '.' || c.relname as t, c.relkind, c.relrowsecurity
@@ -77,12 +77,12 @@ privs as (  -- 앱 쪽 두 역할이 표에 직접 가진 권한
   where has_table_privilege(u.role, r.oid, p.priv)
 ),
 checks(no, item, state, now_value, todo) as (
-  select 1, '서버 SQL: 표 15개', case when count(*) = 0 then 'ok' else 'bad' end,
-         (15 - count(*)) || '개 있음', '없음: ' || string_agg(t, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
+  select 1, '서버 SQL: 표 16개', case when count(*) = 0 then 'ok' else 'bad' end,
+         (16 - count(*)) || '개 있음', '없음: ' || string_agg(t, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
   from want_tables where to_regclass(t) is null
   union all
-  select 2, '서버 SQL: 앱이 부르는 함수 33개', case when count(*) = 0 then 'ok' else 'bad' end,
-         (33 - count(*)) || '개 있음', '없음: ' || string_agg(f, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
+  select 2, '서버 SQL: 앱이 부르는 함수 39개', case when count(*) = 0 then 'ok' else 'bad' end,
+         (39 - count(*)) || '개 있음', '없음: ' || string_agg(f, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
   from want_fns w where not exists (select 1 from fns where s = 'public' and fns.f = w.f and by_user)
   union all
   select 3, '회원 탈퇴 함수가 1.1 것', case when bool_or(prosrc like '%not_signed_in%') then 'ok' else 'bad' end,
@@ -109,7 +109,7 @@ checks(no, item, state, now_value, todo) as (
   select 14, '보안: 목록에 없는 함수가 열려 있지 않음', case when count(*) = 0 then 'ok' else 'bad' end,
          case when count(*) = 0 then '좋음' else count(*) || '개 열림' end, '열린 것: ' || string_agg(s || '.' || f, ', ')
   from fns where by_user and not (s = 'public' and f in (select w.f from want_fns w))
-             and not (s = 'private' and f in ('can_view_audio', 'can_attach_audio'))
+             and not (s = 'private' and f in ('can_view_audio', 'can_attach_audio', 'can_view_avatar_file', 'can_attach_avatar'))
   union all
   select 15, '보안: 실시간 방송에 우리 표가 없음', case when count(*) = 0 then 'ok' else 'bad' end,
          case when count(*) = 0 then '없음' else count(*) || '개 있음' end,
@@ -125,11 +125,19 @@ checks(no, item, state, now_value, todo) as (
          'SQL 5개를 다시 실행하면 비공개 · 16MB · 5개로 맞춰져요'
   from storage.buckets where id = 'recordings'
   union all
-  select 21, '녹음 보관함 규칙 3개',
-         case when count(*) filter (where policyname in ('recordings_insert', 'recordings_select', 'recordings_delete')) = 3
-                   and count(*) = 3 then 'ok' else 'bad' end,
-         coalesce(string_agg(policyname, ', ' order by policyname), '없음'),
-         '3개보다 적으면 SQL 5개를 다시 실행. 다른 규칙이 섞여 있으면 화면을 보여 주기'
+  select 23, '프로필 사진 보관함(avatars)',
+         case when bool_and(not public and file_size_limit = 204800 and allowed_mime_types = array['image/jpeg']) then 'ok' else 'bad' end,
+         coalesce(max(case when public then '공개(위험)' else '비공개' end || ' · ' || coalesce((file_size_limit / 1024)::text || 'KB', '한도 없음')
+                      || ' · ' || coalesce(array_to_string(allowed_mime_types, ', '), '형식 제한 없음')), '없음'),
+         'SQL 5개를 다시 실행하면 비공개 · 200KB · image/jpeg 로 맞춰져요'
+  from storage.buckets where id = 'avatars'
+  union all
+  select 21, '보관함 규칙 6개 (녹음 3 + 사진 3)',
+         case when count(*) filter (where policyname in ('recordings_insert', 'recordings_select', 'recordings_delete',
+                                                         'avatars_insert', 'avatars_select', 'avatars_delete')) = 6
+                   and count(*) = 6 then 'ok' else 'bad' end,
+         count(*) || '개: ' || coalesce(string_agg(policyname, ', ' order by policyname), '없음'),
+         '6개보다 적으면 SQL 5개를 다시 실행. 다른 규칙이 섞여 있으면 화면을 보여 주기'
   from pg_policies where schemaname = 'storage' and tablename = 'objects'
   union all
   select 22, '올린 녹음의 크기·형식 기록', case when objects in ('0', '-') then 'info' when objects = meta then 'ok' else 'bad' end,

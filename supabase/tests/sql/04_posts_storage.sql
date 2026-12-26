@@ -159,7 +159,7 @@ select test.throws(format($$select storage_mock.upload('recordings', %L, 'audio/
 select test.throws(format($$select storage_mock.upload('recordings', %L, 'audio/mp4', 100)$$,
                           test.uid('wa')::text || '/evil.m4a'), '42501', '아무 이름');
 -- 다른 버킷
-select test.throws(format($$select storage_mock.upload('avatars', %L, 'audio/mp4', 100)$$, :'u1_audio_path'),
+select test.throws(format($$select storage_mock.upload('no_such_bucket', %L, 'audio/mp4', 100)$$, :'u1_audio_path'),
                    'storage_404', '없는 버킷');
 -- 허용 안 된 mime, 크기 초과 (API 가 먼저 거절)
 select test.throws(format($$select storage_mock.upload('recordings', %L, 'video/mp4', 100)$$, :'u1_audio_path'),

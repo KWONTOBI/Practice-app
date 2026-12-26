@@ -20,7 +20,7 @@ select test.eq((select count(*)::int from pg_trigger where tgrelid = 'auth.users
 select test.eq((select count(*)::int from pg_trigger where tgrelid = 'public.reactions'::regclass and not tgisinternal), 1, 'reactions 트리거 1개');
 select test.eq((select count(*)::int from pg_trigger where tgrelid = 'public.reports'::regclass and not tgisinternal), 1, 'reports 트리거 1개');
 select test.eq((select count(*)::int from pg_trigger where tgrelid = 'public.profiles'::regclass and not tgisinternal), 2, 'profiles 트리거 2개 (touch + guard)');
-select test.eq((select count(*)::int from storage.buckets where id = 'recordings'), 1, '버킷 1개');
+select test.eq((select count(*)::int from storage.buckets where id in ('recordings', 'avatars')), 2, '버킷 2개');
 select test.eq((select string_agg(key || '=' || value, ',' order by key) from private.settings),
                'consent_version=guardian-1,minors_enabled=on,report_hide_threshold=3,terms_version=1.1', '설정값 그대로');
 select test.eq((select count(*)::int from private.banned_terms where how = 'loose'), 2, '사칭 막는 금칙어 씨앗 2개 (중복 없음)');

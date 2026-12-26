@@ -72,6 +72,12 @@ echo "▶ 마이그레이션 (처음)"
 for f in "$MIG"/*.sql; do run_sql "$f"; done
 
 echo "▶ 마이그레이션 (한 번 더: 여러 번 실행해도 안전한지)"
+# 2026-12-26 전에 만든 서버처럼 신고 종류 규칙을 옛 것으로 돌려 놓음 → 다시 실행하면 'avatar' 가 들어가야 함 (17_avatars 가 확인)
+cat > "$D/old_reports.sql" <<'SQL'
+alter table public.reports drop constraint reports_kind_check;
+alter table public.reports add constraint reports_kind_check check (kind in ('post', 'user'));
+SQL
+run_sql "$D/old_reports.sql"
 for f in "$MIG"/*.sql; do run_sql "$f"; done
 
 echo "▶ 000 만 한 번 더 (000 을 다시 실행해도 1.1 보안이 유지되는지)"
