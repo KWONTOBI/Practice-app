@@ -1,6 +1,7 @@
 # 1.1 응원(공유) 최종 설계서
 
 > 📣 **2026-12-25 이름이 바뀌었어요**: 나눔 → **응원**, 🌏 함께 탭 → **📣 응원** 탭, 📤 나누기 → **📣 응원받기**, 나눔 그만하기 → **응원 그만받기**, 나눔 약속 → **응원 약속**.
+> 📣 **2026-12-26 공개 범위 이름**: 모두 → **모두에게**, 친구만 → 없앰, 나만 → 새로 생김(서버에 안 올림).
 > 아래 글의 옛 이름은 모두 이 기능을 말해요. 화면 문장의 최신본은 `src/i18n/messages.ts`예요. 서버 SQL·함수 이름은 그대로예요.
 
 > 이 문서는 1.1 "나눔" 기능을 만드는 사람(서버 SQL·TS 로직·화면)이 그대로 따라 만들 **약속 문서**예요.
@@ -12,7 +13,7 @@
 |---|---|
 | 나누는 방법 | 📒 목표 카드에서 녹음한 뒤 **📣 응원받기** → 고른 사람들이 📣 **응원** 탭(5번째 탭)에서 듣고 👍/👎 |
 | 공개 범위 | 고르는 칸은 **나만 / 우리팀만 / 모두에게** (2026-12-26 "친구만" 없앰). **나만**은 서버에 안 올림 (폰에만). 올린 글을 "나만"으로 바꾸면 응원 그만받기와 같음. 서버의 `friends` 값은 예전 글 때문에 남겨 둠 |
-| 만 14세 미만 | **보호자 동의가 먼저**. 보호자가 같은 폰에서 보호자 이메일 인증번호로 동의 → 그다음 아이가 가입. "모두" 공개 불가. 어른이 먼저 친구 요청 못 함. 운영자가 서버 스위치 하나로 미성년 가입을 멈출 수 있음 |
+| 만 14세 미만 | **보호자 동의가 먼저**. 보호자가 같은 폰에서 보호자 이메일 인증번호로 동의 → 그다음 아이가 가입. "모두에게"는 못 고름(우리팀만까지). 어른이 먼저 친구 요청 못 함. 운영자가 서버 스위치 하나로 미성년 가입을 멈출 수 있음 |
 | 좋아요·싫어요 | 지금 남아 있는 좋아요 10개마다 싫어요 1번. 같은 사람에게 싫어요는 7일에 2번까지. 👎 개수는 글쓴이만 봄. 누가 눌렀는지는 아무도 못 봄 |
 | 친구 | 닉네임을 정확히 적어 요청 → 상대가 수락 |
 | 팀 | 팀 만들기 → 8글자 초대 코드(팀장만 봄) → 코드로 들어오기. 팀장이 나가면 가장 오래된 팀원이 팀장 |
@@ -127,7 +128,7 @@
 | 20 | 버킷 | `recordings`, 비공개, **16MiB(16777216)**, mime `audio/mp4, audio/x-m4a, audio/m4a, audio/aac, audio/webm` | 네이티브 m4a, 웹 mp4(AAC) 또는 webm |
 | 21 | 아이폰의 webm | 웹 녹음기는 `audio/mp4;codecs=mp4a.40.2`를 먼저 시도(나눔 켜졌을 때만). 재생 실패 시 부드러운 안내. WAV 변환 없음 | 한 번의 출시에 맞춤. 실기기 확인 |
 | 22 | 신고 | 이유 9가지, 글 없음. 서로 다른 3명 → 자동 숨김. 신고한 사람 화면에서는 바로 사라짐. 운영자가 `review_locked`. **예외**: 글쓴이가 만 14세 미만이고 이유가 `child_safety`면 1번에 숨김 — 단 그 신고자가 7일 안에 그 아이를 처음 어린이 안전으로 신고할 때만 (D3). 신고 기록은 신고당한 사람이 탈퇴해도 닉네임·글 제목만 남겨 1년 (D6. 만 14세 미만·동의 철회 회원은 탈퇴할 때 닉네임도 지움) | 한 사람이 글을 숨길 수 없게, 단 아동 안전 우선 |
-| 23 | 운영자 알림 | 선택: `pg_net` + Vault 웹훅. 없으면 조용히 건너뜀 | 24시간 약속 지키기 |
+| 23 | 운영자 알림 | `pg_net` + Vault 웹훅(Discord): 새 신고 때 바로 + 확인 안 한 신고는 하루 두 번 다시. 없으면 조용히 건너뜀 | 24시간 약속 지키기 |
 | 24 | 글자 거르기 | 금칙어: 제목·상세·팀 이름·닉네임·악기. 링크·이메일·전화번호(다른 나라 숫자·`+82` 포함): 제목·상세·팀 이름·악기. 닉네임은 전화번호 모양만 더(밑줄 빼고 봄). 먼저 NFKC로 맞추고 `private.find_banned`로 비교(모든 나라 글자. 사칭은 빈칸 무시, 욕설은 낱말 단위 — "매일 베이스"가 안 막히게). 안 보이거나 빈칸처럼 보이는 글자·글 방향 바꾸는 글자는 어느 칸이든 거절 | Apple 1.2 |
 | 25 | 1.1에서 뺀 것 | 재가입 막기(이메일 해시), 캡차, 신고자 신뢰도, eTag 중복 검사, 실시간, 푸시, 진행 막대 | 범위 |
 | 26 | 에러 모양 | `raise exception '<code>'` (SQLSTATE P0001), 코드는 snake_case 글자 그대로. 횟수 민감한 조회는 예외 대신 상태 문자열 | 예외를 던지면 횟수 기록도 되돌려짐 |
@@ -603,7 +604,7 @@ create policy recordings_delete on storage.objects for delete to authenticated
 - **로그인 기록** (LOG-1): `auth.audit_log_entries`가 있을 때만, 90일 지난 줄과 `actor_id`가 지운 계정인 줄. 표가 없거나 지우다 실패하면 `audit_logs: null`로 돌려주고 나머지 정리는 그대로 (조용히 건너뜀 → CHECKLIST 8-3에서 확인).
 
 **운영 함수** (`private`, grant 없음, 운영자가 SQL Editor에서 postgres로 실행)
-- 뷰 `private.mod_open_reports`: 신고 대상(글 id 또는 null), kind, 글쓴이 닉네임(**지금 닉네임, 탈퇴했으면 신고 당시 닉네임** `target_nickname`), 제목(`post_title`), audio_path, 신고자 수, 이유들, 가장 오래된 신고 시각, 글쓴이 미성년 여부, **`target_deleted_at`**(탈퇴 시각, 마지막 열); 오래된 순. 탈퇴한 대상은 한 사람씩 따로 묶임
+- 뷰 `private.mod_open_reports`: 신고 대상(글 id 또는 null), kind, 글쓴이 닉네임(**지금 닉네임, 탈퇴했으면 신고 당시 닉네임** `target_nickname`), 제목(`post_title`), audio_path, 신고자 수, 이유들, 가장 오래된 신고 시각, 글쓴이 미성년 여부, **`target_deleted_at`**(탈퇴 시각); 오래된 순. 탈퇴한 대상은 한 사람씩 따로 묶임
 - `private.mod_hide_post(p_post uuid, p_hide boolean)`: 숨김 해제는 `review_locked=true`, `hidden_at` 비움, 열린 신고 `dismissed`; 숨김은 `hidden_reason='moderator'`, 신고 `actioned`. 녹음 파일은 그대로 둠(다시 보이게 할 수 있어서). 새 재생 주소는 바로 안 나가고, 이미 나간 주소는 최대 1시간 안에 끊김
 - `private.mod_delete_post(p_post uuid) returns text`: 경로를 돌려줌 (운영자가 Storage 화면에서 파일 삭제)
 - `private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)`
@@ -611,18 +612,18 @@ create policy recordings_delete on storage.objects for delete to authenticated
 - `private.mod_add_banned_term(p_term text, p_how text default 'loose')`: 비교와 같은 모양으로 다듬어 넣음. 이미 있으면 방법만 바꿈 (`'off'` = 끄기). `loose`는 2–30자, 나머지는 1–30자(영어 한 글자는 안 됨), 방법이 다섯 가지가 아니면 `invalid_input`
 - 뷰 `private.mod_orphan_files`: 1일 지난, 글 없는 `recordings` 객체와 아무도 안 쓰는 `avatars` 객체 (어느 버킷인지는 `bucket_id` 열)
 
-**신고 알림** `private.notify_new_report()`: `AFTER INSERT ON public.reports`, `returns null`. 안쪽은 `begin … exception when others then null; end`.
-- 조건: `exists(select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname='net' and p.proname='http_post')` 그리고 `to_regclass('vault.decrypted_secrets') is not null`.
-- 동적 실행: `execute 'select net.http_post(url := (select decrypted_secret from vault.decrypted_secrets where name = ''report_webhook_url''), body := $1)' using jsonb_build_object('content', '새 신고 · 사유 '||new.reason||' · 대시보드 확인')`.
-- 본문에 제목·닉네임 없음.
+- `private.mod_close_report(p_report bigint, p_actioned boolean) returns int`: 숨기거나 지울 것이 없는 줄(사람 신고, 이미 지운 글, 신고 뒤에 바뀐 이모지·사진)을 닫음. `p_report` = 뷰의 `report_id`(맨 끝 열, 묶인 신고 중 가장 작은 번호). 뷰의 한 줄에 묶인 신고가 같이 닫히고 그 개수를 돌려줌. 글이나 신고당한 그 그림이 아직 있으면 거절(숨김 상태까지 같이 정리해야 해서 `mod_hide_post`·`mod_hide_avatar`로)
 
-**cron**
+**신고 알림** (켜는 법 = `supabase/enable-alerts.sql`, CHECKLIST 8-2의 4번)
+- `private.send_operator_alert(p_text text) returns bigint`: `net.http_post`(pg_net)와 `vault.decrypted_secrets`가 둘 다 있고 비밀 `report_webhook_url`이 `https://`로 시작할 때만 `{"content": …}`를 보냄(5초 기다림). 앞뒤 빈칸·줄바꿈은 떼어 냄. 못 보내거나 오류가 나면 `null` → 부른 쪽은 멈추지 않음. pg_net은 저장이 끝난(commit) 뒤에 보내고, 결과는 `net._http_response`에 6시간만 남음(점검표가 읽음)
+- `private.notify_new_report()`: `AFTER INSERT ON public.reports`. 종류와 이유의 한국어 이름만 보냄(앱의 `REPORT_REASONS`와 같은지 `src/sharing.test.ts`가 비교). `child_safety`는 🚨 "지금 바로". **제목·닉네임·이메일·번호는 넣지 않음**
+- `private.remind_open_reports()`: `mod_open_reports`의 줄 수와 가장 오래된 신고가 몇 시간 전인지. 24시간이 지났으면 경고 한 줄. 열린 신고가 없으면 안 보냄 (처음 알림은 한 번뿐이라, 못 받았거나 잊었을 때를 위해)
+- 웹훅 주소는 Vault에만. SQL 결과·점검표에는 "맞음/이상함"만 나옴
+
+**cron** (pg_cron이 켜져 있을 때만)
 ```sql
-do $$ begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('pp-purge-daily', '23 18 * * *', 'select private.purge_all()');
-  end if;
-end $$;
+perform cron.schedule('pp-purge-daily', '23 18 * * *', 'select private.purge_all()');                 -- 한국 시간 새벽 3시 23분
+perform cron.schedule('pp-remind-reports', '0 0,12 * * *', 'select private.remind_open_reports()');   -- 한국 시간 아침 9시, 밤 9시
 ```
 
 ### A.9-2 프로필 이모지·사진 (파일 200 ⑧-2, 2026-12-26)
@@ -1737,7 +1738,7 @@ export function useShare(): Sharing;
    - **법률 확인**: 만 14세 미만 동의 방식(시행령 제17조의2 제1항 제5호 전자우편 또는 제7호 "준하는 방법") 확인 전이면 `update private.settings set value='off' where key='minors_enabled';`
    - SQL Editor에서 000(고친 것) → 100 → 200 → 300 차례로 실행. (파일마다 혼자서도 권한이 맞아서, 하나만 다시 실행해도 됨. 1.0 서버에 예전에 돌린 000은 낡았으니 고친 000을 다시 실행)
    - `pg_cron` 켜고 300 다시 실행.
-   - 선택: `pg_net` + Vault 비밀 `report_webhook_url`(Discord), 시험 신고 1번.
+   - 1.1을 열기 전: Vault 비밀 `report_webhook_url`(Discord) → `supabase/enable-alerts.sql` → 시험 알림이 오는지.
    - 버킷 확인.
    - Auth: Rate Limits에서 이메일 발송 한도 올리기(보호자 흐름은 메일 2배), OTP 만료 600초 이하, 익명 로그인 꺼짐, **Confirm email 켜짐·Secure email change 켜짐**(`/auth/v1/settings`의 `mailer_autoconfirm` false, RLS-1), **"Write audit logs to the database" 끄기**(LOG-1).
    - 메일 템플릿 2개.

@@ -2,7 +2,7 @@
 # 서버 SQL 테스트: 버리는 PostgreSQL 16 을 /tmp 에 잠깐 띄워 가짜 Supabase + 마이그레이션 + 테스트를 돌려요.
 # 사용법: bash supabase/tests/run.sh   (리눅스 컨테이너에서. 맥에는 Postgres 가 없어서 건너뜀 → 종료 코드 2)
 # 성공하면 마지막 줄에 "✅ SQL 테스트 통과" 가 나오고 종료 코드 0. 하나라도 실패하면 그 파일과 이유를 보여 주고 종료 코드 1.
-# 서로 상관없는 여섯 가지(기본 sql, 오래 걸리는 sql, 동시 실행, 1.0 에서 올리기, 호스팅 흉내, 새 기본 권한)는 각자 다른 DB 에서 동시에 돌림.
+# 서로 상관없는 일곱 가지(기본 sql, 오래 걸리는 sql, 동시 실행, 1.0 에서 올리기, 호스팅 흉내, 새 기본 권한, 알림 켜기)는 각자 다른 DB 에서 동시에 돌림.
 # 선택: PGTEST_PORT=포트, PGTEST_EXTRA=폴더(*.sql 더 실행), PGTEST_ONLY_EXTRA=1(기본 테스트 건너뜀), PGTEST_PERF=1(성능 확인), PGTEST_SHOW_CHECK=1(점검표 결과 보기)
 set -euo pipefail
 
@@ -184,7 +184,7 @@ SQL
   for f in "$MIG"/*.sql "$MIG"/*.sql; do run_sql "$f" pp_hosted pp_dash; done
   run_sql "$HERE/../check.sql" pp_hosted pp_dash     # 점검표도 같은 사용자로 (대시보드에서 실행하는 것과 같게)
   [ -z "${PGTEST_SHOW_CHECK:-}" ] || cat "$D/$PART.out"
-  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
+  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리\|신고 다시 알림'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
   echo 'drop event trigger ensure_rls; drop function public.rls_auto_enable();' > "$D/auto_rls_off.sql"   # 아래 목록 검사는 우리 함수만 봄
   run_sql "$D/auto_rls_off.sql" pp_hosted
   run_sql "$HERE/helpers.sql" pp_hosted
@@ -214,8 +214,8 @@ SQL
   { echo 'begin;'; cat "$MIG"/*.sql; echo 'commit;'; } > "$D/all.sql"
   run_sql "$D/all.sql" "$DB"
   run_sql "$HERE/../check.sql" "$DB"
-  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
-  echo "  ✓ 점검표: 넣기 전 ❌ 있음, 넣은 뒤 ❌ 없음 (매일 자동 정리 말고)"
+  if grep '❌' "$D/$PART.out" | grep -v '매일 자동 정리\|신고 다시 알림'; then echo "❌ 점검표에 ❌ 가 있음"; exit 1; fi
+  echo "  ✓ 점검표: 넣기 전 ❌ 있음, 넣은 뒤 ❌ 없음 (예약 두 줄 말고)"
   # 테스트 도우미가 만드는 함수는 예전처럼 열리게 (우리 SQL 을 넣은 다음이라 결과에 영향 없음)
   echo 'alter default privileges for role postgres grant execute on functions to public;' > "$D/newdef_off.sql"
   run_sql "$D/newdef_off.sql" "$DB"
@@ -225,17 +225,59 @@ SQL
   done
 }
 
+# 알림 켜기: 확장이 다 있는 서버(가짜)에서 enable-cron·enable-alerts·점검표가 차례로 맞는지. 웹훅 주소는 어디에도 안 보여야 함
+part_alerts() {
+  echo "▶ 자동 정리·신고 알림 켜기 (enable-cron.sql, enable-alerts.sql, check.sql)"
+  local DB=pp_alerts HOOK='https://discord.com/api/webhooks/123456/AbC-d_9'
+  one() { echo "$1" > "$D/alerts_one.sql"; run_sql "$D/alerts_one.sql" "$DB"; }
+  want() { grep -q "$1" "$D/$PART.out" || { echo "❌ 결과에 없음: $1"; cat "$D/$PART.out"; exit 1; }; }
+  run_sql "$HERE/fixtures/extensions.sql" "$DB"
+  for f in cron alerts; do grep -v '^create extension' "$HERE/../enable-$f.sql" > "$D/enable_$f.sql"; done
+  # 신고 알림을 켜기 전: 고칠 것(❌)이 아니라 알아 둘 것(ℹ️)
+  run_sql "$D/enable_cron.sql" "$DB"
+  want 'pp-purge-daily'; want 'pp-remind-reports'
+  run_sql "$HERE/../check.sql" "$DB"
+  want 'ℹ️.*신고 알림(Discord)'; want '✅.*확인 안 한 신고 다시 알림'
+  # 주소를 안 넣고 켜면 무엇을 할지 알려 줌
+  run_sql "$D/enable_alerts.sql" "$DB"
+  want '❌.*Vault 에 웹훅 주소가 있음'; want '❌.*시험 알림을 보냄'
+  # 다른 주소를 넣은 경우
+  one "insert into vault.box values ('report_webhook_url', 'https://discord.com/channels/1/2');"
+  run_sql "$D/enable_alerts.sql" "$DB"
+  want '✅.*Vault 에 웹훅 주소가 있음'; want '❌.*Discord 웹훅 주소 모양이 맞음'
+  run_sql "$HERE/../check.sql" "$DB"
+  want '❌.*신고 알림(Discord)'
+  # 맞는 주소 (복사할 때 딸려 온 줄바꿈까지)
+  one "update vault.box set decrypted_secret = '$HOOK' || E'\\n'; truncate net.sent;"
+  run_sql "$D/enable_alerts.sql" "$DB"
+  if grep -q '❌' "$D/$PART.out"; then cat "$D/$PART.out"; exit 1; fi
+  if grep -q '123456\|AbC-d_9' "$D/$PART.out"; then echo "❌ 결과에 웹훅 주소가 보임"; exit 1; fi
+  one "select 'sent=' || count(*) || ' ' || bool_and(url = '$HOOK') from net.sent where body->>'content' like '%시험 알림%';"
+  want 'sent=1 true'
+  # Discord 가 받았을 때 / 웹훅이 지워졌을 때
+  one "insert into net._http_response (id, status_code, timed_out) values (1, 204, false);"
+  run_sql "$HERE/../check.sql" "$DB"
+  if grep '❌' "$D/$PART.out"; then echo "❌ 다 켠 서버의 점검표에 ❌ 가 있음"; exit 1; fi
+  if grep -q '123456\|AbC-d_9' "$D/$PART.out"; then echo "❌ 점검표에 웹훅 주소가 보임"; exit 1; fi
+  want '✅.*신고 알림(Discord)'; want '✅.*마지막 알림이 Discord 에 도착'
+  one "insert into net._http_response (id, status_code, timed_out, created) values (2, 404, false, now() + interval '1 second');"
+  run_sql "$HERE/../check.sql" "$DB"
+  want '❌.*마지막 알림이 Discord 에 도착.*웹훅이 지워졌거나'
+  echo "  ✓ 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅"
+}
+
 if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
   copy_db pp_base
   copy_db pp_slow
+  copy_db pp_alerts
   PIDS=()
-  for PART in sql slow conc upgrade hosted newdef; do      # 묶음마다 출력은 $D/묶음.log 에 모았다가 차례로 보여 줌
+  for PART in sql slow conc upgrade hosted newdef alerts; do      # 묶음마다 출력은 $D/묶음.log 에 모았다가 차례로 보여 줌
     "part_$PART" > "$D/$PART.log" 2>&1 &
     PIDS+=("$!")
   done
   BAD=""
   i=0
-  for PART in sql slow conc upgrade hosted newdef; do
+  for PART in sql slow conc upgrade hosted newdef alerts; do
     wait "${PIDS[$i]}" || BAD="$BAD $PART"
     cat "$D/$PART.log"
     i=$((i + 1))

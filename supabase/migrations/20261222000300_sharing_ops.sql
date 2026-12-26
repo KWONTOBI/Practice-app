@@ -117,6 +117,7 @@ revoke all on function private.purge_all() from public, anon, authenticated;
 --   신고당한 사람이 탈퇴했으면 target_user_id 는 null, 닉네임은 신고 당시 것, target_deleted_at 에 탈퇴 시각 (한 건씩 따로 보임)
 --   (만 14세 미만이었거나 보호자 동의가 철회된 사람은 author_nickname 이 null)
 --   kind = 'avatar' 는 프로필 이모지·사진 신고: title 에 신고 당시 이모지(또는 '사진 파일이름'), avatar_now 에 지금 것
+--   report_id = 신고 번호: 숨기거나 지울 것이 없는 줄(사람 신고, 이미 지운 글·사진)을 mod_close_report 로 닫을 때 씀
 create or replace view private.mod_open_reports with (security_invoker = true) as
 select r.post_id,
        r.kind,
@@ -129,7 +130,8 @@ select r.post_id,
        min(r.created_at) as oldest_report_at,
        private.is_minor(r.target_user_id) as author_is_minor,
        max(r.target_deleted_at) as target_deleted_at,
-       case when r.kind = 'avatar' then coalesce(av.emoji, av.photo_path) end as avatar_now
+       case when r.kind = 'avatar' then coalesce(av.emoji, av.photo_path) end as avatar_now,
+       min(r.id) as report_id
 from public.reports r
 left join public.posts p on p.id = r.post_id
 left join public.profiles pr on pr.id = r.target_user_id
@@ -229,6 +231,47 @@ end;
 $$;
 revoke all on function private.mod_delete_avatar(uuid) from public, anon, authenticated;
 
+-- 신고 닫기: 숨기거나 지울 것이 없는 줄만 (사람 신고, 글쓴이가 이미 지운 글, 이미 바뀐 이모지·사진). 닫은 개수를 돌려줌
+--   p_report = mod_open_reports 의 report_id, p_actioned = 조치했으면(정지 등) true, 문제없으면 false
+--   뷰의 한 줄에 묶인 신고가 같이 닫힘. 글·사진이 아직 있으면 거절 → mod_hide_post·mod_hide_avatar 로 (숨김 상태까지 같이 정리되게)
+create or replace function private.mod_close_report(p_report bigint, p_actioned boolean)
+returns int
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  t public.reports%rowtype;
+  n int;
+begin
+  if p_actioned is null then
+    raise exception 'invalid_input';
+  end if;
+  select * into t from public.reports r where r.id = p_report and r.status = 'open';
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if t.post_id is not null then
+    raise exception '글이 아직 있어요 → private.mod_hide_post(글 번호, true 숨기기 / false 문제없음) 를 쓰세요';
+  end if;
+  if t.kind = 'avatar' and exists (select 1 from public.avatars a      -- 신고당한 바로 그 그림이 아직 있음
+                                   where a.user_id = t.target_user_id
+                                     and a.set_at <= (select max(r.created_at) from public.reports r
+                                                      where r.kind = 'avatar' and r.status = 'open'
+                                                        and r.target_user_id = t.target_user_id
+                                                        and r.post_title is not distinct from t.post_title)) then
+    raise exception '이모지·사진이 아직 있어요 → private.mod_hide_avatar(사람 번호, true 숨기기 / false 문제없음) 를 쓰세요';
+  end if;
+  update public.reports r set status = case when p_actioned then 'actioned' else 'dismissed' end, resolved_at = now()
+  where r.status = 'open' and r.kind = t.kind and r.post_id is null
+    and r.target_user_id is not distinct from t.target_user_id
+    and r.post_title is not distinct from t.post_title
+    and (t.target_user_id is not null or r.id = t.id);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke all on function private.mod_close_report(bigint, boolean) from public, anon, authenticated;
+
 -- 정지 (p_until = 'infinity' 면 영구, null 이면 풀기)
 create or replace function private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)
 returns void
@@ -306,38 +349,101 @@ where o.created_at <= now() - interval '1 day'
        or (o.bucket_id = 'avatars' and not exists (select 1 from public.avatars a where a.photo_path = o.name)))
 order by o.created_at;
 
--- ④ 신고 알림 (선택): pg_net + Vault 의 report_webhook_url 이 있을 때만. 없거나 실패해도 신고는 그대로 저장
---    알림 본문에는 제목·닉네임 같은 개인정보를 넣지 않음
+-- ④ 신고 알림 (선택): pg_net 이 켜져 있고 Vault 에 report_webhook_url(Discord 웹훅 주소)이 있을 때만. 켜는 법 = supabase/enable-alerts.sql
+--    없거나 실패해도 오류를 내지 않음 → 신고는 그대로 저장. 본문에는 제목·닉네임·이메일 같은 개인정보를 넣지 않음
+
+-- 운영자(Discord)에게 한 줄 보내기 → 보낸 번호 (못 보내면 null). 진짜로 나가는 것은 저장이 끝난 뒤 pg_net 이 함
+create or replace function private.send_operator_alert(p_text text)
+returns bigint
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_id bigint;
+begin
+  if p_text is null or pg_catalog.to_regclass('vault.decrypted_secrets') is null
+     or not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                    where n.nspname = 'net' and p.proname = 'http_post') then
+    return null;
+  end if;
+  execute 'select decrypted_secret from vault.decrypted_secrets where name = ''report_webhook_url'' limit 1' into v_url;
+  v_url := btrim(v_url, E' \t\r\n');      -- 복사할 때 딸려 온 빈칸·줄바꿈
+  if v_url is null or v_url !~ '^https://' then
+    return null;
+  end if;
+  execute 'select net.http_post(url := $1, body := $2, timeout_milliseconds := 5000)'
+    using v_url, jsonb_build_object('content', p_text) into v_id;
+  return v_id;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function private.send_operator_alert(text) from public, anon, authenticated;
+
+-- 새 신고가 들어온 순간 알림 (사유 이름은 앱의 REPORT_REASONS 와 같게: src/sharing.test.ts 가 비교)
 create or replace function private.notify_new_report()
 returns trigger
 language plpgsql security definer
 set search_path = ''
 as $$
+declare
+  v_what text := case new.kind when 'post' then '글' when 'user' then '사람' else '프로필 이모지·사진' end;
+  v_why text := case new.reason
+    when 'spam' then '스팸·광고'
+    when 'abuse' then '욕설·괴롭힘'
+    when 'hate' then '혐오·차별'
+    when 'sexual' then '성적인 내용'
+    when 'violence' then '폭력·위협'
+    when 'privacy' then '개인정보 노출'
+    when 'copyright' then '저작권 침해(남의 녹음·음원)'
+    when 'child_safety' then '어린이 안전 위협'
+    else '기타' end;
 begin
-  begin
-    if exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-               where n.nspname = 'net' and p.proname = 'http_post')
-       and pg_catalog.to_regclass('vault.decrypted_secrets') is not null then
-      execute 'select net.http_post(url := (select decrypted_secret from vault.decrypted_secrets where name = ''report_webhook_url''), body := $1)'
-        using jsonb_build_object('content', '새 신고 · 사유 ' || new.reason || ' · 대시보드 확인');
-    end if;
-  exception when others then
-    null;
-  end;
+  perform private.send_operator_alert(
+    case when new.reason = 'child_safety' then '🚨 **급한 신고** · ' else '📮 **새 신고** · ' end || v_what || ' · ' || v_why
+    || case when new.reason = 'child_safety' then E'\n지금 바로 확인해 주세요' else E'\n24시간 안에 확인해 주세요' end
+    || ' → SQL Editor: `select * from private.mod_open_reports;`');
   return null;
 end;
 $$;
 revoke all on function private.notify_new_report() from public, anon, authenticated;
 
+-- 아직 확인 안 한 신고를 다시 알림 (하루 두 번. 처음 알림이 사라졌거나 잊었을 때). 없으면 아무것도 안 보냄
+create or replace function private.remind_open_reports()
+returns bigint
+language plpgsql volatile security definer
+set search_path = ''
+as $$
+declare
+  n int;
+  h int;
+begin
+  select count(*), floor(extract(epoch from now() - min(v.oldest_report_at)) / 3600) into n, h
+  from private.mod_open_reports v;
+  if n = 0 then
+    return null;
+  end if;
+  return private.send_operator_alert(
+    '⏰ **아직 확인 안 한 신고 ' || n || '건** · 가장 오래된 것은 '
+    || case when h < 1 then '방금' else h || '시간 전' end
+    || case when h >= 24 then E'\n⚠️ 약속한 24시간이 지났어요' else E'\n24시간 안에 확인해 주세요' end
+    || ' → SQL Editor: `select * from private.mod_open_reports;`');
+end;
+$$;
+revoke all on function private.remind_open_reports() from public, anon, authenticated;
+
 drop trigger if exists notify_new_report on public.reports;
 create trigger notify_new_report after insert on public.reports
   for each row execute function private.notify_new_report();
 
--- ⑤ 매일 정리 예약 (pg_cron 이 켜져 있을 때만. 같은 이름이면 덮어씀)
+-- ⑤ 매일 정리와 신고 다시 알림 예약 (pg_cron 이 켜져 있을 때만. 같은 이름이면 덮어씀)
+--    다시 알림: 한국 시간 아침 9시와 밤 9시 (알림을 안 켰으면 아무 일도 안 함)
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('pp-purge-daily', '23 18 * * *', 'select private.purge_all()');
+    perform cron.schedule('pp-remind-reports', '0 0,12 * * *', 'select private.remind_open_reports()');
   end if;
 end $$;
 

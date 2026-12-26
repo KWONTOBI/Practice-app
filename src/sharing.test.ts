@@ -670,6 +670,13 @@ assert.equal(CONSENT_VERSION, 'guardian-1');
   assert.deepEqual(a8!.slice(1, a8!.indexOf('`', 1)).split(',').map((s) => s.trim()), [...SERVER_ERROR_CODES]);
   assert.equal(SERVER_ERROR_CODES.length, 30);
 
+  // 운영자 알림(Discord)의 신고 이유 이름 = 앱의 신고 이유 이름
+  const alertSql = sql.slice(sql.indexOf('function private.notify_new_report()'), sql.indexOf('function private.remind_open_reports()'));
+  assert.ok(alertSql.length > 0, '신고 알림 함수가 있어야 해요');
+  const alertLabels = new Map([...alertSql.matchAll(/when '([a-z_]+)' then '([^']+)'/g)].map((m) => [m[1], m[2]]));
+  alertLabels.set('other', /else '([^']+)' end;/.exec(alertSql.slice(alertSql.indexOf("when 'child_safety'")))?.[1] ?? '');
+  for (const r of REPORT_REASONS) assert.equal(alertLabels.get(r.id), r.label, `알림의 신고 이유 이름: ${r.id}`);
+
   // 씨앗 값과 한도
   const seed = (k: string) => new RegExp(`'${k}'\\s*,\\s*'([^']*)'`).exec(sql)?.[1];
   assert.equal(seed('terms_version'), TERMS_VERSION, '약관 버전 씨앗');

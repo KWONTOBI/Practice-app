@@ -13,6 +13,10 @@ begin
   for r in select * from (values
     ('cron_job',   'cron.job',               'select string_agg(case when active then ''켜짐 '' else ''꺼짐 '' end || schedule, '', '') from cron.job where jobname = ''pp-purge-daily'''),
     ('cron_run',   'cron.job_run_details',   'select d.status || '' · '' || to_char(d.start_time at time zone ''Asia/Seoul'', ''MM-DD HH24:MI'') from cron.job_run_details d join cron.job j using (jobid) where j.jobname = ''pp-purge-daily'' order by d.start_time desc limit 1'),
+    ('remind_job', 'cron.job',               'select string_agg(case when active then ''켜짐 '' else ''꺼짐 '' end || schedule, '', '') from cron.job where jobname = ''pp-remind-reports'''),
+    ('alert_net',  'net._http_response',     'select ''켜짐'''),
+    ('alert_url',  'vault.decrypted_secrets','select case when btrim(decrypted_secret, E'' \t\r\n'') ~ ''^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$'' then ''맞음'' else ''이상함'' end from vault.decrypted_secrets where name = ''report_webhook_url'''),
+    ('alert_last', 'net._http_response',     'select coalesce(status_code::text, case when timed_out then ''시간 초과'' else ''연결 실패'' end) || '' · '' || to_char(created at time zone ''Asia/Seoul'', ''MM-DD HH24:MI'') from net._http_response order by created desc limit 1'),
     ('audit',      'auth.audit_log_entries', 'select count(*)::text from auth.audit_log_entries'),
     ('terms',      'private.settings',       'select string_agg(key || ''='' || value, '' · '' order by key) from private.settings'),
     ('banned',     'private.banned_terms',   'select count(*)::text from private.banned_terms b where coalesce(to_jsonb(b)->>''how'', ''loose'') not in (''allow'', ''off'')'),
@@ -41,7 +45,9 @@ c as (
          current_setting('ppcheck.audit', true) as audit, current_setting('ppcheck.terms', true) as terms,
          current_setting('ppcheck.banned', true) as banned, current_setting('ppcheck.objects', true) as objects,
          current_setting('ppcheck.meta', true) as meta, current_setting('ppcheck.unconfirmed', true) as unconfirmed,
-         current_setting('ppcheck.anonymous', true) as anonymous
+         current_setting('ppcheck.anonymous', true) as anonymous, current_setting('ppcheck.remind_job', true) as remind_job,
+         current_setting('ppcheck.alert_net', true) as alert_net, current_setting('ppcheck.alert_url', true) as alert_url,
+         current_setting('ppcheck.alert_last', true) as alert_last
 ),
 want_tables(t) as (
   select unnest(array['public.profiles', 'public.friend_requests', 'public.friendships', 'public.blocks', 'public.teams',
@@ -159,6 +165,14 @@ checks(no, item, state, now_value, todo) as (
   select 32, '계정 줄 잠그기 권한', case when has_table_privilege('auth.users', 'UPDATE') then 'ok' else 'bad' end,
          case when has_table_privilege('auth.users', 'UPDATE') then '있음' else '없음' end, '화면을 보여 주기'
   union all
+  -- 계정을 지울 때(앱·대시보드) 녹음 파일의 주인 표시가 막지 않는지: 연결(FK)이 없거나, 있어도 탈퇴 장치가 먼저 비울 수 있으면 됨
+  select 33, '녹음이 남은 계정도 지울 수 있음',
+         case when count(*) = 0 or has_table_privilege('storage.objects', 'UPDATE') then 'ok' else 'bad' end,
+         case when count(*) = 0 then '막는 연결 없음' else '연결 ' || count(*) || '개, 탈퇴할 때 비움' end, '화면을 보여 주기'
+  from pg_constraint k
+  where k.contype = 'f' and k.conrelid = 'storage.objects'::regclass and k.confrelid = 'auth.users'::regclass
+    and k.confdeltype not in ('c', 'n', 'd')
+  union all
   select 40, '매일 자동 정리', case when cron_job like '켜짐%' then 'ok' else 'bad' end,
          case cron_job when '-' then '예약 기능(pg_cron) 꺼짐' when '없음' then '예약 안 됨' else cron_job end,
          'supabase/enable-cron.sql 을 붙여넣고 실행'
@@ -167,6 +181,26 @@ checks(no, item, state, now_value, todo) as (
   select 41, '자동 정리 마지막 결과', case when cron_run like 'succeeded%' then 'ok' when cron_run in ('-', '없음') then 'info' else 'bad' end,
          case when cron_run in ('-', '없음') then '아직 안 돎' else cron_run end,
          case when cron_run in ('-', '없음') then '매일 새벽 3시 23분에 돌아요. 내일 다시 점검' else '화면을 보여 주기' end
+  from c
+  union all
+  select 42, '신고 알림(Discord)',
+         case when alert_net = '켜짐' and alert_url = '맞음' then 'ok' when alert_url in ('-', '없음') then 'info' else 'bad' end,
+         case when alert_url in ('-', '없음') then '아직 안 켬' when alert_url <> '맞음' then '웹훅 주소가 이상함'
+              when alert_net <> '켜짐' then '보내는 기능(pg_net) 꺼짐' else '켜짐' end,
+         case when alert_url in ('-', '없음', '맞음') then '1.1을 열기 전에 켜기: ' else 'Vault 의 report_webhook_url 을 다시 넣고: ' end
+           || 'supabase/enable-alerts.sql (CHECKLIST 8-2 의 4번)'
+  from c
+  union all
+  select 43, '마지막 알림이 Discord 에 도착', case when alert_last like '2%' then 'ok' when alert_last in ('-', '없음') then 'info' else 'bad' end,
+         case when alert_last in ('-', '없음') then '최근 6시간 안에 보낸 것 없음' else alert_last end,
+         case when alert_last in ('-', '없음') then '결과는 6시간만 남아요. 시험하려면 enable-alerts.sql 을 다시 실행'
+              when alert_last like '4%' then '웹훅이 지워졌거나 주소가 틀렸어요 → Vault 의 값을 바꾸고 enable-alerts.sql 을 다시 실행'
+              else '잠깐 끊긴 것일 수 있어요 → enable-alerts.sql 을 다시 실행' end
+  from c
+  union all
+  select 44, '확인 안 한 신고 다시 알림', case when remind_job like '켜짐%' then 'ok' else 'bad' end,
+         case remind_job when '-' then '예약 기능(pg_cron) 꺼짐' when '없음' then '예약 안 됨' else remind_job end,
+         'supabase/enable-cron.sql 을 붙여넣고 실행'
   from c
   union all
   select 50, '로그인 기록(이메일이 들어 있음)', case when audit in ('0', '-') then 'ok' else 'info' end,
