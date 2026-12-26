@@ -134,7 +134,8 @@ export function useToneRecorder() {
       const r = await host.finishTake(true);
       if (!r.uri) throw new Error('no recording');
       // '찢어졌어요' 안내는 Rig의 입력 크기를 낮추라는 말이라, 효과를 거치지 않은 녹음에서는 안 띄움
-      return { ...r, clipped: r.clipped && !tk.dry, durationMs, song: songOf(r, began, end, 0) };
+      const song = songOf(r, began, end, 0);
+      return { ...r, clipped: r.clipped && !tk.dry, mixClipped: !!r.mixClipped && song?.how === 'in', durationMs, song };
     }
     // 실제로 흐른 시간보다 녹음된 길이가 많이 짧으면 중간에 끊긴 것 (녹음기 숫자는 0.5초마다 바뀜)
     const wall = Date.now() - recStart.current;

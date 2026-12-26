@@ -137,7 +137,7 @@ type Take = {
   mix: TakeMix | null; heardByMic: boolean; mixClipped: boolean;
 };
 /** 🎧 녹음에 노래 섞기: 연주(wait) + 노래(tap) → sum → 녹음 */
-type TakeMix = { tap: BackingTap; wait: DelayNode; meters: AnalyserNode[] };
+type TakeMix = { tap: BackingTap; wait: DelayNode; meters: AnalyserNode[]; own: AnalyserNode[] }; // meters: 더한 소리, own: 연주만
 
 function openMix(ctx: AudioContext, dest: AudioNode): TakeMix {
   const sum = ctx.createGain();
@@ -146,9 +146,12 @@ function openMix(ctx: AudioContext, dest: AudioNode): TakeMix {
   wait.connect(sum);
   tap.out.connect(sum);
   sum.connect(dest);
-  const sides = ctx.createChannelSplitter(2);
-  sum.connect(sides);
-  return { tap, wait, meters: [0, 1].map((ch) => meterOf(ctx, sides, ch)) };
+  const metersOf = (node: AudioNode) => {
+    const sides = ctx.createChannelSplitter(2);
+    node.connect(sides);
+    return [0, 1].map((ch) => meterOf(ctx, sides, ch));
+  };
+  return { tap, wait, meters: metersOf(sum), own: metersOf(wait) };
 }
 
 function meterOf(ctx: AudioContext, from: AudioNode, ch: number): AnalyserNode {
@@ -368,7 +371,8 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       const clip = tooLoud(outMeters);
       if (take?.on) {
         if (clip) take.clipped = true;
-        if (take.mix && tooLoud(take.mix.meters)) take.mixClipped = true;
+        // 연주만으로도 큰 소리는 노래 탓이 아니라서 안 셈
+        if (take.mix && tooLoud(take.mix.meters) && !tooLoud(take.mix.own)) take.mixClipped = true;
         if (overload()) take.overload = true;
       }
       h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: overload() });
