@@ -194,7 +194,8 @@ checks(no, item, state, now_value, todo) as (
   select 43, '마지막 알림이 Discord 에 도착', case when alert_last like '2%' then 'ok' when alert_last in ('-', '없음') then 'info' else 'bad' end,
          case when alert_last in ('-', '없음') then '최근 6시간 안에 보낸 것 없음' else alert_last end,
          case when alert_last in ('-', '없음') then '결과는 6시간만 남아요. 시험하려면 enable-alerts.sql 을 다시 실행'
-              when alert_last like '4%' then '웹훅이 지워졌거나 주소가 틀렸어요 → Vault 의 값을 바꾸고 enable-alerts.sql 을 다시 실행'
+              when alert_last like '429%' then '알림이 한꺼번에 많이 나가서 Discord 가 잠깐 막았어요. 주소는 그대로 두고, select * from private.mod_open_reports; 로 놓친 신고가 없는지 보기'
+              when alert_last ~ '^40[0134]' then '웹훅이 지워졌거나 주소가 틀렸어요 → Vault 의 값을 바꾸고 enable-alerts.sql 을 다시 실행'
               else '잠깐 끊긴 것일 수 있어요 → enable-alerts.sql 을 다시 실행' end
   from c
   union all

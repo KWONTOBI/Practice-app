@@ -190,6 +190,7 @@ select test.eq((select count(*)::int from public.reports where kind = 'user' and
 select test.eq(private.send_operator_alert('x'), null::bigint, '보내기가 실패하면 null (에러 아님)');
 -- 알림 내용에는 제목·닉네임·번호가 없음 (종류와 사유만)
 create table net.sent (n bigint generated always as identity, url text, body jsonb, ms int);
+update public.reports set created_at = created_at - interval '1 hour';      -- 위에서 만든 신고는 '최근 10분'에 안 들어가게
 create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
                                          headers jsonb default '{"Content-Type": "application/json"}', timeout_milliseconds int default 2000)
 returns bigint language plpgsql as $$
@@ -205,9 +206,41 @@ insert into public.reports (kind, reporter_id, post_title, target_user_id, reaso
 select test.ok((select body ->> 'content' from net.sent) like '🚨 **급한 신고** · 프로필 이모지·사진 · 어린이 안전 위협%지금 바로%', '어린이 안전은 급한 알림');
 -- 사유 9개가 전부 이름을 가짐 ('기타' 는 other 하나뿐)
 truncate net.sent;
-insert into public.reports (kind, target_user_id, reason)
-select 'user', test.uid('ma'), x from unnest(array['spam', 'abuse', 'hate', 'sexual', 'violence', 'privacy', 'copyright', 'child_safety', 'other']) x;
+do $$
+declare x text;
+begin
+  foreach x in array array['spam', 'abuse', 'hate', 'sexual', 'violence', 'privacy', 'copyright', 'child_safety', 'other'] loop
+    update public.reports set created_at = created_at - interval '1 hour';
+    insert into public.reports (kind, target_user_id, reason) values ('user', test.uid('ma'), x);
+  end loop;
+end $$;
 select test.eq((select count(distinct split_part(split_part(body ->> 'content', E'\n', 1), ' · ', 3))::int from net.sent), 9, '사유 이름 9가지');
+-- 한꺼번에 몰리면 하나씩은 5번까지, 6번째는 한 줄로 묶고 그 뒤로는 조용히. 어린이 안전은 따로 셈
+truncate net.sent;
+update public.reports set created_at = created_at - interval '1 hour';
+do $$
+begin
+  for i in 1..9 loop
+    insert into public.reports (kind, target_user_id, reason) values ('user', test.uid('ma'), 'spam');
+  end loop;
+end $$;
+select test.eq((select count(*)::int from net.sent), 6, '몰린 신고 9건 → 알림 6번');
+select test.eq((select count(*)::int from net.sent where body ->> 'content' like '📮 **신고가 한꺼번에 많이%mod_open_reports%'), 1, '묶음 알림은 한 번');
+insert into public.reports (kind, target_user_id, reason) values ('user', test.uid('ma'), 'child_safety');
+select test.ok((select body ->> 'content' from net.sent order by n desc limit 1) like '🚨 **급한 신고** · 사람%', '다른 신고가 몰려도 어린이 안전은 바로');
+truncate net.sent;
+do $$
+begin
+  for i in 1..9 loop
+    insert into public.reports (kind, target_user_id, reason) values ('user', test.uid('ma'), 'child_safety');
+  end loop;
+end $$;
+select test.eq((select count(*)::int from net.sent), 5, '어린이 안전도 몰리면 묶음까지만');
+select test.ok((select body ->> 'content' from net.sent order by n desc limit 1) like '🚨 **급한 신고(어린이 안전)가 한꺼번에 많이%', '어린이 안전 묶음 알림');
+truncate net.sent;
+update public.reports set created_at = created_at - interval '11 minutes';
+insert into public.reports (kind, target_user_id, reason) values ('user', test.uid('ma'), 'spam');
+select test.ok((select body ->> 'content' from net.sent) like '📮 **새 신고** · 사람%', '10분이 지나면 다시 하나씩');
 -- 주소에 딸려 온 빈칸·줄바꿈은 떼고, https 가 아니거나 비어 있으면 안 보냄
 truncate net.sent;
 update vault.box set decrypted_secret = E'  https://example.invalid/hook\r\n';
@@ -228,16 +261,19 @@ truncate net.sent;
 update public.reports set created_at = now() - interval '5 hours 10 minutes' where status = 'open';
 select test.ok(private.remind_open_reports() is not null, '다시 알림 보냄');
 select test.eq((select body ->> 'content' from net.sent),
-               '⏰ **아직 확인 안 한 신고 ' || (select count(*) from private.mod_open_reports)
-               || E'건** · 가장 오래된 것은 5시간 전\n24시간 안에 확인해 주세요 → SQL Editor: `select * from private.mod_open_reports;`', '다시 알림 글');
+               '🚨 **어린이 안전 신고 ' || (select count(*) from private.mod_open_reports where 'child_safety' = any (reasons))
+               || E'건 포함** · 지금 바로 확인해 주세요\n⏰ **아직 확인 안 한 신고 ' || (select count(*) from private.mod_open_reports)
+               || '건** · 가장 오래된 것은 5시간 전 → SQL Editor: `select * from private.mod_open_reports;`', '어린이 안전이 섞인 다시 알림');
 truncate net.sent;
 update public.reports set created_at = now() - interval '26 hours' where status = 'open';
 select private.remind_open_reports();
-select test.ok((select body ->> 'content' from net.sent) like '%26시간 전%⚠️ 약속한 24시간이 지났어요%', '24시간이 지나면 경고');
+select test.ok((select body ->> 'content' from net.sent) like '🚨%26시간 전%⚠️ 약속한 24시간이 지났어요%', '24시간이 지나면 경고 (급한 표시도 그대로)');
 truncate net.sent;
-update public.reports set created_at = now() where status = 'open';
+update public.reports set created_at = now(), reason = case when reason = 'child_safety' then 'other' else reason end where status = 'open';
 select private.remind_open_reports();
-select test.ok((select body ->> 'content' from net.sent) like '%가장 오래된 것은 방금%', '방금 들어온 신고');
+select test.eq((select body ->> 'content' from net.sent),
+               '⏰ **아직 확인 안 한 신고 ' || (select count(*) from private.mod_open_reports)
+               || E'건** · 가장 오래된 것은 방금\n24시간 안에 확인해 주세요 → SQL Editor: `select * from private.mod_open_reports;`', '방금 들어온 보통 신고');
 
 -- 12) 신고 닫기: 숨기거나 지울 것이 없는 줄만 (사람 신고, 지운 글, 바뀐 이모지·사진)
 select test.ok((select count(*) from public.reports where kind = 'user' and status = 'open' and target_user_id = test.uid('ma')) > 1, '사람 신고 여러 건');
@@ -247,6 +283,13 @@ select test.eq(private.mod_close_report((select report_id from private.mod_open_
 select test.eq((select count(*)::int from public.reports where kind = 'user' and target_user_id = test.uid('ma') and status = 'open'), 0, '사람 신고 다 닫힘');
 select test.eq((select string_agg(distinct status, ',') from public.reports where kind = 'user' and target_user_id = test.uid('ma') and resolved_at = now()),
                'dismissed', '문제없음 = dismissed');
+-- 목록을 본 뒤에 새로 들어온 신고는 안 닫힘 (읽지 않은 어린이 안전 신고가 같이 사라지지 않게)
+insert into public.reports (kind, reporter_id, target_user_id, reason) values ('user', test.uid('m1'), test.uid('ma'), 'spam');
+select report_id as seen from private.mod_open_reports where kind = 'user' and target_user_id = test.uid('ma') \gset
+insert into public.reports (kind, reporter_id, target_user_id, reason) values ('user', test.uid('m2'), test.uid('ma'), 'child_safety');
+select test.eq(private.mod_close_report(:seen, false), 1, '본 신고만 닫힘');
+select test.eq((select reasons::text from private.mod_open_reports where kind = 'user' and target_user_id = test.uid('ma')), '{child_safety}', '새 신고는 목록에 남음');
+select private.mod_close_report((select report_id from private.mod_open_reports where kind = 'user' and target_user_id = test.uid('ma')), true);
 -- 지운 글의 신고: 같은 글쓴이의 다른 신고는 그대로
 select test.eq(private.mod_close_report((select report_id from private.mod_open_reports where kind = 'post' and post_id is null and title = '빠른 글'
                                          and target_user_id = test.uid('ma') order by report_id limit 1), true) > 0, true, '지운 글 신고 닫기');
@@ -261,6 +304,14 @@ select test.throws(format('select private.mod_close_report(%s, false)', (select 
 update public.avatars set emoji = '🎸', set_at = now() + interval '1 second' where user_id = test.uid('ma');       -- 신고 뒤에 바꿈
 select test.eq(private.mod_close_report((select report_id from private.mod_open_reports where kind = 'avatar'), true), 1, '바뀐 이모지 신고 닫기');
 select test.ok((select hidden_at is null and not review_locked from public.avatars where user_id = test.uid('ma')), '새 이모지는 건드리지 않음');
+-- 신고로 자동 숨김된 뒤 바꾼 이모지: 닫기만 하면 새 이모지가 계속 안 보이므로 거절 → mod_hide_avatar 로 풀면 신고도 같이 닫힘
+insert into public.reports (kind, reporter_id, post_title, target_user_id, reason)
+select 'avatar', test.uid(x), '🎸', test.uid('ma'), 'spam' from unnest(array['m1', 'm2', 'm4']) x;
+update public.avatars set emoji = '🎻', set_at = now() + interval '2 seconds', hidden_at = now(), hidden_reason = 'reports' where user_id = test.uid('ma');
+select test.throws(format('select private.mod_close_report(%s, false)', (select report_id from private.mod_open_reports where kind = 'avatar')), 'P0001', '숨겨진 채 바뀐 이모지');
+select private.mod_hide_avatar(test.uid('ma'), false);
+select test.ok((select hidden_at is null from public.avatars where user_id = test.uid('ma')), '다시 보이기');
+select test.eq((select count(*)::int from private.mod_open_reports where kind = 'avatar'), 0, '신고도 같이 닫힘');
 select test.throws('select private.mod_close_report(-1, true)', 'not_found', '없는 신고');
 select test.throws('select private.mod_close_report(1, null)', 'invalid_input', '조치 여부 없음');
 -- 다 처리하면 다시 알림도 조용함

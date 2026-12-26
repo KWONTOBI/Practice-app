@@ -314,12 +314,12 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
    cd ~/Practice-app && pbcopy < supabase/check.sql
    ```
 4. ⬜ (1.1을 열기 전에 꼭) **신고 알림 켜기**: 누가 신고하면 내 폰의 Discord로 바로 알려 줘요. 확인 안 한 신고가 남아 있으면 아침 9시·밤 9시에 다시 알려 줘요 ("24시간 안에 확인" 약속을 지키려고)
-   1. ⬜ **Discord에서 주소 만들기**: 나만 있는 서버를 하나 만들기(무료) → 채널 이름 옆 ⚙️(채널 편집) → **연동** → **웹후크** → **새 웹후크** → **웹후크 URL 복사**
+   1. ⬜ **Discord에서 주소 만들기**: 나만 있는 서버를 하나 만들기(무료) → 채널 이름 옆 ⚙️(채널 편집) → **연동** → **웹후크 만들기** (이미 하나 있으면 웹후크 보기 → 새 웹후크) → 만들어진 웹후크를 눌러 펼치기 → **웹후크 URL 복사**. 하나만 만들면 돼요
       - ⚠️ 이 주소는 비밀번호와 같아요. 코드·깃·채팅·SQL Editor에 적지 말고, 캡처할 때도 가리기
    2. ⬜ **Supabase에 넣기**: Integrations → **Vault** → **Secrets** → **Add new secret** → Name은 `report_webhook_url`, Secret은 복사한 주소 → 저장
-   3. ⬜ **켜기**: 터미널에서 아래를 실행(복사됨) → SQL Editor에 붙여넣고 **Run** → ✅ 3줄이 나오고, 10초쯤 뒤 Discord에 "시험 알림"이 오면 성공 (주소는 화면에 안 나와요)
+   3. ⬜ **켜기**: 터미널에서 아래를 실행 → **"✅ 복사됨"이 보이면** SQL Editor에 붙여넣고 **Run** → ✅ 3줄이 나오고, 10초쯤 뒤 Discord에 "시험 알림"이 오면 성공 (주소는 화면에 안 나와요)
       ```bash
-      cd ~/Practice-app && git pull && cat supabase/migrations/*.sql supabase/enable-alerts.sql | pbcopy
+      cd ~/Practice-app && git pull && cat supabase/migrations/*.sql supabase/enable-alerts.sql | pbcopy && echo "✅ 복사됨" || echo "❌ 복사 안 됨: 붙여넣지 마세요"
       ```
    - 시험 알림이 안 오면: 3번 점검표를 다시 실행 → "마지막 알림이 Discord 에 도착" 줄에 까닭이 나와요 (결과는 6시간만 남아요)
    - 폰에서 Discord 앱의 알림을 켜 두기. 알림에는 종류(글/사람/프로필 이모지·사진)와 이유만 있고, 제목·닉네임·이메일은 없어요
@@ -385,19 +385,19 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
       (select count(*) from storage.objects o where o.bucket_id = 'recordings'
          and not exists (select 1 from auth.users u where u.id::text = split_part(o.name, '/', 1))) as "주인 없는 녹음";
     ```
-- ✅ (2026-12-26) Advisors → **Security Advisor**: 오류 0 · 경고 34 · 알림 14 — **모두 일부러 그렇게 만든 것, 고칠 것 없음**
-  - 경고 33개 "Signed-In Users Can Execute SECURITY DEFINER Function": 앱이 부르는 함수 33개와 정확히 같음. 모두 첫 줄에서 로그인·권한을 검사하고, 로그인 안 한 사람은 못 부름 (`01_catalog.sql`이 확인)
+- ✅ (2026-12-26) Advisors → **Security Advisor**: 오류 0 · 경고 34 · 알림 14 — **모두 일부러 그렇게 만든 것, 고칠 것 없음**. 그날 저녁에 프로필 이모지·사진을 더해서 **지금은 경고 40 · 알림 15쯤**이 맞아요 (시험용 서버에서 센 수)
+  - 경고 39개 "Signed-In Users Can Execute SECURITY DEFINER Function": 앱이 부르는 함수 39개와 정확히 같음 (프로필 이모지·사진 전에는 33개). 모두 첫 줄에서 로그인·권한을 검사하고, 로그인 안 한 사람은 못 부름 (`01_catalog.sql`이 확인)
   - 경고 1개 "Leaked Password Protection": 비밀번호를 안 쓰고 6자리 번호로만 로그인해서 상관없음 (유료 기능)
-  - 알림 14개 "RLS Enabled No Policy": 앱이 표를 직접 못 보게 일부러 닫아 둔 표 14개. 함수로만 씀
-  - 나중에 볼 때: **이 수보다 늘어나거나 Errors가 생기면** 확인하기
-- ⬜ 신고 알림을 켠 뒤 **점검표를 다시** 실행: ❌가 없고 "올린 녹음의 크기·형식 기록"·"녹음이 남은 계정도 지울 수 있음"·"신고 알림(Discord)"이 ✅
+  - 알림 15개 "RLS Enabled No Policy": 앱이 표를 직접 못 보게 일부러 닫아 둔 표 15개 (전에는 14개). 함수로만 씀
+  - 나중에 볼 때: **Errors가 생겼거나 처음 보는 종류의 경고가 있으면** 확인하기. 수만 조금 다르면 점검표에 ❌가 없는지 보면 돼요 (점검표가 함수 목록과 표 잠금을 하나하나 봐요)
+- ⬜ 신고 알림을 켠 뒤, 녹음을 하나 "우리팀만"이나 "모두에게"로 **올려 둔 채로** 점검표를 다시 실행: ❌가 없고 "올린 녹음의 크기·형식 기록"·"녹음이 남은 계정도 지울 수 있음"·"신고 알림(Discord)"이 ✅
 - 📋 **짧은 점검** (터미널 없이 SQL Editor에 바로 붙여넣기. 금칙어·로그인 기록·자동 정리만 봄):
   ```sql
   select '금칙어 (975면 좋아요)' as "점검", count(*)::text as "결과" from private.banned_terms where how not in ('allow', 'off')
   union all
   select '로그인 기록 (0이면 좋아요)', count(*)::text from auth.audit_log_entries
   union all
-  select '자동 정리 (succeeded면 좋아요)', coalesce((select status || ' ' || to_char(start_time at time zone 'Asia/Seoul', 'MM-DD HH24:MI') from cron.job_run_details order by start_time desc limit 1), '아직 안 돌았음');
+  select '자동 정리 (succeeded면 좋아요)', coalesce((select status || ' ' || to_char(start_time at time zone 'Asia/Seoul', 'MM-DD HH24:MI') from cron.job_run_details join cron.job using (jobid) where jobname = 'pp-purge-daily' order by start_time desc limit 1), '아직 안 돌았음');
   ```
 - ✅ (2026-12-26 새벽 3시 23분 `succeeded` 확인) 다음 날 자동 정리가 도는지
 - ✅ (2026-12-26) 템플릿에서 `guardian_only` 표시가 보임(보호자 메일에만 노란 상자), 처음 받는 사용자는 Confirm sign up 메일
@@ -531,7 +531,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 ```sql
 select * from private.mod_open_reports;
 ```
-신고 알림을 켰으면(8-2의 4번) 새 신고가 올 때, 그리고 확인 안 한 신고가 남아 있으면 아침 9시·밤 9시에 Discord로 알려 줘요. **목록에서 사라져야** 다시 알림도 멈춰요 → 아래 중 하나로 꼭 마무리하기
+신고 알림을 켰으면(8-2의 4번) 새 신고가 올 때, 그리고 확인 안 한 신고가 남아 있으면 아침 9시·밤 9시에 Discord로 알려 줘요. 신고가 한꺼번에 몰리면 10분에 6번까지만 알려요 (어린이 안전 신고는 따로 세요. 신고는 모두 저장돼요). **목록에서 사라져야** 다시 알림도 멈춰요 → 숨기기·다시 보이기·지우기·신고 닫기 중 하나로 꼭 마무리하기. **정지만으로는 안 사라져요**
 
 | 할 일 | SQL |
 |---|---|
@@ -541,9 +541,9 @@ select * from private.mod_open_reports;
 | 프로필 이모지·사진 숨기기 (새로 골라도 계속 숨김. 신고 줄의 `kind`가 `avatar`) | `select private.mod_hide_avatar('<사용자 id>', true);` |
 | 프로필 이모지·사진 문제없음 → 다시 보이기 | `select private.mod_hide_avatar('<사용자 id>', false);` |
 | 프로필 이모지·사진 없애기 → 경로가 나오면 그 파일을 Storage → **avatars**에서 지우기 | `select private.mod_delete_avatar('<사용자 id>');` |
-| **신고 닫기** — 숨기거나 지울 것이 없는 줄(사람 신고, 글쓴이가 이미 지운 글, 이미 바꾼 이모지·사진). `report_id` 열의 숫자를 넣기. 정지 같은 조치를 했으면 `true`, 문제없으면 `false` | `select private.mod_close_report(신고번호, true);` |
-| 정지 7일 (30일은 `'30 days'`) | `select private.mod_suspend('<사용자 id>', now() + interval '7 days', '이유');` |
-| 영구 정지 | `select private.mod_suspend('<사용자 id>', 'infinity', '이유');` |
+| **신고 닫기** — 숨기거나 지울 것이 없는 줄(사람 신고, 글쓴이가 이미 지운 글, 이미 바꾼 이모지·사진). 아직 숨길 것이 있으면 어떤 함수를 쓸지 알려 주고 멈춰요. `report_id` 열의 숫자를 넣기. 정지 같은 조치를 했으면 `true`, 문제없으면 `false` | `select private.mod_close_report(신고번호, true);` |
+| 정지 7일 (30일은 `'30 days'`) → 그다음 신고 목록 정리도 하기 | `select private.mod_suspend('<사용자 id>', now() + interval '7 days', '이유');` |
+| 영구 정지 → 그다음 신고 목록 정리도 하기 | `select private.mod_suspend('<사용자 id>', 'infinity', '이유');` |
 
 - 제재 단계(약관 10번): 글 삭제 → 7일 → 30일 → 영구. 심각하면 단계를 건너뛸 수 있음
 - 권리 침해(임시조치, 최대 30일)·저작권 요청: 먼저 숨기기 → 요청한 사람과 글쓴이에게 메일. 글쓴이가 다시 보이게 해 달라고 하면 검토

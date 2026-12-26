@@ -211,6 +211,7 @@ create unique index if not exists reports_one_per_post on public.reports (report
   where post_id is not null;                         -- 같은 사람이 같은 글을 두 번 신고하지 못함
 create index if not exists reports_open_post on public.reports (post_id) where status = 'open';
 create index if not exists reports_target on public.reports (target_user_id, status);
+create index if not exists reports_created on public.reports (created_at);      -- 최근 10분 신고 세기 (알림이 몰리지 않게)
 
 -- ② 관계 도우미 (private)
 

@@ -117,7 +117,7 @@ revoke all on function private.purge_all() from public, anon, authenticated;
 --   신고당한 사람이 탈퇴했으면 target_user_id 는 null, 닉네임은 신고 당시 것, target_deleted_at 에 탈퇴 시각 (한 건씩 따로 보임)
 --   (만 14세 미만이었거나 보호자 동의가 철회된 사람은 author_nickname 이 null)
 --   kind = 'avatar' 는 프로필 이모지·사진 신고: title 에 신고 당시 이모지(또는 '사진 파일이름'), avatar_now 에 지금 것
---   report_id = 신고 번호: 숨기거나 지울 것이 없는 줄(사람 신고, 이미 지운 글·사진)을 mod_close_report 로 닫을 때 씀
+--   report_id = 그 줄에서 가장 최근 신고 번호: 숨기거나 지울 것이 없는 줄(사람 신고, 이미 지운 글·사진)을 mod_close_report 로 닫을 때 씀
 create or replace view private.mod_open_reports with (security_invoker = true) as
 select r.post_id,
        r.kind,
@@ -131,7 +131,7 @@ select r.post_id,
        private.is_minor(r.target_user_id) as author_is_minor,
        max(r.target_deleted_at) as target_deleted_at,
        case when r.kind = 'avatar' then coalesce(av.emoji, av.photo_path) end as avatar_now,
-       min(r.id) as report_id
+       max(r.id) as report_id
 from public.reports r
 left join public.posts p on p.id = r.post_id
 left join public.profiles pr on pr.id = r.target_user_id
@@ -233,7 +233,8 @@ revoke all on function private.mod_delete_avatar(uuid) from public, anon, authen
 
 -- 신고 닫기: 숨기거나 지울 것이 없는 줄만 (사람 신고, 글쓴이가 이미 지운 글, 이미 바뀐 이모지·사진). 닫은 개수를 돌려줌
 --   p_report = mod_open_reports 의 report_id, p_actioned = 조치했으면(정지 등) true, 문제없으면 false
---   뷰의 한 줄에 묶인 신고가 같이 닫힘. 글·사진이 아직 있으면 거절 → mod_hide_post·mod_hide_avatar 로 (숨김 상태까지 같이 정리되게)
+--   뷰의 한 줄에 묶인 신고가 같이 닫힘. 목록을 본 뒤에 새로 들어온 신고(더 큰 번호)는 안 닫고 남김
+--   글·사진이 아직 있거나 이모지·사진이 숨겨진 상태면 거절 → mod_hide_post·mod_hide_avatar 로 (숨김 상태까지 같이 정리되게)
 create or replace function private.mod_close_report(p_report bigint, p_actioned boolean)
 returns int
 language plpgsql volatile security definer
@@ -253,16 +254,18 @@ begin
   if t.post_id is not null then
     raise exception '글이 아직 있어요 → private.mod_hide_post(글 번호, true 숨기기 / false 문제없음) 를 쓰세요';
   end if;
-  if t.kind = 'avatar' and exists (select 1 from public.avatars a      -- 신고당한 바로 그 그림이 아직 있음
+  -- 신고당한 바로 그 그림이 아직 있거나, 바꿨어도 자동 숨김이 남아 있음 (닫기만 하면 새 그림이 계속 안 보임)
+  if t.kind = 'avatar' and exists (select 1 from public.avatars a
                                    where a.user_id = t.target_user_id
-                                     and a.set_at <= (select max(r.created_at) from public.reports r
-                                                      where r.kind = 'avatar' and r.status = 'open'
-                                                        and r.target_user_id = t.target_user_id
-                                                        and r.post_title is not distinct from t.post_title)) then
-    raise exception '이모지·사진이 아직 있어요 → private.mod_hide_avatar(사람 번호, true 숨기기 / false 문제없음) 를 쓰세요';
+                                     and (a.hidden_at is not null
+                                          or a.set_at <= (select max(r.created_at) from public.reports r
+                                                          where r.kind = 'avatar' and r.status = 'open' and r.id <= t.id
+                                                            and r.target_user_id = t.target_user_id
+                                                            and r.post_title is not distinct from t.post_title))) then
+    raise exception '이모지·사진이 아직 있거나 숨겨진 상태예요 → private.mod_hide_avatar(사람 번호, true 숨기기 / false 문제없음·다시 보이기) 를 쓰세요';
   end if;
   update public.reports r set status = case when p_actioned then 'actioned' else 'dismissed' end, resolved_at = now()
-  where r.status = 'open' and r.kind = t.kind and r.post_id is null
+  where r.status = 'open' and r.kind = t.kind and r.post_id is null and r.id <= t.id
     and r.target_user_id is not distinct from t.target_user_id
     and r.post_title is not distinct from t.post_title
     and (t.target_user_id is not null or r.id = t.id);
@@ -382,6 +385,8 @@ $$;
 revoke all on function private.send_operator_alert(text) from public, anon, authenticated;
 
 -- 새 신고가 들어온 순간 알림 (사유 이름은 앱의 REPORT_REASONS 와 같게: src/sharing.test.ts 가 비교)
+--   한꺼번에 몰리면 10분에 5번까지만 하나씩 알리고, 6번째는 "많이 들어와요" 한 줄, 그 뒤로는 조용히 (Discord 가 막으면 진짜 급한 알림까지 사라짐)
+--   어린이 안전 신고는 따로 세서 다른 신고에 묻히지 않음. 못 알린 신고도 저장되고 다시 알림이 챙김. 신고를 기다리게 하지 않으려고 잠그지 않음
 create or replace function private.notify_new_report()
 returns trigger
 language plpgsql security definer
@@ -399,10 +404,23 @@ declare
     when 'copyright' then '저작권 침해(남의 녹음·음원)'
     when 'child_safety' then '어린이 안전 위협'
     else '기타' end;
+  urgent boolean := new.reason = 'child_safety';
+  n int;
 begin
+  select count(*) into n from public.reports r      -- 방금 들어온 것까지
+  where r.created_at > now() - interval '10 minutes' and (r.reason = 'child_safety') = urgent;
+  if n > 6 then
+    return null;
+  end if;
+  if n = 6 then
+    perform private.send_operator_alert(
+      case when urgent then '🚨 **급한 신고(어린이 안전)가' else '📮 **신고가' end || ' 한꺼번에 많이 들어오고 있어요** · 잠시 하나씩은 안 알려요'
+      || E'\n목록을 봐 주세요 → SQL Editor: `select * from private.mod_open_reports;`');
+    return null;
+  end if;
   perform private.send_operator_alert(
-    case when new.reason = 'child_safety' then '🚨 **급한 신고** · ' else '📮 **새 신고** · ' end || v_what || ' · ' || v_why
-    || case when new.reason = 'child_safety' then E'\n지금 바로 확인해 주세요' else E'\n24시간 안에 확인해 주세요' end
+    case when urgent then '🚨 **급한 신고** · ' else '📮 **새 신고** · ' end || v_what || ' · ' || v_why
+    || case when urgent then E'\n지금 바로 확인해 주세요' else E'\n24시간 안에 확인해 주세요' end
     || ' → SQL Editor: `select * from private.mod_open_reports;`');
   return null;
 end;
@@ -410,6 +428,7 @@ $$;
 revoke all on function private.notify_new_report() from public, anon, authenticated;
 
 -- 아직 확인 안 한 신고를 다시 알림 (하루 두 번. 처음 알림이 사라졌거나 잊었을 때). 없으면 아무것도 안 보냄
+--   어린이 안전 신고가 섞여 있으면 맨 앞에 급하다고 알림
 create or replace function private.remind_open_reports()
 returns bigint
 language plpgsql volatile security definer
@@ -418,16 +437,20 @@ as $$
 declare
   n int;
   h int;
+  k int;
 begin
-  select count(*), floor(extract(epoch from now() - min(v.oldest_report_at)) / 3600) into n, h
+  select count(*), floor(extract(epoch from now() - min(v.oldest_report_at)) / 3600),
+         count(*) filter (where 'child_safety' = any (v.reasons))
+  into n, h, k
   from private.mod_open_reports v;
   if n = 0 then
     return null;
   end if;
   return private.send_operator_alert(
-    '⏰ **아직 확인 안 한 신고 ' || n || '건** · 가장 오래된 것은 '
+    case when k > 0 then '🚨 **어린이 안전 신고 ' || k || E'건 포함** · 지금 바로 확인해 주세요\n' else '' end
+    || '⏰ **아직 확인 안 한 신고 ' || n || '건** · 가장 오래된 것은 '
     || case when h < 1 then '방금' else h || '시간 전' end
-    || case when h >= 24 then E'\n⚠️ 약속한 24시간이 지났어요' else E'\n24시간 안에 확인해 주세요' end
+    || case when h >= 24 then E'\n⚠️ 약속한 24시간이 지났어요' when k > 0 then '' else E'\n24시간 안에 확인해 주세요' end
     || ' → SQL Editor: `select * from private.mod_open_reports;`');
 end;
 $$;

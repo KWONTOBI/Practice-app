@@ -263,7 +263,11 @@ part_alerts() {
   one "insert into net._http_response (id, status_code, timed_out, created) values (2, 404, false, now() + interval '1 second');"
   run_sql "$HERE/../check.sql" "$DB"
   want '❌.*마지막 알림이 Discord 에 도착.*웹훅이 지워졌거나'
-  echo "  ✓ 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅"
+  # 알림이 몰려서 Discord 가 잠깐 막았을 때 (주소를 바꾸라고 하면 안 됨)
+  one "insert into net._http_response (id, status_code, timed_out, created) values (3, 429, false, now() + interval '2 seconds');"
+  run_sql "$HERE/../check.sql" "$DB"
+  want '❌.*마지막 알림이 Discord 에 도착.*주소는 그대로 두고'
+  echo "  ✓ 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅·잠깐 막힘"
 }
 
 if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then
