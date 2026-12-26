@@ -1,6 +1,7 @@
 // 컴퓨터(리눅스)에서 아이폰 엔진 코드(.mm)의 문법만 검사하려고 만든 '가짜' 애플 헤더.
 // 진짜 기능은 없음. 쓰는 것만 최소한으로 (모양은 애플 문서와 같게). test/objc_check.sh에서 씀
 #pragma once
+#define TARGET_OS_IPHONE 1
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

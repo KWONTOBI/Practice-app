@@ -50,8 +50,10 @@ class AppleAudioFiles : public ptone::AudioFiles {
             noErr ||
         !_out)
       return false;
+#if TARGET_OS_IPHONE  // 맥(테스트)에는 고를 것이 없음
     UInt32 codec = kAppleSoftwareAudioCodecManufacturer;
     ExtAudioFileSetProperty(_out, kExtAudioFileProperty_CodecManufacturer, sizeof(codec), &codec);
+#endif
     const AudioStreamBasicDescription client = pcm16(rate, 2);
     if (ExtAudioFileSetProperty(_out, kExtAudioFileProperty_ClientDataFormat, sizeof(client), &client) != noErr) return false;
     // 압축 크기 정하기. 안 받아 주면 애플이 고른 크기로 둠

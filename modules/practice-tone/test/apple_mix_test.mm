@@ -155,7 +155,8 @@ int main(int argc, char **argv) {
     const std::string take = dir + "/keep.m4a";
     make(take, true, 48000, 1, 3, takeAt);
     NSData *before = [NSData dataWithContentsOfURL:url(take)];
-    OK([PTBackingMix mixTake:@(take.c_str()) songs:@[ @"/no/such.mp3" ] parts:@[ @[ @0, @0, @2, @1 ] ] gain:1 endSec:0] != nil, "실패를 알려야 함");
+    NSString *bad = [PTBackingMix mixTake:@(take.c_str()) songs:@[ @"/no/such.mp3" ] parts:@[ @[ @0, @0, @2, @1 ] ] gain:1 endSec:0];
+    OK(bad != nil, "실패를 알려야 함");
     OK([before isEqualToData:[NSData dataWithContentsOfURL:url(take)]], "녹음이 그대로여야 함");
     std::printf("ok  아이폰 백킹트랙 섞기\n");
   }
