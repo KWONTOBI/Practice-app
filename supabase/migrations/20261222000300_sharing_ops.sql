@@ -223,22 +223,30 @@ end;
 $$;
 revoke all on function private.mod_withdraw_consent(text) from public, anon, authenticated;
 
--- 금칙어 추가 (검사와 같은 private.norm_text 로 다듬어 저장. 모든 나라 글자 가능: 예 'сука', 'バカ')
-create or replace function private.mod_add_banned_term(p_term text)
+-- 금칙어 추가·바꾸기 (검사와 같은 모양으로 다듬어 저장. 모든 나라 글자 가능). 방법 5가지는 100 의 banned_terms 설명
+--   select private.mod_add_banned_term('낱말', 'part');    한 낱말 안 어디든 막기 (보통 이것)
+--   select private.mod_add_banned_term('낱말', 'word');    그 낱말만 따로 썼을 때만 막기 (짧은 말)
+--   select private.mod_add_banned_term('멀쩡한 말', 'allow');  이 말은 막지 않기
+--   select private.mod_add_banned_term('낱말', 'off');     금칙어에서 빼기
+drop function if exists private.mod_add_banned_term(text);   -- 방법(p_how)이 없던 옛 모양
+create or replace function private.mod_add_banned_term(p_term text, p_how text default 'loose')
 returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
-  v text := private.norm_text(p_term);
+  v text := case when p_how = 'loose' then private.norm_text(p_term) else private.norm_words(p_term) end;
 begin
-  if char_length(v) not between 2 and 30 then
+  -- 한 글자는 영어가 아니고 loose 도 아닐 때만 ('ㅄ' 같은 말. 'x' 한 글자를 넣으면 거의 모든 문장이 막힘)
+  if p_how is null or p_how not in ('loose', 'part', 'word', 'allow', 'off')
+     or char_length(v) not between (case when p_how = 'loose' then 2 else 1 end) and 30 or v ~ '^[a-z]$' then
     raise exception 'invalid_input';
   end if;
-  insert into private.banned_terms (term) values (v) on conflict do nothing;
+  insert into private.banned_terms (term, how) values (v, p_how)
+  on conflict (term) do update set how = excluded.how;
 end;
 $$;
-revoke all on function private.mod_add_banned_term(text) from public, anon, authenticated;
+revoke all on function private.mod_add_banned_term(text, text) from public, anon, authenticated;
 
 -- 1일 지난, 글이 없는 녹음 파일 (매주 확인해서 Storage 화면에서 지움)
 create or replace view private.mod_orphan_files with (security_invoker = true) as

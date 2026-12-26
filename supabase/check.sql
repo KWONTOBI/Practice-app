@@ -15,7 +15,7 @@ begin
     ('cron_run',   'cron.job_run_details',   'select d.status || '' · '' || to_char(d.start_time at time zone ''Asia/Seoul'', ''MM-DD HH24:MI'') from cron.job_run_details d join cron.job j using (jobid) where j.jobname = ''pp-purge-daily'' order by d.start_time desc limit 1'),
     ('audit',      'auth.audit_log_entries', 'select count(*)::text from auth.audit_log_entries'),
     ('terms',      'private.settings',       'select string_agg(key || ''='' || value, '' · '' order by key) from private.settings'),
-    ('banned',     'private.banned_terms',   'select count(*)::text from private.banned_terms'),
+    ('banned',     'private.banned_terms',   'select count(*)::text from private.banned_terms b where coalesce(to_jsonb(b)->>''how'', ''loose'') not in (''allow'', ''off'')'),
     ('objects',    'storage.objects',        'select count(*)::text from storage.objects where bucket_id = ''recordings'''),
     ('meta',       'storage.objects',        'select count(*)::text from storage.objects where bucket_id = ''recordings'' and metadata ? ''size'' and metadata ? ''mimetype'''),
     ('unconfirmed','auth.users',             'select count(*)::text from auth.users where to_jsonb(users) ->> ''email_confirmed_at'' is null and to_jsonb(users) ? ''email_confirmed_at'' and created_at < now() - interval ''1 day'''),
@@ -78,16 +78,16 @@ privs as (  -- 앱 쪽 두 역할이 표에 직접 가진 권한
 ),
 checks(no, item, state, now_value, todo) as (
   select 1, '서버 SQL: 표 15개', case when count(*) = 0 then 'ok' else 'bad' end,
-         (15 - count(*)) || '개 있음', '없음: ' || string_agg(t, ', ') || ' → SQL 4개를 다시 붙여넣고 실행'
+         (15 - count(*)) || '개 있음', '없음: ' || string_agg(t, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
   from want_tables where to_regclass(t) is null
   union all
   select 2, '서버 SQL: 앱이 부르는 함수 33개', case when count(*) = 0 then 'ok' else 'bad' end,
-         (33 - count(*)) || '개 있음', '없음: ' || string_agg(f, ', ') || ' → SQL 4개를 다시 붙여넣고 실행'
+         (33 - count(*)) || '개 있음', '없음: ' || string_agg(f, ', ') || ' → SQL 5개를 다시 붙여넣고 실행'
   from want_fns w where not exists (select 1 from fns where s = 'public' and fns.f = w.f and by_user)
   union all
   select 3, '회원 탈퇴 함수가 1.1 것', case when bool_or(prosrc like '%not_signed_in%') then 'ok' else 'bad' end,
          case when count(*) = 0 then '없음' when bool_or(prosrc like '%not_signed_in%') then '새 것' else '옛 것' end,
-         '20261220000000_profiles.sql 이 빠졌어요 → SQL 4개를 다시 실행'
+         '20261220000000_profiles.sql 이 빠졌어요 → SQL 5개를 다시 실행'
   from fns where s = 'public' and f = 'delete_my_account'
   union all
   select 10, '보안: 모든 표에 자물쇠(RLS)', case when count(*) = 0 then 'ok' else 'bad' end,
@@ -122,14 +122,14 @@ checks(no, item, state, now_value, todo) as (
                             and cardinality(allowed_mime_types) = 5) then 'ok' else 'bad' end,
          coalesce(max(case when public then '공개(위험)' else '비공개' end || ' · ' || coalesce((file_size_limit / 1048576)::text || 'MB', '한도 없음')
                       || ' · 소리 형식 ' || coalesce(cardinality(allowed_mime_types)::text || '개', '제한 없음')), '없음'),
-         'SQL 4개를 다시 실행하면 비공개 · 16MB · 5개로 맞춰져요'
+         'SQL 5개를 다시 실행하면 비공개 · 16MB · 5개로 맞춰져요'
   from storage.buckets where id = 'recordings'
   union all
   select 21, '녹음 보관함 규칙 3개',
          case when count(*) filter (where policyname in ('recordings_insert', 'recordings_select', 'recordings_delete')) = 3
                    and count(*) = 3 then 'ok' else 'bad' end,
          coalesce(string_agg(policyname, ', ' order by policyname), '없음'),
-         '3개보다 적으면 SQL 4개를 다시 실행. 다른 규칙이 섞여 있으면 화면을 보여 주기'
+         '3개보다 적으면 SQL 5개를 다시 실행. 다른 규칙이 섞여 있으면 화면을 보여 주기'
   from pg_policies where schemaname = 'storage' and tablename = 'objects'
   union all
   select 22, '올린 녹음의 크기·형식 기록', case when objects in ('0', '-') then 'info' when objects = meta then 'ok' else 'bad' end,
@@ -138,7 +138,7 @@ checks(no, item, state, now_value, todo) as (
   from c
   union all
   select 30, '자동으로 도는 장치 ' || w.name, case when count(t.oid) = 1 then 'ok' else 'bad' end,
-         case when count(t.oid) = 1 then '켜짐' else '없음' end, 'SQL 4개를 다시 실행'
+         case when count(t.oid) = 1 then '켜짐' else '없음' end, 'SQL 5개를 다시 실행'
   from (values ('탈퇴할 때 팀·신고 정리', 'on_auth_user_delete'), ('프로필 검사', 'profiles_guard'),
                ('좋아요·싫어요 규칙 검사', 'reactions_guard'), ('새 신고 알림', 'notify_new_report')) as w(name, trg)
   left join pg_trigger t on t.tgname = w.trg and not t.tgisinternal and t.tgenabled <> 'D'
@@ -186,8 +186,8 @@ checks(no, item, state, now_value, todo) as (
          pg_encoding_to_char(encoding) || ' · ' || datctype, '화면을 보여 주기 (다른 나라 금칙어 비교가 틀릴 수 있어요)'
   from pg_database where datname = current_database()
   union all
-  select 61, '금칙어', case when banned ~ '^[0-9]+$' and banned::int > 2 then 'ok' else 'info' end, banned || '개',
-         '1.1을 열기 전에 나라별 욕설·혐오 표현 넣기 (CHECKLIST 8-2)'
+  select 61, '금칙어', case when banned ~ '^[0-9]+$' and banned::int > 100 then 'ok' else 'info' end, banned || '개',
+         '나라별 목록이 아직 없어요 → SQL 5개를 다시 실행 (CHECKLIST 8-2)'
   from c
   union all
   select 62, '서버 설정값', case when terms in ('-', '없음') then 'bad' else 'info' end, terms, '약관·동의서 버전, 신고 몇 번에 숨기는지, 14세 미만 가입(on/off)'

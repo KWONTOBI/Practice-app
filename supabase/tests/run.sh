@@ -113,8 +113,8 @@ part_conc() {
   PGTEST_TEMPLATE=pp_base bash "$HERE/concurrency.sh" "$D"
 }
 
-# 1.0 서버에서 올리기: 000 을 다시 실행하지 않고 100·200·300 만 실행해도 1.1 보안이 맞는지
-#   별도 DB(pp_old)에 가짜 Supabase → 1.0 때의 000(fixtures/profiles_1.0.sql) → 1.0 회원 2명 → 100·200·300
+# 1.0 서버에서 올리기: 000 을 다시 실행하지 않고 그 뒤 파일들(100·200·300·금칙어)만 실행해도 1.1 보안이 맞는지
+#   별도 DB(pp_old)에 가짜 Supabase → 1.0 때의 000(fixtures/profiles_1.0.sql) → 1.0 회원 2명 → 000 뒤의 파일들
 part_upgrade() {
   echo "▶ 1.0 서버에서 올리기 (000 다시 실행 안 함)"
   OLD=pp_old
@@ -135,7 +135,7 @@ end $$;
 rollback;
 SQL
   run_sql "$D/old_seed.sql" "$OLD"
-  for f in "$MIG"/202612220001*.sql "$MIG"/202612220002*.sql "$MIG"/202612220003*.sql; do run_sql "$f" "$OLD"; done
+  for f in "$MIG"/2026122[2-9]*.sql; do run_sql "$f" "$OLD"; done
   run_sql "$HERE/helpers.sql" "$OLD"
   run_sql "$HERE/sql/03_profiles.sql" "$OLD"
   # 12_rerun: 1.0 의 000 은 탈퇴 에러 글자가 'not signed in' 이라 그 한 줄만 빼고 실행 (000 은 다시 실행하라고 안내함)
@@ -182,16 +182,16 @@ SQL
   echo 'drop event trigger ensure_rls; drop function public.rls_auto_enable();' > "$D/auto_rls_off.sql"   # 아래 목록 검사는 우리 함수만 봄
   run_sql "$D/auto_rls_off.sql" pp_hosted
   run_sql "$HERE/helpers.sql" pp_hosted
-  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
+  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge 16_banned_words; do
     run_sql "$HERE/sql/$f.sql" pp_hosted
   done
 }
 
 # 새 기본 권한 + 한 번에 붙여넣기: 2026-10-30 부터 Supabase 는 새 표·함수를 앱에 자동으로 열어 주지 않음
-#   (https://supabase.com/changelog/45329) → 그런 서버에 SQL 4개를 한 덩어리(한 트랜잭션)로 넣어도 권한이 맞는지
+#   (https://supabase.com/changelog/45329) → 그런 서버에 SQL 5개를 한 덩어리(한 트랜잭션)로 넣어도 권한이 맞는지
 #   + 점검표(check.sql)가 넣기 전에는 ❌, 넣은 뒤에는 (이 컨테이너에 없는 pg_cron 말고는) ❌ 가 없는지
 part_newdef() {
-  echo "▶ 새 기본 권한 + 4개를 한 번에 붙여넣기 + 점검표(check.sql)"
+  echo "▶ 새 기본 권한 + 5개를 한 번에 붙여넣기 + 점검표(check.sql)"
   local DB=pp_newdef
   as_pg "$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$D" -p "$PORT" -U postgres -d template1 -c "create database $DB template template0"
   run_sql "$HERE/mock_supabase.sql" "$DB"
@@ -214,7 +214,7 @@ SQL
   echo 'alter default privileges for role postgres grant execute on functions to public;' > "$D/newdef_off.sql"
   run_sql "$D/newdef_off.sql" "$DB"
   run_sql "$HERE/helpers.sql" "$DB"
-  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge; do
+  for f in 01_catalog 02_members_consent 04_posts_storage 09_reports_moderation 10_account_deletion 11_purge 16_banned_words; do
     run_sql "$HERE/sql/$f.sql" "$DB"
   done
 }

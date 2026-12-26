@@ -83,7 +83,7 @@ line(auth.body.external?.anonymous_users === false, '익명 로그인', auth.bod
 // ④ 로그인 안 한 사람에게 막혀 있는지 (막혔다는 대답이 와야 좋은 것)
 const noSql = (r) => ['PGRST202', 'PGRST205', '42P01'].includes(r.body.code);
 const denied = (r) => r.body.code === '42501';
-const runSql = 'SQL 4개를 실행했는지 supabase/check.sql 로 확인하기';
+const runSql = 'SQL 5개를 실행했는지 supabase/check.sql 로 확인하기';
 const say = (r) => (denied(r) ? '막힘' : noSql(r) ? '아직 없음' : `열려 있거나 이상함 (${r.status} ${r.body.code ?? ''})`);
 const table = await ask('/rest/v1/posts?select=id&limit=1');
 line(denied(table), '로그인 안 하고 글 표 읽기', say(table), runSql);

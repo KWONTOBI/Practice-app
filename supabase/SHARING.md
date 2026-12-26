@@ -77,7 +77,7 @@
 | 계정 바뀜 | ACCT-1 (C2) | `my_post_for_goal`로 이 계정이 이 목표로 나눈 글을 다시 찾음. 올리기 진행 중 표시는 계정별 | §A.7, §B.5, §C.5 |
 | 버전 | TERMS-1 (C3·C7) | 받아 주는 약관·동의서 버전 목록(설정 2개). 목록에 없는 옛 버전으로 가입·동의 → `app_outdated` (29번째 코드) → 앱 업데이트 화면 | §A.1, §A.8, §B.3, §B.4 |
 | 한도 | SR-15 (C4, D10), RLS-7 (C5), DATE-1 | 16MiB(16777216), 15분(폰에서 거절), 글 없는 내 파일 20개면 `rate_limited`(앱이 한 번 정리 후 다시), 1년보다 오래된 목표는 나누기 버튼 숨김 | §A.6, §A.7, §B.3 |
-| 글자 거르기 | RLS-3, SR-02, FILT-1, SR-12·RLS-9 (C6, D5) | NFKC로 맞춘 뒤 비교, 안 보이는 글자·방향 바꾸는 글자 거절, 모든 나라 글자 금칙어(`private.norm_text`), 악기 칸도 엄격 검사, 닉네임은 바꿀 때만 + 전화번호 모양 검사(밑줄 빼고) | §A.3, §A.4 |
+| 글자 거르기 | RLS-3, SR-02, FILT-1, SR-12·RLS-9 (C6, D5) | NFKC로 맞춘 뒤 비교, 안 보이는 글자·방향 바꾸는 글자 거절, 모든 나라 글자 금칙어(`private.find_banned`), 악기 칸도 엄격 검사, 닉네임은 바꿀 때만 + 전화번호 모양 검사(밑줄 빼고) | §A.3, §A.4 |
 | 상태 | RLS-4, SR-04, WD-1, RLS-5 (D7) | 동의 철회·정지 중엔 닉네임·악기 못 바꿈. **동의가 한 번이라도 철회되면 만 14세가 지나도 계속 멈춤**. 친구·팀원 목록·팀원 수에서 멈춘 사람 숨김, 멈춘 사람의 요청은 수락해도 친구가 안 됨 | §A.3, §A.7 |
 | 팀·차단 | SR-08, SR-09, SR-07 (D4) | 팀원을 내보내면 초대 코드도 새로. 팀장이 나를 차단했으면 코드가 `invalid`. 팀원 목록에서 나를 차단한 사람은 안 보임. 차단은 **내** 반응만 지움 | §A.7 |
 | 신고 | SR-05 (D3), RLS-6·SPEC-1 (D6) | 어린이 안전 1번 숨김은 신고자마다 같은 아이에게 7일에 1번. 신고당한 사람이 탈퇴해도 신고 기록 남김(그때 닉네임·글 제목만. 만 14세 미만·동의 철회 회원은 닉네임도 지움), 1년 뒤 삭제. 처리한 신고도 1년 뒤 삭제 | §A.2, §A.7, §A.9 |
@@ -128,7 +128,7 @@
 | 21 | 아이폰의 webm | 웹 녹음기는 `audio/mp4;codecs=mp4a.40.2`를 먼저 시도(나눔 켜졌을 때만). 재생 실패 시 부드러운 안내. WAV 변환 없음 | 한 번의 출시에 맞춤. 실기기 확인 |
 | 22 | 신고 | 이유 9가지, 글 없음. 서로 다른 3명 → 자동 숨김. 신고한 사람 화면에서는 바로 사라짐. 운영자가 `review_locked`. **예외**: 글쓴이가 만 14세 미만이고 이유가 `child_safety`면 1번에 숨김 — 단 그 신고자가 7일 안에 그 아이를 처음 어린이 안전으로 신고할 때만 (D3). 신고 기록은 신고당한 사람이 탈퇴해도 닉네임·글 제목만 남겨 1년 (D6. 만 14세 미만·동의 철회 회원은 탈퇴할 때 닉네임도 지움) | 한 사람이 글을 숨길 수 없게, 단 아동 안전 우선 |
 | 23 | 운영자 알림 | 선택: `pg_net` + Vault 웹훅. 없으면 조용히 건너뜀 | 24시간 약속 지키기 |
-| 24 | 글자 거르기 | 금칙어: 제목·상세·팀 이름·닉네임·악기. 링크·이메일·전화번호(다른 나라 숫자·`+82` 포함): 제목·상세·팀 이름·악기. 닉네임은 전화번호 모양만 더(밑줄 빼고 봄). 먼저 NFKC로 맞추고 `private.norm_text`로 기호·빈칸을 빼고 비교(모든 나라 글자). 안 보이거나 빈칸처럼 보이는 글자·글 방향 바꾸는 글자는 어느 칸이든 거절 | Apple 1.2 |
+| 24 | 글자 거르기 | 금칙어: 제목·상세·팀 이름·닉네임·악기. 링크·이메일·전화번호(다른 나라 숫자·`+82` 포함): 제목·상세·팀 이름·악기. 닉네임은 전화번호 모양만 더(밑줄 빼고 봄). 먼저 NFKC로 맞추고 `private.find_banned`로 비교(모든 나라 글자. 사칭은 빈칸 무시, 욕설은 낱말 단위 — "매일 베이스"가 안 막히게). 안 보이거나 빈칸처럼 보이는 글자·글 방향 바꾸는 글자는 어느 칸이든 거절 | Apple 1.2 |
 | 25 | 1.1에서 뺀 것 | 재가입 막기(이메일 해시), 캡차, 신고자 신뢰도, eTag 중복 검사, 실시간, 푸시, 진행 막대 | 범위 |
 | 26 | 에러 모양 | `raise exception '<code>'` (SQLSTATE P0001), 코드는 snake_case 글자 그대로. 횟수 민감한 조회는 예외 대신 상태 문자열 | 예외를 던지면 횟수 기록도 되돌려짐 |
 | 27 | 신고·메뉴 화면 | 카드의 `⋯`가 그 자리에서 펼쳐짐. 시트 위에 시트를 절대 안 띄움 | 아이폰 모달 겹침 문제(HANDOFF) |
@@ -149,6 +149,7 @@ supabase/migrations/20261220000000_profiles.sql        -- (고침) 프로필 보
 supabase/migrations/20261222000100_sharing_base.sql    -- 스키마, 설정, member_status, 보호자, 횟수, 금칙어, 도우미, 가입 RPC, 프로필 트리거
 supabase/migrations/20261222000200_sharing_social.sql  -- 친구, 차단, 팀, 글, 반응, 신고, 저장소 버킷·정책, 피드·글·사회 RPC
 supabase/migrations/20261222000300_sharing_ops.sql     -- auth.users 삭제 트리거, 정리, 운영 함수, 신고 알림, cron, 마지막 권한 정리
+supabase/migrations/20261226000100_banned_words.sql    -- 금칙어 목록 (14개 언어, 음악 용어 예외)
 supabase/tests/run.sh
 supabase/tests/mock_supabase.sql
 supabase/tests/helpers.sql
@@ -266,8 +267,11 @@ private.rate_events (
   -- index (user_id, action, at)
 
 private.banned_terms (
-  term text primary key check (term = lower(term) and char_length(term) between 2 and 30))
--- 씨앗: '운영자', '관리자'. 저장 모양은 private.norm_text(낱말) (100이 다시 실행될 때 예전 줄도 다시 맞춤)
+  term text primary key check (term = lower(term) and char_length(term) between 1 and 30),
+  how text not null default 'loose' check (how in ('loose','part','word','allow','off')))
+-- loose: 띄어쓰기·기호를 무시하고 문장 어디든 ('운영자', '관리자' 사칭. 저장 모양 private.norm_text)
+-- part: 한 낱말 안 어디든 · word: 낱말 전체가 같을 때만 · allow: 예외(먼저 빼 둠) · off: 꺼 둠 (저장 모양 private.norm_words)
+-- 14개 언어 목록: 20261226000100_banned_words.sql (이미 있는 줄은 안 바꿈 → 운영자가 바꾼 것이 남음)
 ```
 
 **파일 200**
@@ -402,7 +406,9 @@ public.reports (
 | `private.take_rate(p_user uuid, p_action text, p_max int, p_window interval) returns boolean` (volatile) | 먼저 `pg_advisory_xact_lock(hashtextextended(p_user::text\|\|':'\|\|p_action, 0))`. 창 안 개수 ≥ p_max면 false(아무것도 안 넣음), 아니면 기록 넣고 true |
 | `private.lock_pair(a uuid, b uuid) returns void` (volatile) | `pg_advisory_xact_lock(hashtextextended(least(a,b)::text\|\|greatest(a,b)::text, 0))` |
 | `private.norm_text(p text) returns text` (plpgsql) | 금칙어 비교용 다듬기 (RLS-3·FILT-1): NFKC(전각 → 반각, 따로 쓴 한글 자모 → 한 글자) → `lower` → 기호·문장부호·빈칸·결합 부호·안 보이는 글자·이모지 구역을 뺌 → 다시 NFKC. **모든 나라 글자(한글·키릴·가나·한자·태국·데바나가리 등)와 숫자는 남김**. `[:alnum:]` 대신 뺄 글자 구역을 직접 적어 서버 언어 설정과 상관없게 함. NFKC는 DB가 UTF8일 때만 (`getdatabaseencoding()`) |
-| `private.check_text(p text, p_strict boolean) returns void` (plpgsql) | 먼저 NFKC(UTF8일 때). **어느 칸이든**: 안 보이는 글자·글 방향 바꾸는 글자·빈칸처럼 보이는 글자(U+00AD, U+034F, U+061C, U+115F·1160, U+17B4·17B5, U+180B–180F, U+200B–200F, U+202A–202E, U+2060–206F, U+2800, U+3164, U+FEFF, U+FFA0, U+FFF0–FFFC, 태그 글자 등 — 정확한 목록은 100 파일)와, 맨 앞·빈칸 뒤에 있거나 이어진 모양 고르기 글자(U+FE00–FE0F) → `text_not_allowed`. 글자는 있는데 보이는 글자가 하나도 없으면 `invalid_input`. `n := norm_text(s)`에 금칙어가 들어 있으면 `text_not_allowed`. **`p_strict`면** 다른 나라 숫자(٠, ०, ๐ …)·동그라미 숫자(➀ ⓵ …)를 0–9로, 고리점(。)을 점으로 바꾸고 숫자에 덧붙은 모양 글자를 뺀 뒤, 아래 중 하나라도 맞으면 `text_not_allowed` — **주소** `(?i)(https?://\|www\.\|[a-z0-9-]+\.(com\|net\|org\|kr\|io\|ly\|me\|gg\|xyz\|link)(?![a-z0-9À-ɏ]))` (뒤에 한글·가나가 붙은 `naver.com에서`도 걸림. `\y`는 한글도 낱말로 봐서 안 씀), **이메일** `[^\s@]+@[^\s@]+\.[a-z]{2,}`, **휴대폰**: 바로 앞이 숫자가 아닌 `01[016789]` + 3–4자리 + 4자리(사이에 빈칸·기호·그림글자·줄 모양 글자를 몇 개 끼워도), `010`을 두 자리씩 네 번 띄운 것(`010-12-34-56-78`), `+82`·`0082` 뒤의 휴대폰 번호, 앞에 +가 없는 `82` 뒤의 `10` 번호만. `BWV 1010 1011 1012`, ISBN, `BPM 82-10-100-1000`은 통과. **`\b` 금지** (PG에서는 백스페이스) |
+| `private.norm_words(p text) returns text` (plpgsql) | 낱말 단위로 견주는 다듬기: NFKC → `lower` → 안 보이는 글자·결합 부호는 빼고 기호·숫자는 빈칸 하나로 → 한 글자씩 띄어 쓴 것은 다시 붙임(`f u c k` → `fuck`) → 다시 NFKC |
+| `private.find_banned(p text) returns table (term, how)` (plpgsql) | 문장에 걸리는 금칙어. `allow` 말을 먼저 빼고 `part`·`word`는 `norm_words`로, `loose`는 `norm_text`로 비교. 운영자가 왜 막혔는지 볼 때도 씀 |
+| `private.check_text(p text, p_strict boolean) returns void` (plpgsql) | 먼저 NFKC(UTF8일 때). **어느 칸이든**: 안 보이는 글자·글 방향 바꾸는 글자·빈칸처럼 보이는 글자(U+00AD, U+034F, U+061C, U+115F·1160, U+17B4·17B5, U+180B–180F, U+200B–200F, U+202A–202E, U+2060–206F, U+2800, U+3164, U+FEFF, U+FFA0, U+FFF0–FFFC, 태그 글자 등 — 정확한 목록은 100 파일)와, 맨 앞·빈칸 뒤에 있거나 이어진 모양 고르기 글자(U+FE00–FE0F) → `text_not_allowed`. 글자는 있는데 보이는 글자가 하나도 없으면 `invalid_input`. `private.find_banned(s)`에 하나라도 나오면 `text_not_allowed`. **`p_strict`면** 다른 나라 숫자(٠, ०, ๐ …)·동그라미 숫자(➀ ⓵ …)를 0–9로, 고리점(。)을 점으로 바꾸고 숫자에 덧붙은 모양 글자를 뺀 뒤, 아래 중 하나라도 맞으면 `text_not_allowed` — **주소** `(?i)(https?://\|www\.\|[a-z0-9-]+\.(com\|net\|org\|kr\|io\|ly\|me\|gg\|xyz\|link)(?![a-z0-9À-ɏ]))` (뒤에 한글·가나가 붙은 `naver.com에서`도 걸림. `\y`는 한글도 낱말로 봐서 안 씀), **이메일** `[^\s@]+@[^\s@]+\.[a-z]{2,}`, **휴대폰**: 바로 앞이 숫자가 아닌 `01[016789]` + 3–4자리 + 4자리(사이에 빈칸·기호·그림글자·줄 모양 글자를 몇 개 끼워도), `010`을 두 자리씩 네 번 띄운 것(`010-12-34-56-78`), `+82`·`0082` 뒤의 휴대폰 번호, 앞에 +가 없는 `82` 뒤의 `10` 번호만. `BWV 1010 1011 1012`, ISBN, `BPM 82-10-100-1000`은 통과. **`\b` 금지** (PG에서는 백스페이스) |
 | `private.valid_details(p_type text, d jsonb) returns boolean` (immutable) | `{}`는 **모든 종류에서 허용**. 그 밖에는 종류별 허용 키의 부분집합: 교재 {book, bookPart}; 앨범 {artist, album}; 곡 {artist, album, song}; 릭 {lickFrom} + (lickFrom='교재'면 book, bookPart / '곡'이면 artist, song) — 릭에서 다른 키가 있으면 lickFrom 필수; 기타 {}만. 값은 전부 1–100자 문자열. `lickFrom`은 '교재' 또는 '곡' |
 | `private.are_friends(a uuid, b uuid) returns bool` | `least`/`greatest`로 `friendships` 조회 |
 | `private.blocked_between(a uuid, b uuid) returns bool` | 양방향 |
@@ -602,7 +608,7 @@ create policy recordings_delete on storage.objects for delete to authenticated
 - `private.mod_delete_post(p_post uuid) returns text`: 경로를 돌려줌 (운영자가 Storage 화면에서 파일 삭제)
 - `private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)`
 - `private.mod_withdraw_consent(p_guardian_email text) returns table(child_id uuid, files text[])`: 그 해시의 자녀 전부 `withdrawn_at` 설정, 자녀별 `recordings/{child_id}/` 파일 이름 목록을 돌려줌. 철회 순간부터 아이 글·프로필은 남에게 안 보이고 쓰기·읽기 막힘 (WD-1: 만 14세가 지나도 철회 기록이 있는 동안 계속). 절차(CHECKLIST 8-6): **파일 삭제**(RLS-2: 서명 링크는 시간이 지나면 끊기지만 파일 자체는 운영자가 지워야 함) → `delete from auth.users where id = …` (7일 안)
-- `private.mod_add_banned_term(p_term text)`: `norm_text`로 다듬어 넣음 (앱의 비교와 같은 모양)
+- `private.mod_add_banned_term(p_term text, p_how text default 'loose')`: 비교와 같은 모양으로 다듬어 넣음. 이미 있으면 방법만 바꿈 (`'off'` = 끄기). `loose`는 2–30자, 나머지는 1–30자(영어 한 글자는 안 됨), 방법이 다섯 가지가 아니면 `invalid_input`
 - 뷰 `private.mod_orphan_files`: 1일 지난, 글 없는 `recordings` 객체
 
 **신고 알림** `private.notify_new_report()`: `AFTER INSERT ON public.reports`, `returns null`. 안쪽은 `begin … exception when others then null; end`.
@@ -1713,7 +1719,7 @@ export function useShare(): Sharing;
    - 버킷 확인.
    - Auth: Rate Limits에서 이메일 발송 한도 올리기(보호자 흐름은 메일 2배), OTP 만료 600초 이하, 익명 로그인 꺼짐, **Confirm email 켜짐·Secure email change 켜짐**(`/auth/v1/settings`의 `mailer_autoconfirm` false, RLS-1), **"Write audit logs to the database" 끄기**(LOG-1).
    - 메일 템플릿 2개.
-   - `private.banned_terms` 씨앗 더 넣기 (언어별로, FILT-1). `select datctype, pg_encoding_to_char(encoding) from pg_database where datname = current_database();`가 UTF-8 로캘·`UTF8`인지 (`show lc_ctype`은 PG16부터 없음, A-6).
+   - `private.banned_terms` 목록 넣기 (언어별로, FILT-1) → 초안은 `20261226000100_banned_words.sql` (2026-12-26). 주인이 훑어보기. `select datctype, pg_encoding_to_char(encoding) from pg_database where datname = current_database();`가 UTF-8 로캘·`UTF8`인지 (`show lc_ctype`은 PG16부터 없음, A-6).
    - 매일 `select * from private.mod_open_reports;`, 매주 `private.mod_orphan_files`.
    - 동의 철회 절차: `select * from private.mod_withdraw_consent('보호자@메일');` → Storage 화면에서 `files` 삭제 → `delete from auth.users where id = '<child_id>';` (7일 안).
    - 호스팅 확인: 계정 둘로 저장소 정책; `delete_my_account` 동작; 파일이 남은 사용자를 지워도 실패 안 함(`storage.objects.owner` FK); `private`가 Data API에 안 보임; Security Advisor 깨끗; postgres로 `finish_post`·`my_orphan_files`가 `storage.objects`를 읽음(못 읽으면 §A.6 대비 정책).
@@ -1765,7 +1771,7 @@ export function useShare(): Sharing;
 3. **나이**: 태어난 해·달은 폰에서만 쓰고, 서버에는 "만 14세 미만이면 제한이 풀리는 날"만 저장해요(생일 달까지는 13세로 봄). 이 날짜로 태어난 달을 알 수 있어서 방침에 그대로 적어요. 처음 고른 나이는 앱에서 못 바꿔요(아이가 다시 고르는 것 방지). 잘못 골랐으면 문의 메일. 🔄 **보호자 화면에서도 생년월이 잠겨요**(저장된 답에서 다시 계산, D2). 이미 가입한 아이가 새 폰에서 들어올 땐 [이미 가입했어요 → 로그인] — 새 계정은 안 만들어요 (D1). 운영자가 고치는 방법은 CHECKLIST 8-6. 14세 이상 답은 가입·로그인·로그아웃 뒤 폰에서 지워요(형제가 같은 폰을 쓸 때 다시 물어보려고).
 4. **만 14세 미만은 '모두' 공개 불가**, 그리고 **어른이 먼저 친구 요청을 못 보내요**(아이는 부모·선생님에게 보낼 수 있음). 아이 글은 "어린이 안전 위협" 신고 1번에 숨겨요. 🔄 단, **한 사람은 같은 아이에게 7일에 1번만** 바로 숨길 수 있어요(그 사람의 다른 신고는 3명 기준으로 셈). 한 사람이 아이 글을 하나씩 다 숨기는 괴롭힘을 막으려고요 (D3).
 5. **'나만'은 서버에 올리지 않아요.**
-6. **프로필은 본인만 직접 볼 수 있어요.** 남의 닉네임은 피드·친구·팀에서만 보여요. 금칙어(처음엔 '운영자', '관리자')를 추가로 막아요. 나이 단계 전에는 닉네임을 못 만들어요. 🔄 금칙어는 모양을 맞춰 비교해요(전각·첫가끝 자모·기호 섞기·대소문자). 보이지 않거나 빈칸처럼 보이는 글자는 거절, **악기 칸도** 거름, **전화번호 같은 닉네임**은 만들 때·바꿀 때만 거름 (D5). 정지·동의 철회된 사람은 닉네임·악기를 못 바꿔요.
+6. **프로필은 본인만 직접 볼 수 있어요.** 남의 닉네임은 피드·친구·팀에서만 보여요. 금칙어(사칭 2개 + 14개 언어 욕설·혐오 표현 목록)를 추가로 막아요. 나이 단계 전에는 닉네임을 못 만들어요. 🔄 금칙어는 모양을 맞춰 비교해요(전각·첫가끝 자모·기호 섞기·대소문자). 보이지 않거나 빈칸처럼 보이는 글자는 거절, **악기 칸도** 거름, **전화번호 같은 닉네임**은 만들 때·바꿀 때만 거름 (D5). 정지·동의 철회된 사람은 닉네임·악기를 못 바꿔요.
 7. **싫어요 규칙** ⚠️ **주인 확인 필요 (SR-16)**: CLAUDE.md는 "전체 합산 10번"이라고 적혀 있는데, 서버는 "지금 남아 있는 좋아요(이 글에 누른 것은 빼고)" 기준이에요. 어느 쪽이 맞는지 정해 주세요. 지금 동작: "지금 남아 있는 좋아요" 기준. 좋아요를 취소하면 권한도 줄어요. 딱 10개일 때 하나를 싫어요로 바꾸기는 안 돼요. 같은 사람에게 7일에 2번까지. 👎 개수는 글쓴이만, 누가 눌렀는지는 아무도 몰라요.
 8. **신고**: 9가지 이유 중 고르기. 서로 다른 3명이면 자동 숨김, 신고한 사람 화면에서는 바로 사라짐. 글쓴이가 글을 지워도 신고 기록은 남아요(피하기 방지). 🔄 **신고된 사람이 탈퇴해도** 신고 기록은 닉네임·글 제목만 남긴 채 1년 보관, 처리가 끝난 신고는 처리 1년 뒤 자동 삭제 (D6). 단 만 14세 미만이거나 보호자 동의가 철회된 회원은 탈퇴할 때 닉네임도 지워요(보호자에게 약속한 대로). 탈퇴 확인 창에도 이 내용이 한 줄 나와요. 사람(닉네임)도 신고할 수 있어요. 운영자가 매일 확인(24시간 약속). Discord 알림은 선택.
 9. **차단** 🔄: 양쪽 다 안 보이고, 친구·요청을 지우고, **내가 그 사람 글에 남긴 좋아요·싫어요만** 지워요(그 사람이 내 글에 남긴 것은 그대로 — 지우면 "차단 → 개수 보기 → 풀기"로 누가 싫어요를 눌렀는지 알 수 있어서, D4). 새 반응은 서로 못 남겨요. 상대에게 알리지 않아요.

@@ -65,11 +65,11 @@ select test.eq(private.norm_text(E'\u110B\u116E\u11AB \u110B\u1167\u11BC\u110C\u
 select count(*) as terms_before from private.banned_terms \gset
 insert into private.banned_terms (term)
 select distinct private.norm_text(b.term) from private.banned_terms b
-where char_length(private.norm_text(b.term)) between 2 and 30
+where b.how = 'loose' and char_length(private.norm_text(b.term)) between 2 and 30
 on conflict do nothing;
-delete from private.banned_terms b where b.term <> private.norm_text(b.term);
+delete from private.banned_terms b where b.how = 'loose' and b.term <> private.norm_text(b.term);
 select test.eq((select count(*) from private.banned_terms), :terms_before::bigint, '금칙어 다시 맞추기 두 번째는 그대로');
-select test.ok(bool_and(term = private.norm_text(term)), '금칙어는 모두 다듬어진 모양') from private.banned_terms;
+select test.ok(bool_and(term = case when how = 'loose' then private.norm_text(term) else private.norm_words(term) end), '금칙어는 모두 다듬어진 모양') from private.banned_terms;
 
 -- 4) 악기 칸도 거름 (글과 프로필, 둘 다 남에게 보임)
 select test.login('fa');

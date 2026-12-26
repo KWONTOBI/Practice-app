@@ -87,10 +87,20 @@ create table if not exists private.rate_events (
 alter table private.rate_events enable row level security;
 create index if not exists rate_events_user_action_at on private.rate_events (user_id, action, at);
 
--- 금칙어 (2~30자, private.norm_text 로 다듬은 모양. 다듬은 문장 안에 들어 있으면 막음)
+-- 금칙어 (1~30자, 다듬은 모양으로 저장). how = 비교하는 방법
+--   loose: 띄어쓰기·숫자 사이 기호까지 무시하고 문장 어디든 (사칭 막기용. 짧은 낱말에 쓰면 '매일 베이스' 같은 멀쩡한 말도 막힘)
+--   part : 한 낱말 안 어디든 ('개새끼야'처럼 뒤에 글자가 붙는 말)
+--   word : 낱말 전체가 똑같을 때만 (다른 낱말 속에 우연히 들어 있을 수 있는 짧은 말)
+--   allow: 막지 않는 말 (예외. part·word 검사 전에 문장에서 빼 둠)
+--   off  : 꺼 둔 금칙어 (지우면 목록 파일을 다시 실행할 때 돌아와서, 지우는 대신 꺼 둠)
 create table if not exists private.banned_terms (
-  term text primary key check (term = lower(term) and char_length(term) between 2 and 30)
+  term text primary key
 );
+alter table private.banned_terms add column if not exists how text not null default 'loose'
+  check (how in ('loose', 'part', 'word', 'allow', 'off'));
+alter table private.banned_terms drop constraint if exists banned_terms_term_check;
+alter table private.banned_terms add constraint banned_terms_term_check
+  check (term = lower(term) and char_length(term) between 1 and 30);
 alter table private.banned_terms enable row level security;
 insert into private.banned_terms (term) values ('운영자'), ('관리자') on conflict do nothing;
 
@@ -374,12 +384,66 @@ end;
 $$;
 revoke all on function private.norm_text(text) from public, anon, authenticated;
 
--- 금칙어 표를 새 다듬기 방식으로 다시 맞춤 (같은 모양이 되면 하나만 남김. 여러 번 실행해도 같음)
+-- 금칙어를 낱말로 견주기 위해 다듬기: NFKC → 소문자 → 기호·숫자는 빈칸 하나로 (글자에 덧붙는 표시는 그냥 뺌)
+--   → 한 글자씩 띄어 쓴 것은 다시 붙임 ('f u c k' → 'fuck', '씨 발' → '씨발'. '날씨 발라드'는 그대로 두 낱말)
+create or replace function private.norm_words(p text)
+returns text
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  utf8 constant boolean := pg_catalog.getdatabaseencoding() = 'UTF8';
+  s text := coalesce(p, '');
+begin
+  if utf8 then
+    s := normalize(s, NFKC);
+  end if;
+  s := regexp_replace(lower(s), '[\u00AD\u0300-\u036F\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F'
+    '\u20D0-\u20FF\u3164\uFE00-\uFE0F\uFEFF\uFFA0\U000E0000-\U000E01EF]', '', 'g');
+  s := regexp_replace(s,
+    '[\u0001-\u0040\u005B-\u0060\u007B-\u00BF\u00D7\u00F7\u0964\u0965\u0E4F\u0E5A\u0E5B\u1680\u2000-\u206F\u20A0-\u20CF'
+    '\u2100-\u214F\u2190-\u2BFF\u2E00-\u2E7F\u3000-\u3004\u3008-\u3020\u3030\u3036\u3037\u303D-\u303F\u30FB\uE000-\uF8FF'
+    '\uFE10-\uFE1F\uFE30-\uFE6F\uFFF9-\uFFFD\U0001F000-\U0001FAFF]+',
+    ' ', 'g');
+  s := regexp_replace(s, '(?<=(^| )[^ ]) (?=[^ ]( |$))', '', 'g');
+  if utf8 then
+    s := normalize(s, NFKC);
+  end if;
+  return btrim(s, ' ');
+end;
+$$;
+revoke all on function private.norm_words(text) from public, anon, authenticated;
+
+-- 문장에 걸리는 금칙어 찾기. 운영자가 "왜 막혔지?" 볼 때도 씀: select * from private.find_banned('문장');
+create or replace function private.find_banned(p text)
+returns table (term text, how text)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  whole constant text := private.norm_text(p);
+  w text := private.norm_words(p);
+  ok text;
+begin
+  for ok in select b.term from private.banned_terms b where b.how = 'allow' order by char_length(b.term) desc, b.term loop
+    w := replace(w, ok, ' ');
+  end loop;
+  w := ' ' || w || ' ';
+  return query
+    select b.term, b.how from private.banned_terms b
+    where (b.how = 'loose' and position(b.term in whole) > 0)
+       or (b.how = 'part' and position(b.term in w) > 0)
+       or (b.how = 'word' and position(' ' || b.term || ' ' in w) > 0);
+end;
+$$;
+revoke all on function private.find_banned(text) from public, anon, authenticated;
+
+-- 띄어쓰기를 무시하는(loose) 금칙어를 새 다듬기 방식으로 다시 맞춤 (같은 모양이 되면 하나만 남김. 여러 번 실행해도 같음)
 insert into private.banned_terms (term)
 select distinct private.norm_text(b.term) from private.banned_terms b
-where char_length(private.norm_text(b.term)) between 2 and 30
+where b.how = 'loose' and char_length(private.norm_text(b.term)) between 2 and 30
 on conflict do nothing;
-delete from private.banned_terms b where b.term <> private.norm_text(b.term);
+delete from private.banned_terms b where b.how = 'loose' and b.term <> private.norm_text(b.term);
 
 -- 글자 거르기: 금칙어·안 보이는 글자는 항상, 링크·이메일·전화번호는 p_strict 일 때만 (\b 는 PG 에서 백스페이스라 \y 사용)
 --   먼저 NFKC 로 맞춰서 전각 숫자(０１０)·따로 쓴 자모로 피해 가지 못하게 함
@@ -394,7 +458,6 @@ as $$
 declare
   utf8 constant boolean := pg_catalog.getdatabaseencoding() = 'UTF8';
   s text := coalesce(p, '');
-  n text;
   -- 전화번호 숫자 사이에 끼우는 것: 빈칸·기호·그림글자·줄 모양 글자(ㅡ ー 一)
   sep constant text := '[\u0001-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00BF\u1173\u2000-\u206F\u2190-\u2BFF'
                        '\u3000-\u303F\u30FB\u30FC\u4E00\U0001F000-\U0001FAFF]*';
@@ -412,8 +475,7 @@ begin
                               '\u2028\u2029\u202F\u205F\u20D0-\u20FF\u3000\uE000-\uF8FF\uFE20-\uFE2F]') then
     raise exception 'invalid_input';
   end if;
-  n := private.norm_text(s);
-  if exists (select 1 from private.banned_terms b where position(b.term in n) > 0) then
+  if exists (select 1 from private.find_banned(s)) then
     raise exception 'text_not_allowed';
   end if;
   if p_strict then
