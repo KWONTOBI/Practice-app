@@ -314,7 +314,8 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
      권한 오류가 나면 `select has_table_privilege('postgres','auth.audit_log_entries','DELETE');` 결과를 적어 두고 (false면 매일 정리도 이 기록을 못 지워요) Supabase에 문의
    - ✅ (2026-12-25 저장함) **메일 보내기(SMTP)**: Authentication → Emails → SMTP Settings → 서버 `smtp.gmail.com`, 포트 `587`, 사용자·보내는 주소는 앱 공용 Gmail, 비밀번호는 Gmail **앱 비밀번호**(2단계 인증을 켜야 만들 수 있음. 깃·문서·채팅에 적지 않기). 켜면 한도가 시간당 30통으로 시작 → Rate Limits에서 올리기
 6. ⬜ (2026-12-26 제목은 ✅, 본문은 다시 붙여넣는 중) **메일 템플릿 2개**(Magic link or OTP, Confirm sign up) **둘 다** `supabase/templates/otp-email.html` 새 내용으로 바꾸기
-   - ⚠️ 제목을 복사하면 앞에서 복사한 메일 글이 사라져서 본문에 제목이 들어가요(2026-12-26에 겪음). **제목을 먼저 넣고**, 그다음 `pbcopy < supabase/templates/otp-email.html` → 본문에 붙여넣기. 본문 첫 줄이 `<!-- Supabase 대시보드`면 맞아요
+   - ⚠️ 제목을 복사하면 앞에서 복사한 메일 글이 사라져서 본문에 제목이 들어가요(2026-12-26에 겪음). **제목을 먼저 넣고**, 그다음 `pbcopy < supabase/templates/otp-email.html && pbpaste | head -1` → 터미널에 `<!-- Supabase 대시보드`가 보이면 복사 성공 → 본문에 붙여넣고 Save → **새로고침(⌘R)해도 첫 줄이 그대로**면 저장 성공. 메일 글 자체는 Go 템플릿으로 만들어 보니 번호가 잘 나옴(2026-12-26)
+   - 지메일은 제목이 같은 메일을 한 묶음으로 보여 줘요 → **맨 아래 것이 새 메일**
    - ⬜ 시험 ⓪: 맥 웹에서 진짜 이메일로 로그인 2번 (첫 번째는 Confirm sign up, 로그아웃 뒤 두 번째는 Magic link 메일) → 둘 다 우리 글과 6자리 번호가 보이는지
    - 시험 ①: 한 번도 안 쓴 이메일로 보호자 흐름 → 메일에 노란 "보호자 동의" 상자(동의 내용 요약)가 보이는지
    - 시험 ②: 보통 로그인 메일에는 노란 상자가 없고, 맨 아래 "자녀의 가입 동의를 위해…" 한 줄만 있는지
