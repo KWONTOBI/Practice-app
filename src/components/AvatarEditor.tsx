@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { AVATAR_EMOJI, avatarAudiences, shownOf, type AvatarAudience, type Picture } from '../avatar/avatar';
 import { useAvatars } from '../avatar/AvatarProvider';
 import { pickPhoto } from '../avatar/pickPhoto';
+import { visibilityName } from '../goals';
 import { msg, type Translate } from '../i18n/fill';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Msg } from '../i18n/messages';
@@ -23,7 +24,7 @@ const ABOUT: Record<AvatarAudience, Msg> = {
   모두: msg('응원 기능을 쓰는 모든 사람에게 보여요'),
 };
 /** 공개 범위 라벨: 아이콘 + 글자 */
-export const audienceName = (a: AvatarAudience, t: Translate) => `${ICONS[a]} ${t(a)}`;
+export const audienceName = (a: AvatarAudience, t: Translate) => `${ICONS[a]} ${t(visibilityName(a))}`;
 
 export function AvatarEditor({ notify, onDone }: { notify: Notify; onDone: () => void }) {
   const { t } = useI18n();

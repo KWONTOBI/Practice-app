@@ -193,7 +193,7 @@ export function FriendsSheet({ visible, onClose }: { visible: boolean; onClose: 
   };
 
   const confirmUnfriend = (f: Friend) => {
-    showDialog(t('{nickname}님과 친구를 끊을까요?', { nickname: f.nickname }), t('서로의 친구만 글이 더 이상 안 보여요.'), [
+    showDialog(t('{nickname}님과 친구를 끊을까요?', { nickname: f.nickname }), t('친구 글만 모아 볼 때 더 이상 안 보여요.'), [
       { text: t('취소'), style: 'cancel' },
       { text: t('친구 끊기'), style: 'destructive', onPress: () => void run(f.userId, () => removeFriend(f.userId)) },
     ]);

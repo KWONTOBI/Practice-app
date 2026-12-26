@@ -10,7 +10,8 @@ import { describeGoal } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAvatars } from '../avatar/AvatarProvider';
 import {
-  allowedChoices, CONTACT_EMAIL, fromServerVisibility, REPORT_REASONS, type FeedPost, type ReportReason, type ShareVisibility,
+  allowedChoices, CONTACT_EMAIL, defaultChoice, fromServerVisibility, REPORT_REASONS, type FeedPost, type ReportReason, type ShareChoice,
+  type ShareVisibility,
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, crayonPalette, wobbly } from '../theme';
@@ -76,13 +77,13 @@ function ReactButton({ label, on, disabled, onPress, a11yLabel, a11yHint, color 
 
 /** 내 글 공개 범위 바꾸기 (그 자리에서 펼침). 팀은 2개 이상이면 고르고, 1개면 자동, 0개면 안내 */
 function AudiencePanel({ post, busy, onSave, onCancel }: {
-  post: FeedPost; busy: boolean; onSave: (choice: ShareVisibility, teamId: string | null) => void; onCancel: () => void;
+  post: FeedPost; busy: boolean; onSave: (choice: ShareChoice, teamId: string | null) => void; onCancel: () => void;
 }) {
   const { t } = useI18n();
   const share = useShare();
-  const choices = allowedChoices(share.status?.minor ?? true); // 모르면 조심해서 만 14세 미만 기준
-  const current = fromServerVisibility(post.visibility);
-  const [choice, setChoice] = useState<ShareVisibility>(current && choices.includes(current) ? current : choices[0]);
+  const minor = share.status?.minor ?? true; // 모르면 조심해서 만 14세 미만 기준
+  const choices = allowedChoices(minor);
+  const [choice, setChoice] = useState<ShareChoice>(() => defaultChoice(fromServerVisibility(post.visibility) ?? '나만', minor));
   const [picked, setPicked] = useState<string | null>(post.teamId);
   const teams = share.teams;
   const teamId = choice !== '우리팀만' ? null : teams.length === 1 ? teams[0].id : teams.some((tm) => tm.id === picked) ? picked : null;
@@ -140,7 +141,8 @@ export function FeedCard(p: {
   const disliked = post.myReaction === 'dislike';
   // 같은 버튼을 다시 누르면 취소(null), 다른 버튼이면 바꾸기
   const press = (r: Reaction) => p.onReact(post.myReaction === r ? null : r);
-  const saveAudience = async (choice: ShareVisibility, teamId: string | null) => {
+  const saveAudience = async (choice: ShareChoice, teamId: string | null) => {
+    if (choice === '나만') return p.onStopSharing(); // 글을 내리는 것과 같음 (받은 좋아요도 지워지니 먼저 물어봄)
     if (await p.onAudience(choice, teamId)) setPanel('none');
   };
 

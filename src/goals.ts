@@ -61,7 +61,9 @@ export const DETAIL_MAX = 100;
 
 /** 악기 목록 (목표 만들기·프로필이 같이 씀). '기타'는 "그 밖의 것"이라 직접 입력 */
 export const OTHER_INSTRUMENT = '기타';
-export const VISIBILITY = ['나만', '친구만', '우리팀만', '모두'] as const;
+export const VISIBILITY = ['나만', '우리팀만', '모두'] as const;
+/** 화면에 보일 이름. 저장해 둔 값 '모두'는 그대로 두고 "모두에게"로만 보여 줌 (2026-12-26) */
+export const visibilityName = <T extends string>(v: T) => (v === '모두' ? '모두에게' : v) as T extends '모두' ? '모두에게' : T;
 export const INSTRUMENTS = ['베이스 기타', '어쿠스틱 기타', '일렉트릭 기타', '드럼', '피아노', '보컬', '바이올린', '관악기', OTHER_INSTRUMENT] as const;
 /** 예전에 쓰던 악기 이름 → 지금 이름 (2026-12-21에 '베이스'·'일렉 기타'를 바꿈) */
 const OLD_INSTRUMENT_NAMES: Record<string, string> = { '베이스': '베이스 기타', '일렉 기타': '일렉트릭 기타' };
@@ -137,7 +139,7 @@ export function toDetails(v: unknown): GoalDetails | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-const SHARE_VISIBILITY = ['친구만', '우리팀만', '모두'] as const;
+const SHARE_VISIBILITY = ['친구만', '우리팀만', '모두'] as const; // '친구만'은 2026-12-26에 없앴지만, 그전에 올린 글의 기록은 읽음
 
 // 나눔 기록은 모든 칸이 맞는 모양일 때만 읽음 (하나라도 이상하면 버림)
 function toShare(v: unknown): GoalShare | undefined {
@@ -174,7 +176,7 @@ function toGoal(v: unknown): Goal | null {
     title: g.title as string,
     type: g.type === '서적' ? '교재' : (g.type as string), // 예전 이름 '서적'은 '교재'로 바꿔 불러옴
     instrument: currentInstrumentName(g.instrument as string), // 예전 이름은 지금 이름으로
-    visibility: g.visibility as string,
+    visibility: g.visibility === '친구만' && !share ? '나만' : (g.visibility as string), // 없앤 '친구만'은 가장 좁은 '나만'으로
     date: g.date as string,
     done: g.done === true,
     ...(details ? { details } : {}),

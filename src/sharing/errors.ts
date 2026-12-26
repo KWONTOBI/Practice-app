@@ -39,7 +39,7 @@ const SERVER_MESSAGES: Record<ServerErrorCode, Msg> = {
   too_many_posts: msg('올린 글이 너무 많아요 (200개까지). 예전 글을 정리해 주세요'),
   upload_missing: msg('녹음이 다 올라가지 않았어요. 다시 올려 주세요'),
   upload_invalid: msg('올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm)'),
-  minor_public_not_allowed: msg('만 14세 미만은 "모두" 공개를 쓸 수 없어요. 친구나 팀을 골라 주세요'),
+  minor_public_not_allowed: msg('만 14세 미만은 "모두에게" 올릴 수 없어요. "우리팀만"을 골라 주세요'),
   team_required: msg('어느 팀에 보여 줄지 골라 주세요'),
   not_team_member: msg('그 팀의 팀원이 아니에요'),
   not_team_owner: msg('팀장만 할 수 있어요'),
@@ -146,7 +146,7 @@ export function avatarErrorMessage(err: unknown, about: 'mine' | 'other' = 'mine
   // 400·403: 사진을 고르고 1시간이 지났거나 올릴 수 없는 파일
   const storage = [400, 403, 413, 415].some((n) => e.status === n || e.statusCode === String(n));
   if (code === 'not_found' || code === 'upload_missing' || code === 'upload_invalid' || (!code && storage)) return msg('사진을 올리지 못했어요. 사진을 다시 골라 주세요');
-  if (code === 'minor_public_not_allowed') return msg('만 14세 미만은 "모두"를 고를 수 없어요');
+  if (code === 'minor_public_not_allowed') return msg('만 14세 미만은 "모두에게"를 고를 수 없어요');
   if (messageOf(err) === 'photo_unreadable') return msg('이 사진은 열 수 없어요. 다른 사진을 골라 주세요');
   return sharingErrorMessage(err);
 }

@@ -24,22 +24,23 @@ const KNOWN = new Set<string>(KO_MESSAGES);
 const isArgs = (v: CreatePostArgs | string): v is CreatePostArgs => typeof v !== 'string';
 
 // ── 공개 범위 ──
-for (const c of SHARE_CHOICES) assert.equal(fromServerVisibility(toServerVisibility(c)!), c, `왕복: ${c}`);
-assert.deepEqual(SHARE_CHOICES, ['친구만', '우리팀만', '모두']);
-assert.equal(toServerVisibility('친구만'), 'friends');
+for (const c of ['친구만', '우리팀만', '모두']) assert.equal(fromServerVisibility(toServerVisibility(c)!), c, `왕복: ${c}`);
+assert.deepEqual(SHARE_CHOICES, ['나만', '우리팀만', '모두']);
+assert.equal(toServerVisibility('친구만'), 'friends', '이제 못 고르지만 예전에 올린 글은 그대로 읽음');
 assert.equal(toServerVisibility('우리팀만'), 'team');
 assert.equal(toServerVisibility('모두'), 'public');
 assert.equal(toServerVisibility('나만'), null, "'나만'은 서버에 안 올림");
 assert.equal(toServerVisibility('everyone'), null);
 assert.equal(fromServerVisibility('private'), null);
 assert.equal(fromServerVisibility('나만'), null);
-assert.deepEqual(allowedChoices(true), ['친구만', '우리팀만'], "만 14세 미만은 '모두' 없음");
-assert.deepEqual(allowedChoices(false), ['친구만', '우리팀만', '모두']);
+assert.deepEqual(allowedChoices(true), ['나만', '우리팀만'], "만 14세 미만은 '모두' 없음");
+assert.deepEqual(allowedChoices(false), ['나만', '우리팀만', '모두']);
 assert.equal(defaultChoice('모두', false), '모두');
-assert.equal(defaultChoice('모두', true), '친구만', '미성년이면 모두 대신 친구만');
+assert.equal(defaultChoice('모두', true), '나만', '미성년이면 모두 대신 나만');
 assert.equal(defaultChoice('우리팀만', true), '우리팀만');
-assert.equal(defaultChoice('나만', false), '친구만');
-assert.equal(defaultChoice('이상한 값', false), '친구만');
+assert.equal(defaultChoice('나만', false), '나만');
+assert.equal(defaultChoice('친구만', false), '나만', '없앤 범위는 가장 좁게');
+assert.equal(defaultChoice('이상한 값', false), '나만');
 
 // ── 나이 ──
 const TODAY = '2026-12-22';
@@ -507,6 +508,7 @@ const post = (id: string, publishedAt: string, extra: Partial<FeedPost> = {}): F
 
   const gone = applyServerStats(shared, undefined);
   assert.equal('share' in gone, false, '서버에 없으면 share 제거');
+  assert.equal(gone.visibility, '나만', '이제 아무도 못 들으니 나만');
   assert.equal(gone.recordingUri, shared.recordingUri, '나머지는 그대로');
   const moved = applyServerStats(shared, { visibility: 'team', teamId: 't9' });
   assert.equal(moved.share!.visibility, '우리팀만');

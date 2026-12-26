@@ -179,7 +179,7 @@ export function GuardianPanel({ birthYm, onDone, onCancel, onNotMinor, notify }:
         <CText style={s.item}>{t('보관 기간: 자녀가 탈퇴할 때까지. 동의를 철회하면 7일 안에 자녀 계정과 녹음을 지워요.')}</CText>
         <CText style={s.item}>{t('저장 위치: Supabase (미국 회사, 아시아 지역 서버)')}</CText>
         <CText style={s.item}>{t('동의하지 않을 권리: 동의하지 않아도 연습 기능은 모두 쓸 수 있고, 응원(공유) 기능만 못 써요.')}</CText>
-        <CText style={s.item}>{t('만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 공유할 수 있어요. 어른이 먼저 친구 요청을 보낼 수도 없어요.')}</CText>
+        <CText style={s.item}>{t('만 14세 미만은 "모두에게" 올릴 수 없고 우리 팀에게만 공유할 수 있어요. 어른이 먼저 친구 요청을 보낼 수도 없어요.')}</CText>
         <CText style={s.item} selectable>{t('동의 철회·문의: {email}', { email: CONTACT_EMAIL })}</CText>
         <CButton small label={t('보호자 안내 전문 보기')} onPress={() => { Linking.openURL(GUARDIAN_URL).catch(() => {}); }} color={colors.card}
           style={{ alignSelf: 'flex-start', marginTop: 6 }} />

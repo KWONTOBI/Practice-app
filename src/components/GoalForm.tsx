@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { CButton, CInput, Chips, CrayonBox, CText, Label } from './crayon';
 import {
-  cleanDetails, DETAIL_MAX, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails, VISIBILITY,
+  cleanDetails, DETAIL_MAX, Goal, GOAL_TYPES, GoalDetails, INSTRUMENTS, LICK_SOURCES, OTHER_INSTRUMENT as OTHER, TITLE_MAX, validateDetails, VISIBILITY, visibilityName,
 } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
 import { dayKey } from '../practice';
@@ -98,7 +98,7 @@ export function GoalForm({ onAdd, notify }: { onAdd: (g: Goal) => void; notify: 
       {/* 공개 범위는 공유 기능(1.1)과 함께 보임. 그전엔 모두 '나만' */}
       {SHARING_ENABLED && <>
         <Label>{t('공개 범위')}</Label>
-        <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} label={t('공개 범위')} show={tx} />
+        <Chips items={VISIBILITY} value={visibility} onChange={setVisibility} label={t('공개 범위')} show={(v) => tx(visibilityName(v))} />
       </>}
 
       <Label>{t('오늘의 목표')}</Label>

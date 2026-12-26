@@ -19,23 +19,23 @@ import { changeAudience, deletePost, getMyPostStats, myPostForGoal, sharePost, t
 import { deleteGoalPost, relinkMissing } from '../sharing/goalPost';
 import {
   allowedChoices, canManageShare, canShareGoalDate, CONTACT_EMAIL, defaultChoice, goalShareState, MAX_DURATION_SEC,
-  relinkedShare, type ShareVisibility,
+  relinkedShare, unshared, type ShareChoice, type ShareVisibility,
 } from '../sharing/rules';
 import { serverErrorCode, sharingErrorMessage } from '../sharing/errors';
-import { describeGoal, type Goal, type GoalShare } from '../goals';
+import { describeGoal, visibilityName, type Goal, type GoalShare } from '../goals';
 import { dayKey, formatDuration } from '../practice';
 import { colors } from '../theme';
 
-const ICONS: Record<ShareVisibility, string> = { '친구만': '👥', '우리팀만': '🎺', '모두': '🌏' };
-const ABOUT: Record<ShareVisibility, Msg> = {
-  '친구만': msg('친구가 된 사람만 들을 수 있어요'),
+const ICONS: Record<ShareChoice | ShareVisibility, string> = { '나만': '🔒', '친구만': '👥', '우리팀만': '🎺', '모두': '🌏' };
+const ABOUT: Record<ShareChoice, Msg> = {
+  '나만': msg('이 기기에만 저장돼요. 다른 사람에게는 안 보여요'),
   '우리팀만': msg('고른 팀의 팀원만 들을 수 있어요'),
   '모두': msg('로그인한 모든 이용자가 들을 수 있어요'),
 };
 
-/** 공개 범위 글자: 아이콘 + 글자 (색만으로 구분하지 않게) 예: "👥 친구만" */
-export function audienceLabel(v: ShareVisibility, t: Translate): string {
-  return `${ICONS[v]} ${t(v)}`;
+/** 공개 범위 글자: 아이콘 + 글자 (색만으로 구분하지 않게) 예: "🎺 우리팀만" */
+export function audienceLabel(v: ShareChoice | ShareVisibility, t: Translate): string {
+  return `${ICONS[v]} ${t(visibilityName(v))}`;
 }
 
 /** share 를 뺀 목표 */
@@ -55,7 +55,7 @@ async function removePost(postId: string): Promise<void> {
 }
 
 /** 우리팀만일 때 실제로 보낼 팀: 1개면 그 팀, 여러 개면 고른 팀(없으면 null) */
-function pickTeam(choice: ShareVisibility, teams: Team[], picked: string | null): string | null {
+function pickTeam(choice: ShareChoice, teams: Team[], picked: string | null): string | null {
   if (choice !== '우리팀만') return null;
   if (teams.length === 1) return teams[0].id;
   return teams.some((x) => x.id === picked) ? picked : null;
@@ -219,7 +219,7 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
         const s = g.share;
         if (!s) return;
         await deleteGoalPost({ remove: deletePost, find: myPostForGoal }, g.id, s.postId);
-        onSaved(withoutShare(g));
+        onSaved(unshared(g));
         if (openId.current === g.id) onClose();
       });
     } },
@@ -275,7 +275,7 @@ export function ShareSheet({ visible, goal, onClose, onSaved }: {
 
 /** 공개 범위 칩 + (우리팀만이면) 팀 고르기 */
 function AudiencePicker({ choice, onChoice, team, onTeam, minor, teams }: {
-  choice: ShareVisibility; onChoice: (c: ShareVisibility) => void; team: string | null; onTeam: (id: string) => void;
+  choice: ShareChoice; onChoice: (c: ShareChoice) => void; team: string | null; onTeam: (id: string) => void;
   minor: boolean; teams: Team[];
 }) {
   const { t } = useI18n();
@@ -286,7 +286,7 @@ function AudiencePicker({ choice, onChoice, team, onTeam, minor, teams }: {
       <OptionChips wrap options={allowed.map((c) => ({ id: c, label: audienceLabel(c, t) }))} value={choice} onChange={onChoice}
         label={t('공개 범위')} />
       <CText style={s.note}>{t(ABOUT[choice])}</CText>
-      {minor && <CText style={s.note}>{t('만 14세 미만은 "모두"를 고를 수 없어요')}</CText>}
+      {minor && <CText style={s.note}>{t('만 14세 미만은 "모두에게"를 고를 수 없어요')}</CText>}
       {choice === '우리팀만' && teams.length === 0 && (
         <CText style={s.warn}>{t('아직 팀이 없어요. 📣 응원 탭 → 🎺 팀에서 만들거나 초대 코드로 들어가 주세요.')}</CText>
       )}
@@ -308,11 +308,9 @@ function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }
   onUpload: (c: ShareVisibility, teamId: string | null) => void;
 }) {
   const { t, tx } = useI18n();
-  const allowed = allowedChoices(minor);
   // 이어서 올리기면 지난번에 고른 범위·팀, 처음이면 목표의 공개 범위에서
-  const prev = goal.share && allowed.includes(goal.share.visibility) ? goal.share : null;
-  const [choice, setChoice] = useState<ShareVisibility>(prev ? prev.visibility : defaultChoice(goal.visibility, minor));
-  const [team, setTeam] = useState<string | null>(prev?.teamId ?? null);
+  const [choice, setChoice] = useState<ShareChoice>(() => defaultChoice(goal.share?.visibility ?? goal.visibility, minor));
+  const [team, setTeam] = useState<string | null>(goal.share?.teamId ?? null);
   const teamId = pickTeam(choice, teams, team);
   const desc = describeGoal(goal.type, goal.details, t);
   const sec = goal.recordingSec;
@@ -330,6 +328,7 @@ function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }
         </CText>
       </View>
       <AudiencePicker choice={choice} onChoice={setChoice} team={team} onTeam={setTeam} minor={minor} teams={teams} />
+      {choice === '나만' && !blocked && <CText bold style={s.note}>{t('응원을 받으려면 들려줄 사람을 골라 주세요')}</CText>}
       <CText style={s.privacy}>🔒 {t('녹음과 제목에 이름·학교·연락처를 넣지 마세요.')}</CText>
       {!!blocked && <CText style={[s.warn, s.above]}>{t(blocked)}</CText>}
       {!!error && !busy && <CText style={[s.warn, s.above]}>{`${t('올리지 못했어요')}: ${t(error)}`}</CText>}
@@ -340,7 +339,8 @@ function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }
         </View>
       ) : (
         <CButton label={resume ? t('⚠️ 이어서 올리기') : t('📤 올리기')} color={colors.green}
-          disabled={!goal.recordingUri || !!blocked || (choice === '우리팀만' && !teamId)} onPress={() => onUpload(choice, teamId)} />
+          disabled={!goal.recordingUri || !!blocked || choice === '나만' || (choice === '우리팀만' && !teamId)}
+          onPress={() => { if (choice !== '나만') onUpload(choice, teamId); }} />
       )}
     </View>
   );
@@ -354,8 +354,7 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, canEdit, teams, o
   const { t } = useI18n();
   const share = goal.share!;
   const [editing, setEditing] = useState(false);
-  const allowed = allowedChoices(minor);
-  const [choice, setChoice] = useState<ShareVisibility>(allowed.includes(share.visibility) ? share.visibility : allowed[0]);
+  const [choice, setChoice] = useState<ShareChoice>(() => defaultChoice(share.visibility, minor));
   const [team, setTeam] = useState<string | null>(share.teamId);
   const teamId = pickTeam(choice, teams, team);
   const teamName = share.teamId ? teams.find((x) => x.id === share.teamId)?.name : undefined;
@@ -387,7 +386,12 @@ function ManagePanel({ goal, stale, stats, busy, error, minor, canEdit, teams, o
           <AudiencePicker choice={choice} onChoice={setChoice} team={team} onTeam={setTeam} minor={minor} teams={teams} />
           <View style={s.row}>
             <CButton small label={t('저장')} color={colors.green} disabled={busy || (choice === '우리팀만' && !teamId)}
-              onPress={() => { onChange(choice, teamId); setEditing(false); }} />
+              onPress={() => {
+                // '나만' = 글을 내리는 것과 같음 (받은 좋아요도 지워지니 먼저 물어봄)
+                if (choice === '나만') return onStop();
+                onChange(choice, teamId);
+                setEditing(false);
+              }} />
             <CButton small label={t('취소')} color={colors.card} onPress={() => setEditing(false)} />
           </View>
         </View>

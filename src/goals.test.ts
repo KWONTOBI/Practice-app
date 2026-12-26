@@ -1,4 +1,4 @@
-import { currentFileUri, parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS } from './goals.ts';
+import { currentFileUri, parseGoals, validateDetails, cleanDetails, describeGoal, cleanTitle, renameGoal, toDetails, TITLE_MAX, DETAIL_MAX, INSTRUMENTS, VISIBILITY, visibilityName } from './goals.ts';
 import {
   inkInfo, INKS, parseInk, pickInk, rollInk, SECRET_INKS,
   addToBook, champAt, champDue, CHUSEOK, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, pickStamp, sectionDone, SEOLLAL, STAMP_SECTIONS,
@@ -90,6 +90,10 @@ assert.equal(cleanTitle('가'.repeat(100))!.length, TITLE_MAX, '너무 길면 �
   assert.equal(one({ share: { ...share, recordingUri: '' } }).share, undefined, '녹음 칸이 비면 기록을 버림');
   assert.deepEqual(Object.keys(one({ share: { ...share, extra: 1 } }).share!).sort(), Object.keys(share).sort(), '모르는 칸은 버림');
   assert.equal(one({ share: { ...share, visibility: '나만' } }).share, undefined, "'나만'은 나눔이 아님");
+  // '친구만'은 2026-12-26에 없앰: 안 올린 목표는 '나만'으로, 이미 올린 글의 기록은 그대로
+  assert.equal(one({ visibility: '친구만' }).visibility, '나만');
+  assert.equal(one({ visibility: '친구만', share }).visibility, '친구만');
+  assert.deepEqual(VISIBILITY.map(visibilityName), ['나만', '우리팀만', '모두에게']);
   assert.equal(one({ share: { ...share, status: 'done' } }).share, undefined);
   assert.equal(one({ share: { ...share, teamId: 3 } }).share, undefined);
   assert.equal(one({ share: { ...share, teamId: undefined } }).share, undefined, 'teamId 없음(null도 아님)');

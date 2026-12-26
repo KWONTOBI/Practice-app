@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { CButton, CInput, CrayonBox, CText } from './crayon';
 import { Stamp } from './Stamp';
 import { fmt, PlayerBar } from './PlayerBar';
-import { cleanTitle, describeGoal, Goal, TITLE_MAX } from '../goals';
+import { cleanTitle, describeGoal, Goal, TITLE_MAX, visibilityName } from '../goals';
 import { colors, crayonPalette } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { dayKey, formatDuration } from '../practice';
@@ -74,7 +74,7 @@ export function GoalCard(p: {
           {draft === null && <CText bold style={s.title}>{goal.title}</CText>}
           {!!desc && <CText style={s.desc}>{desc}</CText>}
           <CText style={s.meta}>
-            {[tx(goal.instrument), tx(goal.type), SHARING_ENABLED && tx(goal.visibility), goal.date].filter(Boolean).join(' · ')}
+            {[tx(goal.instrument), tx(goal.type), SHARING_ENABLED && tx(visibilityName(goal.visibility)), goal.date].filter(Boolean).join(' · ')}
             {goal.practiceSec ? ` · ⏱ ${formatDuration(goal.practiceSec)}` : ''}
           </CText>
         </View>

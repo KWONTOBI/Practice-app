@@ -6,7 +6,7 @@ import { fill, koT, placeholders } from './i18n/fill.ts';
 import { DEFAULT_LANG, LANGUAGES, parseLangChoice, pickLanguage, toLang } from './i18n/languages.ts';
 import { KO_MESSAGES } from './i18n/messages.ts';
 import { DICTS, translate, translateValue } from './i18n/index.ts';
-import { GOAL_TYPES, INSTRUMENTS, LICK_SOURCES, VISIBILITY, describeGoal } from './goals.ts';
+import { GOAL_TYPES, INSTRUMENTS, LICK_SOURCES, VISIBILITY, describeGoal, visibilityName } from './goals.ts';
 import { ONBOARDING_CARDS, PURPOSE, parseOnboardingSeen } from './onboarding.ts';
 
 // 폰 언어 → 앱 언어
@@ -48,7 +48,7 @@ assert.equal(PURPOSE.length, 4);
 
 // 저장되는 값(종류·악기·공개 범위)은 모두 번역 목록에 있어야 함
 const known = new Set<string>(KO_MESSAGES);
-for (const v of [...GOAL_TYPES, ...LICK_SOURCES, ...INSTRUMENTS, ...VISIBILITY]) assert.ok(known.has(v), `번역 목록에 없음: ${v}`);
+for (const v of [...GOAL_TYPES, ...LICK_SOURCES, ...INSTRUMENTS, ...VISIBILITY.map(visibilityName)]) assert.ok(known.has(v), `번역 목록에 없음: ${v}`);
 assert.equal(new Set(KO_MESSAGES).size, KO_MESSAGES.length, '번역 목록에 같은 문장이 두 번 있어요');
 
 // 모든 언어 사전: 빠진 문장·빈 문장·빈칸 이름 다름·한국어 남은 것 검사

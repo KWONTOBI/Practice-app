@@ -11,7 +11,7 @@
 | 무엇 | 이렇게 정했어요 |
 |---|---|
 | 나누는 방법 | 📒 목표 카드에서 녹음한 뒤 **📣 응원받기** → 고른 사람들이 📣 **응원** 탭(5번째 탭)에서 듣고 👍/👎 |
-| 공개 범위 | 나눌 때 고르는 칸은 **친구만 / 우리팀만 / 모두**. **나만**은 서버에 안 올림 (폰에만) |
+| 공개 범위 | 고르는 칸은 **나만 / 우리팀만 / 모두에게** (2026-12-26 "친구만" 없앰). **나만**은 서버에 안 올림 (폰에만). 올린 글을 "나만"으로 바꾸면 응원 그만받기와 같음. 서버의 `friends` 값은 예전 글 때문에 남겨 둠 |
 | 만 14세 미만 | **보호자 동의가 먼저**. 보호자가 같은 폰에서 보호자 이메일 인증번호로 동의 → 그다음 아이가 가입. "모두" 공개 불가. 어른이 먼저 친구 요청 못 함. 운영자가 서버 스위치 하나로 미성년 가입을 멈출 수 있음 |
 | 좋아요·싫어요 | 지금 남아 있는 좋아요 10개마다 싫어요 1번. 같은 사람에게 싫어요는 7일에 2번까지. 👎 개수는 글쓴이만 봄. 누가 눌렀는지는 아무도 못 봄 |
 | 친구 | 닉네임을 정확히 적어 요청 → 상대가 수락 |
@@ -920,11 +920,12 @@ export const CONTACT_EMAIL = 'everypracticeandpeace@gmail.com';
 
 export type ShareVisibility = '친구만' | '우리팀만' | '모두';
 export type ServerVisibility = 'friends' | 'team' | 'public';
-export const SHARE_CHOICES: readonly ShareVisibility[];             // ['친구만','우리팀만','모두']
+export type ShareChoice = '나만' | '우리팀만' | '모두';                // 화면에서 고르는 칸 ('모두'는 "모두에게"로 보임)
+export const SHARE_CHOICES: readonly ShareChoice[];                 // ['나만','우리팀만','모두']
 export function toServerVisibility(v: string): ServerVisibility | null;   // '나만'·모르는 값 → null
 export function fromServerVisibility(v: string): ShareVisibility | null;
-export function allowedChoices(minor: boolean): ShareVisibility[];  // minor → ['친구만','우리팀만']
-export function defaultChoice(goalVisibility: string, minor: boolean): ShareVisibility; // 목표 값이 허용되면 그것, 아니면 '친구만'
+export function allowedChoices(minor: boolean): ShareChoice[];  // minor → ['나만','우리팀만']
+export function defaultChoice(goalVisibility: string, minor: boolean): ShareChoice; // 목표 값이 허용되면 그것, 아니면 '나만'
 
 // 나이 (SQL minor_until_from 과 똑같이)
 export function cleanBirthYm(year: string, month: number, today: string): string | null; // 'YYYY-MM'; 1900~올해, 미래 X
@@ -1216,7 +1217,7 @@ export async function createWithCleanup<T>(create: () => Promise<T>, cleanup: ()
 | too_many_posts | 나눈 글이 너무 많아요 (200개까지). 예전 글을 정리해 주세요 |
 | upload_missing | 녹음이 다 올라가지 않았어요. 다시 올려 주세요 |
 | upload_invalid | 올릴 수 없는 녹음 파일이에요 (16MB까지, m4a·webm) |
-| minor_public_not_allowed | 만 14세 미만은 "모두"에게 나눌 수 없어요. 친구나 팀을 골라 주세요 |
+| minor_public_not_allowed | 만 14세 미만은 "모두에게" 올릴 수 없어요. "우리팀만"을 골라 주세요 |
 | team_required | 어느 팀에 보여 줄지 골라 주세요 |
 | not_team_member | 그 팀의 팀원이 아니에요 |
 | not_team_owner | 팀장만 할 수 있어요 |

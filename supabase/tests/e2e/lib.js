@@ -83,6 +83,7 @@ class Phone {
   async goalAdd({ artist = '연습곡', song = '오늘의 곡', goal = '천천히 정확하게', vis = '나만' } = {}) {
     await this.tab('목표');
     await this.fill('아티스트', artist); await this.fill('곡 이름', song); await this.fill('오늘의 목표', goal);
+    if (vis === '모두') vis = '모두에게'; // 저장값은 '모두', 화면 글자는 '모두에게'
     if (vis !== '나만') await this.tapText(vis, { last: false }).catch(() => this.tap(vis, { role: 'radio' }));
     await this.tap('추가'); await this.see(song);
   }

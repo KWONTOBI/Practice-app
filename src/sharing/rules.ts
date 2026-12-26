@@ -32,30 +32,40 @@ const TITLE_SERVER_MAX = 60;
 
 // ── 공개 범위 ─────────────────────────────────────────────
 
+/** 서버에 올린 글의 범위. '친구만'은 이제 고를 수 없음 (2026-12-26). 그전에 올린 글만 그대로 보여 줌 */
 export type ShareVisibility = '친구만' | '우리팀만' | '모두';
 export type ServerVisibility = 'friends' | 'team' | 'public';
-/** 나눌 때 고르는 칸 ('나만'은 서버에 안 올림) */
-export const SHARE_CHOICES: readonly ShareVisibility[] = ['친구만', '우리팀만', '모두'];
+/** 화면에서 고르는 칸. '나만' = 서버에 안 올림 (이미 올린 글이면 내림) */
+export type ShareChoice = '나만' | '우리팀만' | '모두';
+export const SHARE_CHOICES: readonly ShareChoice[] = ['나만', '우리팀만', '모두'];
 const TO_SERVER: Record<ShareVisibility, ServerVisibility> = { '친구만': 'friends', '우리팀만': 'team', '모두': 'public' };
+const ON_SERVER = Object.keys(TO_SERVER) as ShareVisibility[];
 
 /** 앱의 범위 → 서버 코드. '나만'·모르는 값은 null */
 export function toServerVisibility(v: string): ServerVisibility | null {
-  return SHARE_CHOICES.includes(v as ShareVisibility) ? TO_SERVER[v as ShareVisibility] : null;
+  return ON_SERVER.includes(v as ShareVisibility) ? TO_SERVER[v as ShareVisibility] : null;
 }
 
 /** 서버 코드 → 앱의 범위. 모르는 값은 null */
 export function fromServerVisibility(v: string): ShareVisibility | null {
-  return SHARE_CHOICES.find((c) => TO_SERVER[c] === v) ?? null;
+  return ON_SERVER.find((c) => TO_SERVER[c] === v) ?? null;
 }
 
 /** 고를 수 있는 범위. 만 14세 미만은 '모두' 불가 */
-export function allowedChoices(minor: boolean): ShareVisibility[] {
-  return minor ? ['친구만', '우리팀만'] : [...SHARE_CHOICES];
+export function allowedChoices(minor: boolean): ShareChoice[] {
+  return SHARE_CHOICES.filter((c) => !(minor && c === '모두'));
 }
 
-/** 처음 골라 둘 범위: 목표의 범위가 허용되면 그것, 아니면 '친구만' */
-export function defaultChoice(goalVisibility: string, minor: boolean): ShareVisibility {
-  return allowedChoices(minor).find((c) => c === goalVisibility) ?? '친구만';
+/** 처음 골라 둘 범위: 목표의 범위가 허용되면 그것, 아니면 가장 좁은 '나만' */
+export function defaultChoice(goalVisibility: string, minor: boolean): ShareChoice {
+  return allowedChoices(minor).find((c) => c === goalVisibility) ?? '나만';
+}
+
+/** 글을 내린(또는 서버에서 없어진) 목표: 나눔 기록을 빼고 범위도 '나만'으로 */
+export function unshared(goal: Goal): Goal {
+  const rest: Goal = { ...goal, visibility: '나만' };
+  delete rest.share;
+  return rest;
 }
 
 // ── 나이 (서버 private.minor_until_from 과 똑같이) ─────────────────
@@ -580,11 +590,7 @@ export function applyServerStats(
 ): Goal {
   const share = goal.share;
   if (!share) return goal;
-  if (!s) {
-    const rest = { ...goal };
-    delete rest.share;
-    return rest;
-  }
+  if (!s) return unshared(goal);
   const visibility = fromServerVisibility(s.visibility) ?? share.visibility;
   // 올리기를 마쳤는데 폰에 기록하기 전에 앱이 꺼졌던 경우: 서버가 'ready'면 따라감
   const status = s.status === 'ready' ? 'ready' : share.status;
