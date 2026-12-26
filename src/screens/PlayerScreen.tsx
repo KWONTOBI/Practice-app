@@ -7,6 +7,8 @@ import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
 import { useDialog } from '../dialog';
+import { setBackingSong } from '../player/backingStore';
+import { MIX_SUPPORTED } from '../player/mix';
 import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
@@ -68,6 +70,10 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   useEffect(() => {
     if (song) player.setPlaybackRate(rate / 100, 'high');
   }, [player, song, rate]);
+
+  // 🎧 목표 화면에서 녹음할 때 이 노래를 녹음에 같이 넣을 수 있게 알려 둠
+  useEffect(() => { setBackingSong(song ? { player, uri: song.uri, name: song.name, rate } : null); }, [player, song, rate]);
+  useEffect(() => () => setBackingSong(null), []);
 
   // 노래 음량 노브: 웹은 노래를 바꾸면 음량이 처음으로 돌아가서 노래가 바뀔 때도 다시 맞춤
   useEffect(() => { setGain(player, volumeGain(volume)); }, [player, song, volume]);
@@ -145,6 +151,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
           <Knob label={`🎵 ${t('노래 음량')}`} value={volume} onChange={changeVolume} color={colors.green} />
           <Knob label={`🥁 ${t('메트로놈 음량')}`} value={metro.volume} onChange={(v) => onMetro({ ...metro, volume: v })} />
         </View>
+        {song && MIX_SUPPORTED && <CText style={s.tip}>🎙 {t('노래를 틀어 놓고 📒 목표에서 녹음하면 노래도 같이 녹음돼요.')}</CText>}
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.yellow} shape={1}>

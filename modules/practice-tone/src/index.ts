@@ -108,6 +108,9 @@ declare class PracticeToneModule extends NativeModule<Events> {
   /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
    * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
   finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
+  /** 🎧 녹음(take)에 노래(song)를 섞어 같은 주소에 다시 저장 (예전 빌드에는 없음). 실패하면 녹음은 그대로 두고 오류.
+   *  parts: [녹음의 몇 초에, 노래의 몇 초부터, 몇 초 동안, 빠르기] × n. endSec > 0 이면 parts의 시계에서 녹음이 끝난 시각 */
+  mixBacking?(take: string, song: string, parts: number[], gain: number, endSec: number): Promise<void>;
   /** 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). 불러온 것은 그대로 */
   pause(): Promise<void>;
   resume(): Promise<void>;

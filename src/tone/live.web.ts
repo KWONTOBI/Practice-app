@@ -11,6 +11,8 @@ import { SHARING_ENABLED } from '../features';
 import { cleanName, isBuiltInMic, isInterface, pickInput } from '../audio/inputChoice';
 import { chosenInput, listInputs, openMic, onInputsChange } from '../audio/webInput';
 import { followOutput, outputInfo } from '../audio/webOutput';
+import { backingSettings } from '../player/backingStore';
+import { TAP_SUPPORTED, tapBacking, type BackingTap } from '../player/webTap';
 
 export const TONE_SUPPORTED = true;
 /** 오래된 브라우저에서는 NAM만 못 씀 (IR·미터는 됨) */
@@ -31,7 +33,9 @@ export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad
 /** onStale: 입력 장치가 빠지거나 더 맞는 장치가 생겨서 다시 켜야 함 */
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void; onStale?: () => void };
 /** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지, overload: NAM 계산이 벅차서 끊겼을 수 있음, interrupted: 녹음 중에 장치가 빠짐 */
-export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean };
+export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean;
+  /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 */
+  backing?: 'mixed' | 'mic'; mixClipped?: boolean };
 export type RigLive = {
   set: (rig: RigSettings, monitor: boolean) => void;
   loadNam: (slot: 0 | 1, uri: string | undefined, lite: boolean) => Promise<NamLoad>;
@@ -128,17 +132,43 @@ async function openSource(stream: MediaStream): Promise<{ ctx: AudioContext; src
 }
 
 /** 녹음 하나 (소리 길은 그대로 두고 옆으로 한 갈래 더 빼서 녹음) */
-type Take = { rec: MediaRecorder; dest: MediaStreamAudioDestinationNode; from: AudioNode; chunks: Blob[]; on: boolean; lost: boolean; clipped: boolean; overload: boolean };
+type Take = {
+  rec: MediaRecorder; from: AudioNode; to: AudioNode; chunks: Blob[]; on: boolean; lost: boolean; clipped: boolean; overload: boolean;
+  mix: TakeMix | null; heardByMic: boolean; mixClipped: boolean;
+};
+/** 🎧 녹음에 노래 섞기: 연주(wait) + 노래(tap) → sum → 녹음 */
+type TakeMix = { tap: BackingTap; wait: DelayNode; meters: AnalyserNode[] };
 
-function openTake(ctx: AudioContext, from: AudioNode): Take {
+function openMix(ctx: AudioContext, dest: AudioNode): TakeMix {
+  const sum = ctx.createGain();
+  const wait = ctx.createDelay(2);
+  const tap = tapBacking(ctx);
+  wait.connect(sum);
+  tap.out.connect(sum);
+  sum.connect(dest);
+  const sides = ctx.createChannelSplitter(2);
+  sum.connect(sides);
+  return { tap, wait, meters: [0, 1].map((ch) => meterOf(ctx, sides, ch)) };
+}
+
+function meterOf(ctx: AudioContext, from: AudioNode, ch: number): AnalyserNode {
+  const m = ctx.createAnalyser();
+  m.fftSize = 2048;
+  from.connect(m, ch);
+  return m;
+}
+
+function openTake(ctx: AudioContext, from: AudioNode, withSong: boolean): Take {
   // 크롬·엣지는 webm, 사파리는 mp4.
   // 1.1 공유가 켜져 있으면 아이폰에서도 재생되는 AAC(mp4)를 먼저 시도
   const formats = SHARING_ENABLED ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm'] : ['audio/webm', 'audio/mp4'];
   const type = formats.find((m) => MediaRecorder.isTypeSupported(m));
   const dest = ctx.createMediaStreamDestination();
   const rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 128000, ...(type ? { mimeType: type } : {}) });
-  from.connect(dest);
-  const take: Take = { rec, dest, from, chunks: [], on: false, lost: false, clipped: false, overload: false };
+  const mix = withSong ? openMix(ctx, dest) : null;
+  const to = mix?.wait ?? dest;
+  from.connect(to);
+  const take: Take = { rec, from, to, chunks: [], on: false, lost: false, clipped: false, overload: false, mix, heardByMic: false, mixClipped: false };
   rec.ondataavailable = (e) => { if (e.data.size > 0) take.chunks.push(e.data); };
   return take;
 }
@@ -305,12 +335,7 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     // 왼쪽·오른쪽 따로 봄 (핑퐁 딜레이처럼 한쪽만 클 수 있음)
     const sides = ctx.createChannelSplitter(2);
     level.connect(sides);
-    const outMeters = [0, 1].map((ch) => {
-      const m = ctx.createAnalyser();
-      m.fftSize = 2048;
-      sides.connect(m, ch);
-      return m;
-    });
+    const outMeters = [0, 1].map((ch) => meterOf(ctx, sides, ch));
     const a = new Float32Array(inMeter.fftSize);
     const b = new Float32Array(2048);
     const track = stream.getAudioTracks()[0];
@@ -334,14 +359,16 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     });
     timers.push(setInterval(() => {
       inMeter.getFloatTimeDomainData(a);
-      let peak = 0, sq = 0, clip = false;
+      let peak = 0, sq = 0;
       for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; sq += a[i] * a[i]; }
-      for (const m of outMeters) {
+      const tooLoud = (meters: AnalyserNode[]) => meters.some((m) => {
         m.getFloatTimeDomainData(b);
-        for (let i = 0; i < b.length; i++) if (Math.abs(b[i]) >= CLIP_LEVEL) { clip = true; break; }
-      }
+        return b.some((v) => Math.abs(v) >= CLIP_LEVEL);
+      });
+      const clip = tooLoud(outMeters);
       if (take?.on) {
         if (clip) take.clipped = true;
+        if (take.mix && tooLoud(take.mix.meters)) take.mixClipped = true;
         if (overload()) take.overload = true;
       }
       h.onMeter?.({ peak, rms: Math.sqrt(sq / a.length), clip, channel: 0, channels, overload: overload() });
@@ -353,7 +380,17 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       if (!tk) return;
       tk.rec.onstop = null;
       if (tk.rec.state !== 'inactive') tk.rec.stop();
-      try { tk.from.disconnect(tk.dest); } catch { /* 이미 끊김 */ }
+      try { tk.from.disconnect(tk.to); } catch { /* 이미 끊김 */ }
+      tk.mix?.wait.disconnect();
+      tk.mix?.tap.close();
+    };
+    // 연주는 '들리는 노래'에 맞춰 치는데, 노래가 스피커·이어폰까지 가는 시간 + 연주가 들어오는 시간만큼 늦게 도착함
+    // → 노래를 그만큼 늦춰서 섞음. 사용자가 더 당겨서(-) 모자라면 연주 쪽을 늦춤
+    const lineUp = ({ tap, wait }: TakeMix) => {
+      const micLag = (track?.getSettings() as { latency?: number } | undefined)?.latency ?? 0.01;
+      const lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + micLag + backingSettings().shiftMs / 1000;
+      tap.setLag(lag);
+      wait.delayTime.setValueAtTime(Math.max(0, -lag), ctx.currentTime);
     };
     const live: RigLive = {
       input: label,
@@ -369,10 +406,14 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       showAuView: async () => ({ ok: false, reason: 'none' }),
       prepareRecording: async (dryTake) => {
         drop();
-        take = openTake(ctx, dryTake ? mono : level);
+        // 내장 마이크 + 내장 스피커면 마이크가 노래를 이미 들음 → 또 넣으면 메아리처럼 두 번 들려서 안 섞음
+        const heardByMic = builtInMic && out.builtInSpeaker;
+        take = openTake(ctx, dryTake ? mono : level, TAP_SUPPORTED && backingSettings().on && !heardByMic);
+        take.heardByMic = heardByMic;
       },
       startRecording: () => {
         if (!take) return;
+        if (take.mix) lineUp(take.mix);
         take.on = true;
         take.rec.start();
       },
@@ -388,7 +429,7 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
         });
         drop();
         const uri = URL.createObjectURL(new Blob(tk.chunks, { type: tk.rec.mimeType || 'audio/webm' }));
-        return { uri, clipped: tk.clipped, interrupted: tk.lost, overload: tk.overload };
+        return { uri, clipped: tk.clipped, interrupted: tk.lost, overload: tk.overload, backing: tk.mix ? 'mixed' : tk.heardByMic ? 'mic' : undefined, mixClipped: tk.mixClipped };
       },
       pause: () => ctx.suspend(),
       resume: () => ctx.resume(),

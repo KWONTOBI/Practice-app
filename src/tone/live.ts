@@ -85,7 +85,9 @@ export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) 
 /** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지
  *  overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (웹·윈도우만 알려 줌)
  *  interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
-export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean };
+export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean;
+  /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 (웹·윈도우만 알려 줌) */
+  backing?: 'mixed' | 'mic'; mixClipped?: boolean };
 
 /** 앱 버전 (빌드 번호). 모르면 null */
 export function appVersion(): string | null {

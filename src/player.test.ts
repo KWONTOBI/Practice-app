@@ -4,6 +4,7 @@ import {
   bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
+import { buildParts, cleanShift, DEFAULT_BACKING, flatParts, parseBacking, type Part, type Sample } from './player/backing.ts';
 
 // 속도: 50~150%, 1단위
 assert.equal(clampRate(49), 50);
@@ -46,5 +47,48 @@ assert.equal(vol, 0);
 assert.equal(volumeGain(0.5), 0.25);
 assert.deepEqual([volumeGain(0), volumeGain(1)], [0, 1]);
 assert.deepEqual([null, '0.4', '깨짐', '"a"'].map(parseVolume), [1, 0.4, 1, 1]);
+
+// 🎧 백킹트랙: 설정
+assert.deepEqual(parseBacking(null), DEFAULT_BACKING);
+assert.deepEqual(parseBacking('이상한 글'), DEFAULT_BACKING);
+assert.deepEqual(parseBacking('[]'), DEFAULT_BACKING);
+assert.deepEqual(parseBacking(JSON.stringify({ on: false, level: 0.42, shiftMs: 33 })), { on: false, level: 0.4, shiftMs: 30 });
+assert.deepEqual([-999, 999, 4, -4, NaN, '10'].map(cleanShift), [-300, 300, 0, 0, 0, 0]);
+
+// 🎧 백킹트랙: 적어 둔 위치 → 노래 조각. 노래 시간 = song(진짜 시각), 재는 값은 ±10ms 흔들림
+const shaky = (i: number) => ((i * 7919) % 21 - 10) / 1000;
+const record = (from: number, to: number, song: (t: number) => { pos: number; rate?: number; playing?: boolean; uri?: string }): Sample[] =>
+  Array.from({ length: Math.floor((to - from) / 0.05) + 1 }, (_, i) => {
+    const t = from + i * 0.05;
+    const { pos, rate = 1, playing = true, uri = 'a' } = song(t);
+    return { t, uri, rate, playing, pos: pos + (playing ? shaky(i) : 0) };
+  });
+const near = (a: Part[], b: Part[], tol = 0.03) => {
+  assert.equal(a.length, b.length, JSON.stringify(a));
+  a.forEach((p, i) => (['at', 'from', 'len', 'rate'] as const).forEach((k) => assert.ok(Math.abs(p[k] - b[i][k]) <= tol, `${i} ${k}: ${p[k]} ≠ ${b[i][k]}`)));
+};
+// 처음부터 끝까지 틀어 둠: 100초에 녹음 시작, 그때 노래는 12초
+const whole = buildParts(record(100, 110, (t) => ({ pos: t - 88 })), 100, 110);
+assert.equal(whole.length, 1);
+near(whole[0].parts, [{ at: 0, from: 12, len: 10, rate: 1 }], 0.006);
+// 맞추기: +100ms = 노래가 0.1초 늦게, -100ms = 0.1초 일찍 (끝까지 채움)
+near(buildParts(record(100, 110, (t) => ({ pos: t - 88 })), 100, 110, 0.1)[0].parts, [{ at: 0, from: 11.9, len: 10, rate: 1 }], 0.006);
+near(buildParts(record(100, 110, (t) => ({ pos: t - 88 })), 100, 110, -0.1)[0].parts, [{ at: 0, from: 12.1, len: 10, rate: 1 }], 0.006);
+// 느리게 75%
+near(buildParts(record(0, 8, (t) => ({ pos: 4 + t * 0.75, rate: 0.75 })), 0, 8)[0].parts, [{ at: 0, from: 4, len: 8, rate: 0.75 }], 0.006);
+// 녹음 중에 틀기: 2.03초에 시작, 6초에 멈춤
+near(buildParts(record(0, 9, (t) => ({ pos: Math.min(3.97, Math.max(0, t - 2.03)), playing: t >= 2.03 && t < 6 })), 0, 9)[0].parts, [{ at: 2.03, from: 0, len: 3.97, rate: 1 }]);
+// 구간 반복 3초~5초
+near(buildParts(record(0, 6, (t) => ({ pos: 3 + (t % 2) })), 0, 6)[0].parts,
+  [{ at: 0, from: 3, len: 2, rate: 1 }, { at: 2, from: 3, len: 2, rate: 1 }, { at: 4, from: 3, len: 2, rate: 1 }], 0.06);
+// 중간에 속도 바꾸기 + 다른 노래로 바꾸기
+const two = buildParts(record(0, 9, (t) => t < 3 ? { pos: t } : t < 6 ? { pos: 3 + (t - 3) / 2, rate: 0.5 } : { pos: t - 6, uri: 'b' }), 0, 9);
+assert.deepEqual(two.map((x) => x.uri), ['a', 'b']);
+near(two[0].parts, [{ at: 0, from: 0, len: 3, rate: 1 }, { at: 3, from: 3, len: 3, rate: 0.5 }], 0.06);
+near(two[1].parts, [{ at: 6, from: 0, len: 3, rate: 1 }], 0.06);
+// 안 틀었음 / 안 올려 둠
+assert.deepEqual(buildParts(record(0, 5, () => ({ pos: 7, playing: false })), 0, 5), []);
+assert.deepEqual(buildParts([], 0, 5), []);
+assert.deepEqual(flatParts([{ at: 1, from: 2, len: 3, rate: 1 }, { at: 4, from: 5, len: 6, rate: 0.5 }]), [1, 2, 3, 1, 4, 5, 6, 0.5]);
 
 console.log('플레이어 테스트 통과 ✅');

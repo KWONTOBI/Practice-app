@@ -19,7 +19,7 @@ const shorten = (name: string) => { const c = [...name]; return c.length > 12 ? 
 
 export function GoalCard(p: {
   goal: Goal; index: number; reduceMotion: boolean; stampAnimate: boolean;
-  isRec: boolean; isCounting: boolean; isPreparing: boolean; recSeconds: number; recInput: string | null; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
+  isRec: boolean; isCounting: boolean; isPreparing: boolean; recSeconds: number; recInput: string | null; recSong: string | null; isMixing: boolean; busy: boolean; // busy: 다른 목표가 녹음/카운트 중
   selected: boolean; player: PlayerState;
   timerSec: number | null; // 이 목표의 ⏱ 타이머가 돌고 있으면 지금까지 몇 초인지, 아니면 null
   compare: 'none' | 'first' | 'three'; // 같은 곡의 더 이전 녹음: 없음 / 처음 것만 / 처음·직전 둘 다 → 🆚 비교 버튼
@@ -44,7 +44,7 @@ export function GoalCard(p: {
   const share = goal.share;
   const dateOk = canShareGoalDate(goal.date, dayKey(new Date()));
   let shareButton: { label: string; a11y: string; color: string } | null = null;
-  if (SHARING_ENABLED && !p.isRec && !p.isCounting) {
+  if (SHARING_ENABLED && !p.isRec && !p.isCounting && !p.isMixing) {
     if (p.shareState === 'none') {
       if (goal.recordingUri && dateOk) shareButton = { label: t('📣 응원받기'), a11y: t('이 연습 응원받기'), color: colors.sky };
     } else if (p.shareState === 'uploading') {
@@ -85,7 +85,7 @@ export function GoalCard(p: {
         <CButton small label={recLabel} onPress={p.onRecord} disabled={p.busy}
           color={p.isRec ? colors.red : p.isCounting ? colors.yellow : colors.pink} textColor={p.isRec ? '#fff' : colors.ink}
           accessibilityLabel={p.isCounting ? t('카운트 취소') : p.isRec ? t('녹음 멈추기') : t('녹음하기')} />
-        {goal.recordingUri && !p.isRec && !p.isCounting && !p.selected && (
+        {goal.recordingUri && !p.isRec && !p.isCounting && !p.isMixing && !p.selected && (
           <CButton small label={`▶️ ${t('듣기')}`} color={colors.green} onPress={p.onSelect} accessibilityLabel={t('녹음 듣기')} />
         )}
         {p.tone && !p.isRec && !p.isCounting && (
@@ -98,15 +98,17 @@ export function GoalCard(p: {
       </View>
       {/* 어느 마이크로 녹음하는지 (인터페이스를 꽂았는데 컴퓨터 마이크로 녹음되는 걸 바로 알아채게) */}
       {(p.isRec || p.isCounting) && !!p.recInput && <CText style={s.meta} numberOfLines={1}>🎙️ {t('입력: {name}', { name: p.recInput })}</CText>}
+      {p.isRec && !!p.recSong && <CText style={s.meta} numberOfLines={1}>🎧 {t('같이 녹음 중: {name}', { name: p.recSong })}</CText>}
+      {p.isMixing && <CText style={s.meta} accessibilityLiveRegion="polite">🎧 {t('노래를 녹음에 넣는 중…')}</CText>}
       <View style={s.audioRow}>
         <CButton small style={s.timerBtn} label={p.timerSec === null ? `⏱ ${t('연습 시작')}` : `⏹ ${formatDuration(p.timerSec)}`} onPress={p.onTimer}
           color={p.timerSec === null ? colors.sky : colors.orange}
           accessibilityLabel={p.timerSec === null ? t('연습 타이머 시작') : t('연습 타이머 멈추기 ({time})', { time: formatDuration(p.timerSec) })} />
-        {p.compare !== 'none' && !p.isRec && !p.isCounting && (
+        {p.compare !== 'none' && !p.isRec && !p.isCounting && !p.isMixing && (
           <CButton small label={`🆚 ${p.compare === 'three' ? t('처음·직전과 비교') : t('처음과 비교')}`} color={colors.yellow} onPress={p.onCompare}
             accessibilityLabel={p.compare === 'three' ? t('처음·직전 녹음과 지금 녹음 비교하기') : t('처음 녹음과 지금 녹음 비교하기')} />
         )}
-        {draft === null && !p.isRec && !p.isCounting && (
+        {draft === null && !p.isRec && !p.isCounting && !p.isMixing && (
           <>
             <CButton small label="✏️" color={colors.card} onPress={() => setDraft(goal.title)} accessibilityLabel={t('제목 고치기')} />
             <CButton small label="🗑" color={colors.card} onPress={p.onDelete} accessibilityLabel={t('목표 지우기')} />

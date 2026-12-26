@@ -47,6 +47,7 @@ export type Goal = {
   details?: GoalDetails;
   recordingUri?: string; // 녹음 파일 위치 (없으면 아직 녹음 안 함)
   recordingSec?: number; // 녹음 길이(초). 나눌 때 서버에 보냄
+  recordingSong?: string; // 🎧 녹음에 같이 들어간 노래 이름 (이 기기에만. 올릴 때 저작권 안내를 띄우려고)
   doneAt?: string; // 도장 받은 날 'YYYY-MM-DD' (연속 기록·달력용. 옛 데이터엔 없어서 date로 대신함)
   stamp?: StampKind; // 뽑힌 도장 그림 (없으면 비둘기). 도장을 지워도 남겨서 다시 뽑지 못하게 함
   ink?: Ink; // 도장 색 (없으면 빨강)
@@ -182,6 +183,7 @@ function toGoal(v: unknown): Goal | null {
     ...(details ? { details } : {}),
     ...(isText(g.recordingUri) ? { recordingUri: g.recordingUri } : {}),
     ...(recordingSec !== undefined ? { recordingSec } : {}),
+    ...(isText(g.recordingUri) && isText(g.recordingSong) && g.recordingSong ? { recordingSong: g.recordingSong.slice(0, 200) } : {}),
     ...(g.done === true && typeof g.doneAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
     ...(isStampKind(g.stamp) ? { stamp: g.stamp } : {}),
     ...(isInk(g.ink) ? { ink: g.ink } : {}),

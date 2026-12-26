@@ -330,6 +330,7 @@ function ShareForm({ goal, resume, busy, error, minor, dateOk, teams, onUpload }
       <AudiencePicker choice={choice} onChoice={setChoice} team={team} onTeam={setTeam} minor={minor} teams={teams} />
       {choice === '나만' && !blocked && <CText bold style={s.note}>{t('응원을 받으려면 들려줄 사람을 골라 주세요')}</CText>}
       <CText style={s.privacy}>🔒 {t('녹음과 제목에 이름·학교·연락처를 넣지 마세요.')}</CText>
+      {!!goal.recordingSong && <CText style={s.privacy}>🎧 {t('이 녹음에는 노래({name})가 들어 있어요. 내가 만들었거나 써도 된다고 허락받은 노래일 때만 올려 주세요.', { name: goal.recordingSong })}</CText>}
       {!!blocked && <CText style={[s.warn, s.above]}>{t(blocked)}</CText>}
       {!!error && !busy && <CText style={[s.warn, s.above]}>{`${t('올리지 못했어요')}: ${t(error)}`}</CText>}
       {busy ? (

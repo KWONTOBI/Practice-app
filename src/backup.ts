@@ -16,7 +16,7 @@ export const backupName = (day: string) => `${APP}-${day}.json`;
 
 export function makeBackup(r: Records, at: string): string {
   // 녹음 주소와 공유 기록은 이 폰에서만 맞는 값이라 뺌
-  const goals = r.goals.map(({ recordingUri: _u, recordingSec: _s, share: _h, ...rest }) => rest);
+  const goals = r.goals.map(({ recordingUri: _u, recordingSec: _s, recordingSong: _n, share: _h, ...rest }) => rest);
   return JSON.stringify({ app: APP, v: VERSION, at, goals, log: r.log, book: r.book, album: r.album, pet: { seen: r.pet.seen }, tones: r.tones });
 }
 
@@ -33,7 +33,7 @@ export function readBackup(raw: string): Records | 'bad' | 'newer' {
   const part = (k: string) => JSON.stringify(d[k] ?? null);
   return {
     // 누가 파일을 고쳐서 넣었더라도 녹음 주소·공유 기록은 받지 않음 (엉뚱한 파일을 지우거나 열지 않게)
-    goals: parseGoals(part('goals')).map(({ recordingUri: _u, recordingSec: _s, share: _h, ...rest }) => rest),
+    goals: parseGoals(part('goals')).map(({ recordingUri: _u, recordingSec: _s, recordingSong: _n, share: _h, ...rest }) => rest),
     log: parsePracticeLog(part('log')),
     book: parseStampBook(part('book')),
     album: parseStampAlbum(part('album')),

@@ -42,6 +42,9 @@ import { GoalForm } from '../components/GoalForm';
 import { GoalCard } from '../components/GoalCard';
 import { GoalToneSheet } from '../components/GoalToneSheet';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
+import { BackingBar, NO_MIX } from '../components/BackingBar';
+import { backingSettings } from '../player/backingStore';
+import { mixIntoTake, type MixJob } from '../player/mix';
 import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -103,6 +106,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [countingId, setCountingId] = useState<string | null>(null);
   const [preparingId, setPreparingId] = useState<string | null>(null); // 녹음을 준비하는 중 (연결한 톤을 불러오느라 몇 초 걸릴 수 있음)
+  const [mixingId, setMixingId] = useState<string | null>(null); // 🎧 녹음에 노래를 섞는 중인 목표
   const metronome = useCountIn(countIn);
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer(null, KEEP_ALIVE);
@@ -238,13 +242,14 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       const next = { ...g, recordingUri: uri };
       if (sec >= 1) next.recordingSec = sec;
       else delete next.recordingSec;
+      delete next.recordingSong;
       return next;
     }));
     if (oldUri !== uri) deleteRecording(oldUri); // 다시 녹음했으면 이전 파일 정리
   };
 
   const stopListening = () => { player.pause(); setSelectedId(null); };
-  const busy = !!recordingId || !!countingId || !!preparingId;
+  const busy = !!recordingId || !!countingId || !!preparingId || !!mixingId;
   const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion, busy, stopListening); // 숨은 도장 등장 효과
 
   // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
@@ -281,17 +286,44 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     setMode(PLAY_MODE).catch(() => {});
   };
 
+  /** 🎧 녹음 파일에 노래 섞기. 섞는 동안은 듣기·다시 녹음을 막음. 됐으면 true */
+  const mixSong = async (id: string, uri: string, job: MixJob): Promise<boolean> => {
+    setMixingId(id);
+    try {
+      await mixIntoTake(uri, job);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setMixingId(null);
+      // 섞는 동안 목표를 지웠으면, 섞은 파일이 남지 않게
+      if (!recordsRef.current.goals.some((g) => g.id === id)) deleteRecording(uri);
+    }
+  };
+
   const stopRecording = async () => {
     const id = recordingId;
     setRecordingId(null);
     metronome.stop(); // 녹음 중 메트로놈 끄기
     try {
-      const { uri, clipped, interrupted, overload, durationMs } = await recorder.stop();
+      const { uri, clipped, interrupted, overload, durationMs, song, mixClipped } = await recorder.stop();
       await setMode(PLAY_MODE);
-      if (id && uri) setRecording(id, await keepRecording(uri, id), Math.round(durationMs / 1000));
-      if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
+      let mixFailed = false;
+      if (id && uri) {
+        const kept = await keepRecording(uri, id);
+        setRecording(id, kept, Math.round(durationMs / 1000));
+        // 🎧 폰: 연주만 담긴 녹음을 먼저 저장해 두고, 그 파일에 노래를 섞음
+        if (song?.how === 'todo') mixFailed = !(await mixSong(id, kept, song.job));
+        if (song && (song.how === 'in' || (song.how === 'todo' && !mixFailed))) {
+          setGoals((prev) => prev.map((g) => (g.id === id && g.recordingUri === kept ? { ...g, recordingSong: song.name } : g)));
+        }
+      }
+      if (mixFailed) showDialog(t('노래를 녹음에 넣지 못했어요'), t('연주만 담긴 녹음은 그대로 저장했어요.'));
+      else if (song?.how === 'unsupported' && backingSettings().on) showDialog(t('노래는 녹음에 안 들어갔어요'), t(NO_MIX));
+      else if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
       else if (overload) showDialog(t('녹음이 끊겼을 수 있어요'), t('계산이 벅차서 소리가 끊길 수 있어요. NAM을 Lite로 바꾸거나 하나만 써 보세요.'));
       else if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
+      else if (mixClipped) showDialog(t('노래와 연주를 더한 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.'));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
     }
@@ -491,7 +523,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 40 }}
-            extraData={[lang, timer, now, rigPhase, tones, auth.profile, auth.email, recordingId, countingId, preparingId, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
+            extraData={[lang, timer, now, rigPhase, tones, auth.profile, auth.email, recordingId, countingId, preparingId, mixingId, recorder.song, selectedId, status.playing, status.currentTime, rate, recorder.durationMillis, lastStamped, reduceMotion, userId, gateReady, postStats]}
             ListHeaderComponent={
               <View>
                 <View style={s.topRow}>
@@ -513,6 +545,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                   onSeen={(stage) => setPet((p) => ({ seen: stage, visit: p.visit }))} />}
                 <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
                 <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />
+                <BackingBar />
                 {goals.length > 0 && <CText bold style={s.section}>📒 {t('내 목표')}</CText>}
               </View>
             }
@@ -521,6 +554,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
               <GoalCard
                 goal={item} index={index} reduceMotion={reduceMotion} stampAnimate={lastStamped === item.id}
                 isRec={recordingId === item.id} isCounting={countingId === item.id} isPreparing={preparingId === item.id} recSeconds={recorder.durationMillis / 1000} recInput={recorder.inputName}
+                recSong={recorder.song} isMixing={mixingId === item.id}
                 busy={busy && recordingId !== item.id && countingId !== item.id}
                 selected={selectedId === item.id}
                 timerSec={timer?.goalId === item.id ? sessionSeconds(timer.startedAt, now) : null}
