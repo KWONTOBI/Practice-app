@@ -10,6 +10,7 @@ $$;
 create schema net;
 create table net._http_response (id bigint, status_code int, content_type text, headers jsonb, content text, timed_out boolean,
                                  error_msg text, created timestamptz not null default now());
+create table net.http_request_queue (id bigint, method text, url text, headers jsonb, body bytea, timeout_milliseconds int);
 create table net.sent (n bigint generated always as identity, url text, body jsonb);
 create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
                               headers jsonb default '{"Content-Type": "application/json"}', timeout_milliseconds int default 2000)

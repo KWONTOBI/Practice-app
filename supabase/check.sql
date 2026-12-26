@@ -17,6 +17,7 @@ begin
     ('alert_net',  'net._http_response',     'select ''켜짐'''),
     ('alert_url',  'vault.decrypted_secrets','select case when btrim(decrypted_secret, E'' \t\r\n'') ~ ''^https://([a-z]+\.)?discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$'' then ''맞음'' else ''이상함'' end from vault.decrypted_secrets where name = ''report_webhook_url'''),
     ('alert_last', 'net._http_response',     'select coalesce(status_code::text, case when timed_out then ''시간 초과'' else ''연결 실패'' end) || '' · '' || to_char(created at time zone ''Asia/Seoul'', ''MM-DD HH24:MI'') from net._http_response order by created desc limit 1'),
+    ('alert_wait', 'net.http_request_queue', 'select count(*)::text from net.http_request_queue'),
     ('audit',      'auth.audit_log_entries', 'select count(*)::text from auth.audit_log_entries'),
     ('terms',      'private.settings',       'select string_agg(key || ''='' || value, '' · '' order by key) from private.settings'),
     ('banned',     'private.banned_terms',   'select count(*)::text from private.banned_terms b where coalesce(to_jsonb(b)->>''how'', ''loose'') not in (''allow'', ''off'')'),
@@ -47,7 +48,7 @@ c as (
          current_setting('ppcheck.meta', true) as meta, current_setting('ppcheck.unconfirmed', true) as unconfirmed,
          current_setting('ppcheck.anonymous', true) as anonymous, current_setting('ppcheck.remind_job', true) as remind_job,
          current_setting('ppcheck.alert_net', true) as alert_net, current_setting('ppcheck.alert_url', true) as alert_url,
-         current_setting('ppcheck.alert_last', true) as alert_last
+         current_setting('ppcheck.alert_last', true) as alert_last, current_setting('ppcheck.alert_wait', true) ~ '^[1-9]' as alert_wait
 ),
 want_tables(t) as (
   select unnest(array['public.profiles', 'public.friend_requests', 'public.friendships', 'public.blocks', 'public.teams',
@@ -191,11 +192,14 @@ checks(no, item, state, now_value, todo) as (
            || 'supabase/enable-alerts.sql (CHECKLIST 8-2 의 4번)'
   from c
   union all
-  select 43, '마지막 알림이 Discord 에 도착', case when alert_last like '2%' then 'ok' when alert_last in ('-', '없음') then 'info' else 'bad' end,
-         case when alert_last in ('-', '없음') then '최근 6시간 안에 보낸 것 없음' else alert_last end,
-         case when alert_last in ('-', '없음') then '결과는 6시간만 남아요. 시험하려면 enable-alerts.sql 을 다시 실행'
+  select 43, '마지막 알림이 Discord 에 도착', case when alert_wait then 'bad' when alert_last like '2%' then 'ok' when alert_last in ('-', '없음') then 'info' else 'bad' end,
+         case when alert_wait then '아직 서버 안에서 기다리는 중' when alert_last in ('-', '없음') then '최근 6시간 안에 보낸 것 없음' else alert_last end,
+         case when alert_wait then '1분쯤 뒤에도 그대로면 enable-alerts.sql 을 한 번 더 실행 (밀린 알림도 같이 나가요)'
+              when alert_last in ('-', '없음') then '결과는 6시간만 남아요. 시험하려면 enable-alerts.sql 을 다시 실행'
               when alert_last like '429%' then '알림이 한꺼번에 많이 나가서 Discord 가 잠깐 막았어요. 주소는 그대로 두고, select * from private.mod_open_reports; 로 놓친 신고가 없는지 보기'
-              when alert_last ~ '^40[0134]' then '웹훅이 지워졌거나 주소가 틀렸어요 → Vault 의 값을 바꾸고 enable-alerts.sql 을 다시 실행'
+              when alert_last ~ '^40[14]' then '웹훅이 지워졌거나 주소가 틀렸어요 → Vault 의 값을 바꾸고 enable-alerts.sql 을 다시 실행'
+              when alert_last like '400%' then '웹훅을 포럼 채널에 만들었으면 보통 글자 채널에 새로 만들어 Vault 의 값을 바꾸기'
+              when alert_last like '4%' then '주소는 그대로 두고, 이 화면을 캡처해서 물어보기'
               else '잠깐 끊긴 것일 수 있어요 → enable-alerts.sql 을 다시 실행' end
   from c
   union all

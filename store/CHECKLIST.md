@@ -321,7 +321,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
       ```bash
       cd ~/Practice-app && git pull && cat supabase/migrations/*.sql supabase/enable-alerts.sql | pbcopy && echo "✅ 복사됨" || echo "❌ 복사 안 됨: 붙여넣지 마세요"
       ```
-   - 시험 알림이 안 오면: 3번 점검표를 다시 실행 → "마지막 알림이 Discord 에 도착" 줄에 까닭이 나와요 (결과는 6시간만 남아요)
+   - 시험 알림이 1분 안에 안 오면: SQL Editor에서 **Run을 한 번 더** 누르기. 그래도 안 오면 위 3번의 점검표를 다시 실행 → "마지막 알림이 Discord 에 도착" 줄에 까닭이 나와요 (결과는 6시간만 남아요)
    - 폰에서 Discord 앱의 알림을 켜 두기. 알림에는 종류(글/사람/프로필 이모지·사진)와 이유만 있고, 제목·닉네임·이메일은 없어요
    - 주소가 새어 나갔으면: Discord에서 그 웹후크를 지우고 새로 만들어 Vault의 값만 바꾸기
 5. ⬜ Authentication 설정

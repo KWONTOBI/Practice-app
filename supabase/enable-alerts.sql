@@ -4,6 +4,7 @@
 --   ⚠️ 웹훅 주소는 비밀번호와 같아요. 이 파일이나 SQL Editor 에 적지 말고 Vault 화면에만
 -- 쓰는 법: Supabase 대시보드 → SQL Editor 에 붙여넣고 Run → 표에 ❌ 가 없고, Discord 에 "시험 알림"이 오면 성공
 create extension if not exists pg_net with schema extensions;
+commit;   -- 켜는 일을 먼저 끝냄. 같이 끝내면 처음 한 번은 시험 알림이 서버 안에 남아 안 나갈 수 있음 (보내는 일꾼이 새 표가 잠긴 동안 깨어났다가 그냥 잠듦)
 
 -- 주소가 맞는지만 보고, 주소 자체는 보여 주지 않음 (화면을 캡처해도 괜찮아요)
 with

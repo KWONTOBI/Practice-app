@@ -232,7 +232,7 @@ part_alerts() {
   one() { echo "$1" > "$D/alerts_one.sql"; run_sql "$D/alerts_one.sql" "$DB"; }
   want() { grep -q "$1" "$D/$PART.out" || { echo "❌ 결과에 없음: $1"; cat "$D/$PART.out"; exit 1; }; }
   run_sql "$HERE/fixtures/extensions.sql" "$DB"
-  for f in cron alerts; do grep -v '^create extension' "$HERE/../enable-$f.sql" > "$D/enable_$f.sql"; done
+  for f in cron alerts; do grep -vE '^(create extension|commit;)' "$HERE/../enable-$f.sql" > "$D/enable_$f.sql"; done
   # 신고 알림을 켜기 전: 고칠 것(❌)이 아니라 알아 둘 것(ℹ️)
   run_sql "$D/enable_cron.sql" "$DB"
   want 'pp-purge-daily'; want 'pp-remind-reports'
@@ -266,8 +266,13 @@ part_alerts() {
   # 알림이 몰려서 Discord 가 잠깐 막았을 때 (주소를 바꾸라고 하면 안 됨)
   one "insert into net._http_response (id, status_code, timed_out, created) values (3, 429, false, now() + interval '2 seconds');"
   run_sql "$HERE/../check.sql" "$DB"
-  want '❌.*마지막 알림이 Discord 에 도착.*주소는 그대로 두고'
-  echo "  ✓ 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅·잠깐 막힘"
+  want '❌.*마지막 알림이 Discord 에 도착.*주소는 그대로 두고.*놓친 신고'
+  # 처음 켤 때 알림이 서버 안에 남은 경우 (진짜 pg_net 에서 있었던 일): 켜는 파일은 켜기와 보내기를 따로 끝내야 함
+  grep -A1 '^create extension' "$HERE/../enable-alerts.sql" | grep -q '^commit;' || { echo "❌ enable-alerts.sql: create extension 바로 뒤에 commit 이 없음"; exit 1; }
+  one "delete from net._http_response; insert into net.http_request_queue (id) values (1);"
+  run_sql "$HERE/../check.sql" "$DB"
+  want '❌.*마지막 알림이 Discord 에 도착.*기다리는 중'
+  echo "  ✓ 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅·잠깐 막힘·안 나간 알림"
 }
 
 if [ -z "${PGTEST_ONLY_EXTRA:-}" ]; then

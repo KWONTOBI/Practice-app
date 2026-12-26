@@ -615,7 +615,7 @@ create policy recordings_delete on storage.objects for delete to authenticated
 - `private.mod_close_report(p_report bigint, p_actioned boolean) returns int`: 숨기거나 지울 것이 없는 줄(사람 신고, 이미 지운 글, 신고 뒤에 바뀐 이모지·사진)을 닫음. `p_report` = 뷰의 `report_id`(맨 끝 열, 묶인 신고 중 가장 최근 번호). 뷰의 한 줄에 묶인 신고가 같이 닫히고 그 개수를 돌려줌. 목록을 본 뒤에 들어온 신고(더 큰 번호)는 안 닫고 목록에 남김. 글이나 신고당한 그 그림이 아직 있거나, 그림이 바뀌었어도 자동 숨김이 남아 있으면 거절(숨김 상태까지 같이 정리해야 해서 `mod_hide_post`·`mod_hide_avatar`로)
 
 **신고 알림** (켜는 법 = `supabase/enable-alerts.sql`, CHECKLIST 8-2의 4번)
-- `private.send_operator_alert(p_text text) returns bigint`: `net.http_post`(pg_net)와 `vault.decrypted_secrets`가 둘 다 있고 비밀 `report_webhook_url`이 `https://`로 시작할 때만 `{"content": …}`를 보냄(5초 기다림). 앞뒤 빈칸·줄바꿈은 떼어 냄. 못 보내거나 오류가 나면 `null` → 부른 쪽은 멈추지 않음. pg_net은 저장이 끝난(commit) 뒤에 보내고, 결과는 `net._http_response`에 6시간만 남음(점검표가 읽음)
+- `private.send_operator_alert(p_text text) returns bigint`: `net.http_post`(pg_net)와 `vault.decrypted_secrets`가 둘 다 있고 비밀 `report_webhook_url`이 `https://`로 시작할 때만 `{"content": …}`를 보냄(5초 기다림). 앞뒤 빈칸·줄바꿈은 떼어 내고, `User-Agent`는 Discord가 정한 모양(`DiscordBot (주소, 버전)`)으로. 못 보내거나 오류가 나면 `null` → 부른 쪽은 멈추지 않음. pg_net은 저장이 끝난(commit) 뒤에 보내고, 결과는 `net._http_response`에 6시간만 남음(점검표가 읽음)
 - `private.notify_new_report()`: `AFTER INSERT ON public.reports`. 종류와 이유의 한국어 이름만 보냄(앱의 `REPORT_REASONS`와 같은지 `src/sharing.test.ts`가 비교). `child_safety`는 🚨 "지금 바로". 신고가 몰리면 최근 10분에 5번까지만 하나씩, 6번째는 "한꺼번에 많이" 한 줄, 그 뒤로는 조용히(Discord가 막으면 진짜 급한 알림까지 사라지므로). `child_safety`는 따로 셈. 신고는 모두 저장됨. **제목·닉네임·이메일·번호는 넣지 않음**
 - `private.remind_open_reports()`: `mod_open_reports`의 줄 수와 가장 오래된 신고가 몇 시간 전인지. 24시간이 지났으면 경고 한 줄, `child_safety`가 섞여 있으면 맨 앞에 🚨와 줄 수. 열린 신고가 없으면 안 보냄 (처음 알림은 한 번뿐이라, 못 받았거나 잊었을 때를 위해)
 - 웹훅 주소는 Vault에만. SQL 결과·점검표에는 "맞음/이상함"만 나옴

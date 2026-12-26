@@ -375,8 +375,10 @@ begin
   if v_url is null or v_url !~ '^https://' then
     return null;
   end if;
-  execute 'select net.http_post(url := $1, body := $2, timeout_milliseconds := 5000)'
-    using v_url, jsonb_build_object('content', p_text) into v_id;
+  -- User-Agent 모양은 Discord 가 정한 것 (없거나 다르면 막힐 수 있다고 함): https://docs.discord.com/developers/reference#user-agent
+  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 5000)'
+    using v_url, jsonb_build_object('content', p_text),
+          '{"Content-Type": "application/json", "User-Agent": "DiscordBot (https://github.com/supabase/pg_net, 1.0)"}'::jsonb into v_id;
   return v_id;
 exception when others then
   return null;
