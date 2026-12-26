@@ -43,7 +43,7 @@ import { GoalCard } from '../components/GoalCard';
 import { GoalToneSheet } from '../components/GoalToneSheet';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
 import { BackingBar, NO_MIX } from '../components/BackingBar';
-import { cueSong, startSong, type Together } from '../player/together';
+import { cueSong, songPlays, startSong, useSongJoins, type Together } from '../player/together';
 import { backingSettings } from '../player/backingStore';
 import { mixIntoTake, type MixJob } from '../player/mix';
 import { PeekingAnimals } from '../components/PeekingAnimals';
@@ -57,6 +57,8 @@ import { useRig } from '../tone/RigProvider';
 
 // 지금 시각(밀리초). 버튼을 누를 때·타이머가 돌 때만 부름
 const nowMs = () => Date.now();
+/** 노래와 함께 바로 녹음할 때, 막 켠 마이크가 소리를 제대로 받기까지 기다리는 시간 (안 기다리면 노래와 연주가 어긋날 수 있음) */
+const SETTLE_MS = 300;
 
 /** 목표 탭: 목표 선언 → 카운트인 후 녹음 → 듣기 → 도장 */
 export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onShowOnboarding: () => void }) {
@@ -110,6 +112,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [mixingId, setMixingId] = useState<string | null>(null); // 🎧 녹음에 노래를 섞는 중인 목표
   const metronome = useCountIn(countIn);
   const together = useRef<Together | null>(null); // 🎧 녹음과 같이 튼 노래
+  const songJoins = useSongJoins();
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer(null, KEEP_ALIVE);
   const status = useAudioPlayerStatus(player);
@@ -254,7 +257,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const busy = !!recordingId || !!countingId || !!preparingId || !!mixingId;
   const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion, busy, stopListening); // 숨은 도장 등장 효과
 
-  // 녹음: 마이크 준비 → 카운트인(4/8박) → 녹음 시작
+  // 녹음: 마이크 준비 → 카운트인(1·2마디) → 녹음 시작. 🎧 노래가 나오는 녹음은 메트로놈 없이 노래와 함께 바로 시작
   const startRecording = async (goal: Goal) => {
     if (busy || metronome.counting) return showDialog(t('이미 다른 녹음을 하고 있어요'));
     setPreparingId(goal.id);
@@ -266,13 +269,19 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       wakeTone(goal);
       cueSong(); // 🎧 같이 시작할 노래를 시작할 자리에 갖다 둠
       await recorder.prepare(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
-      setCountingId(goal.id);
-      metronome.start(countIn, () => {
+      const begin = () => {
         recorder.record();
         together.current = startSong(); // 녹음이 먼저라 노래 앞부분이 잘리지 않음
         setCountingId(null);
         setRecordingId(goal.id);
-      });
+      };
+      if (songPlays()) {
+        await new Promise((done) => setTimeout(done, SETTLE_MS));
+        metronome.stop(); // 준비하는 사이에 누른 '미리 듣기'가 노래 위에 울리지 않게
+        return begin();
+      }
+      setCountingId(goal.id);
+      metronome.start(countIn, begin);
     } catch {
       metronome.stop();
       recorder.release();
@@ -349,6 +358,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const previewCountIn = async () => {
     if (metronome.counting) return cancelCountIn();
+    if (busy) return showDialog(t('이미 다른 녹음을 하고 있어요')); // 녹음 중에 소리 설정이 바뀌면 녹음이 끊김
     await setMode(PLAY_MODE).catch(() => {});
     metronome.start(countIn);
   };
@@ -552,7 +562,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 {loaded && <PetRow pet={pet} days={petDays} today={today} reduceMotion={reduceMotion}
                   onSeen={(stage) => setPet((p) => ({ seen: stage, visit: p.visit }))} />}
                 <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
-                <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />
+                {/* 노래와 같이 시작하는 녹음에는 메트로놈을 안 쓰니까 숨김 (🎧 칸에서 '같이 시작'을 끄면 다시 나옴) */}
+                {!songJoins && <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />}
                 <BackingBar />
                 {goals.length > 0 && <CText bold style={s.section}>📒 {t('내 목표')}</CText>}
               </View>

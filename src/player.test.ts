@@ -4,7 +4,7 @@ import {
   bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
-import { buildParts, cleanShift, DEFAULT_BACKING, flatParts, parseBacking, playFrom, recordFrom, type Part, type Sample } from './player/backing.ts';
+import { buildParts, DEFAULT_BACKING, flatParts, parseBacking, playFrom, recordFrom, type Part, type Sample } from './player/backing.ts';
 
 // 속도: 50~150%, 1단위
 assert.equal(clampRate(49), 50);
@@ -52,8 +52,8 @@ assert.deepEqual([null, '0.4', '깨짐', '"a"'].map(parseVolume), [1, 0.4, 1, 1]
 assert.deepEqual(parseBacking(null), DEFAULT_BACKING);
 assert.deepEqual(parseBacking('이상한 글'), DEFAULT_BACKING);
 assert.deepEqual(parseBacking('[]'), DEFAULT_BACKING);
-assert.deepEqual(parseBacking(JSON.stringify({ on: false, level: 0.42, shiftMs: 33 })), { on: false, auto: true, level: 0.4, shiftMs: 30 });
-assert.equal(parseBacking(JSON.stringify({ on: true, auto: false, level: 1, shiftMs: 0 })).auto, false);
+assert.deepEqual(parseBacking(JSON.stringify({ on: false, level: 0.42, shiftMs: 33 })), { on: false, auto: true, level: 0.4 }); // 예전에 저장한 '시간 맞추기'(shiftMs)는 버림
+assert.equal(parseBacking(JSON.stringify({ on: true, auto: false, level: 1 })).auto, false);
 // 🎧 같이 시작: 멈춰 둔 자리부터, 다 들은 노래는 처음부터, 구간 반복 중이면 언제나 A부터
 assert.equal(recordFrom(12.3, 60, null), 12.3);
 assert.equal(recordFrom(59.9, 60, null), 0);
@@ -64,7 +64,6 @@ assert.equal(recordFrom(NaN, NaN, null), 0);
 assert.equal(playFrom(12.3, 60, 8), 12.3);
 assert.equal(playFrom(60, 60, 8), 8);
 assert.equal(playFrom(60, 60, null), 0);
-assert.deepEqual([-999, 999, 4, -4, NaN, '10'].map(cleanShift), [-300, 300, 0, 0, 0, 0]);
 
 // 🎧 백킹트랙: 적어 둔 위치 → 노래 조각. 노래 시간 = song(진짜 시각), 재는 값은 ±10ms 흔들림
 const shaky = (i: number) => ((i * 7919) % 21 - 10) / 1000;

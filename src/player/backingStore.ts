@@ -4,10 +4,14 @@ import type { AudioPlayer } from 'expo-audio';
 import { loadSetting, saveSetting } from '../storage';
 import { BACKING_KEY, buildParts, DEFAULT_BACKING, parseBacking, type BackingSettings, type Sample, type SongParts } from './backing';
 
+/** 지금 속도 → 새 속도 (%). 빠르게 여러 번 눌러도 하나도 안 빠지게 */
+export type SetRate = (next: (now: number) => number) => void;
 export type BackingSong = {
   player: AudioPlayer; uri: string; name: string; rate: number;
   /** 구간 반복이 켜져 있으면 A 자리(초) */
   loopA: number | null;
+  /** 재생 속도(%) 바꾸기 → 플레이어 화면의 속도도 같이 바뀜 */
+  setRate: SetRate;
 };
 
 let song: BackingSong | null = null;
@@ -44,8 +48,8 @@ export const useBackingSettings = () => useSyncExternalStore(onBacking, backingS
 export type BackingWatch = {
   /** 지금까지 노래가 한 번이라도 나왔으면 그 이름 */
   heard: () => string | null;
-  /** 그만 적고 노래 조각들을 돌려줌. t0 = 녹음이 시작된 시각, end = 끝난 시각 (밀리초) */
-  finish: (t0: number, end: number, shiftMs: number) => SongParts[];
+  /** 그만 적고 노래 조각들을 돌려줌. t0 = 녹음이 시작된 시각, end = 끝난 시각, lagMs = 노래를 늦출 만큼 (밀리초) */
+  finish: (t0: number, end: number, lagMs: number) => SongParts[];
   stop: () => void;
 };
 
@@ -78,10 +82,10 @@ export function watchBacking(onHeard: (name: string) => void): BackingWatch {
   return {
     heard: () => name,
     stop,
-    finish: (t0, end, shiftMs) => {
+    finish: (t0, end, lagMs) => {
       look();
       stop();
-      return buildParts(samples, t0 / 1000, end / 1000, shiftMs / 1000);
+      return buildParts(samples, t0 / 1000, end / 1000, lagMs / 1000);
     },
   };
 }

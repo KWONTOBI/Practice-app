@@ -4,6 +4,7 @@ import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { type AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
 import { Knob } from '../components/Knob';
+import { RateRow } from '../components/RateRow';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
 import { useDialog } from '../dialog';
@@ -14,7 +15,7 @@ import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
 import {
-  ABLoop, bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
+  ABLoop, bpmAtOriginal, bpmAtRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, RATE_MAX, RATE_MIN, setLoopA, setLoopB,
 } from '../player/practice';
 import { useI18n } from '../i18n/I18nProvider';
@@ -75,7 +76,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   // 🎧 목표 화면에서 녹음할 때 이 노래를 녹음에 같이 넣을 수 있게 알려 둠
   const loopA = loop.on ? loop.a : null;
   const { auto } = useBackingSettings();
-  useEffect(() => { setBackingSong(song ? { player, uri: song.uri, name: song.name, rate, loopA } : null); }, [player, song, rate, loopA]);
+  useEffect(() => { setBackingSong(song ? { player, uri: song.uri, name: song.name, rate, loopA, setRate } : null); }, [player, song, rate, loopA]);
   useEffect(() => () => setBackingSong(null), []);
 
   // 노래 음량 노브: 웹은 노래를 바꾸면 음량이 처음으로 돌아가서 노래가 바뀔 때도 다시 맞춤
@@ -159,14 +160,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.yellow} shape={1}>
-        <Label>{t('속도 (음 높이는 그대로)')}</Label>
-        <View style={s.row}>
-          <CButton small label="-10" color={colors.card} onPress={() => setRate((r) => clampRate(r - 10))} accessibilityLabel={t('{n}% 느리게', { n: 10 })} />
-          <CButton small label="-1" color={colors.card} onPress={() => setRate((r) => clampRate(r - 1))} accessibilityLabel={t('{n}% 느리게', { n: 1 })} />
-          <CText bold style={s.rate} accessibilityLabel={t('속도 {n}퍼센트', { n: rate })}>{rate}%</CText>
-          <CButton small label="+1" color={colors.card} onPress={() => setRate((r) => clampRate(r + 1))} accessibilityLabel={t('{n}% 빠르게', { n: 1 })} />
-          <CButton small label="+10" color={colors.card} onPress={() => setRate((r) => clampRate(r + 10))} accessibilityLabel={t('{n}% 빠르게', { n: 10 })} />
-        </View>
+        <RateRow rate={rate} setRate={setRate} />
         <View style={[s.row, s.wrap]}>
           {RATE_PRESETS.map((p) => (
             <CButton key={p} small label={`${p}%`} color={p === rate ? colors.yellow : colors.card} onPress={() => setRate(p)} shape={p / 10} />
@@ -253,7 +247,6 @@ const s = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   knobs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', gap: 10, marginTop: 14 },
   time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right', marginTop: 2 },
-  rate: { fontSize: 36, minWidth: 84, textAlign: 'center' },
   tip: { fontSize: 15, color: colors.inkSoft, marginTop: 4 },
   found: { fontSize: 34 },
   track: { height: 22, borderWidth: 2.5, borderColor: colors.ink, borderRadius: 10, backgroundColor: '#fff', overflow: 'hidden', marginTop: 4 },

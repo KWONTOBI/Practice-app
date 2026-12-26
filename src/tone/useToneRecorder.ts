@@ -72,7 +72,7 @@ export function useToneRecorder() {
     setToneStart(null);
   };
 
-  /** 녹음 준비 (카운트인 전에 미리 해 둬야 마지막 박 직후 바로 녹음됨) */
+  /** 녹음 준비 (미리 해 둬야 마지막 박 직후에, 또는 노래와 함께 바로 녹음됨) */
   const prepare = async () => {
     release();
     let input: string | undefined;
@@ -108,7 +108,7 @@ export function useToneRecorder() {
     setSong(null);
     if (!w) return undefined;
     const set = backingSettings();
-    const songs = w.finish(begin, end, set.shiftMs + INPUT_LAG_MS);
+    const songs = w.finish(begin, end, INPUT_LAG_MS);
     const name = w.heard();
     if (!name) return undefined;
     if (r.backing || nearMic.current) return { name, how: 'in' };

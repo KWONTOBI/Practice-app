@@ -136,14 +136,14 @@ type Take = {
   rec: MediaRecorder; from: AudioNode; to: AudioNode; chunks: Blob[]; on: boolean; lost: boolean; clipped: boolean; overload: boolean;
   mix: TakeMix | null; heardByMic: boolean; mixClipped: boolean;
 };
-/** 🎧 녹음에 노래 섞기: 연주(wait) + 노래(tap) → sum → 녹음 */
-type TakeMix = { tap: BackingTap; wait: DelayNode; meters: AnalyserNode[]; own: AnalyserNode[] }; // meters: 더한 소리, own: 연주만
+/** 🎧 녹음에 노래 섞기: 연주(play) + 노래(tap) → sum → 녹음 */
+type TakeMix = { tap: BackingTap; play: GainNode; meters: AnalyserNode[]; own: AnalyserNode[] }; // meters: 더한 소리, own: 연주만
 
 function openMix(ctx: AudioContext, dest: AudioNode): TakeMix {
   const sum = ctx.createGain();
-  const wait = ctx.createDelay(2);
+  const play = ctx.createGain();
   const tap = tapBacking(ctx);
-  wait.connect(sum);
+  play.connect(sum);
   tap.out.connect(sum);
   sum.connect(dest);
   const metersOf = (node: AudioNode) => {
@@ -151,7 +151,7 @@ function openMix(ctx: AudioContext, dest: AudioNode): TakeMix {
     node.connect(sides);
     return [0, 1].map((ch) => meterOf(ctx, sides, ch));
   };
-  return { tap, wait, meters: metersOf(sum), own: metersOf(wait) };
+  return { tap, play, meters: metersOf(sum), own: metersOf(play) };
 }
 
 function meterOf(ctx: AudioContext, from: AudioNode, ch: number): AnalyserNode {
@@ -169,7 +169,7 @@ function openTake(ctx: AudioContext, from: AudioNode, withSong: boolean): Take {
   const dest = ctx.createMediaStreamDestination();
   const rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 128000, ...(type ? { mimeType: type } : {}) });
   const mix = withSong ? openMix(ctx, dest) : null;
-  const to = mix?.wait ?? dest;
+  const to = mix?.play ?? dest;
   from.connect(to);
   const take: Take = { rec, from, to, chunks: [], on: false, lost: false, clipped: false, overload: false, mix, heardByMic: false, mixClipped: false };
   rec.ondataavailable = (e) => { if (e.data.size > 0) take.chunks.push(e.data); };
@@ -385,16 +385,14 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
       tk.rec.onstop = null;
       if (tk.rec.state !== 'inactive') tk.rec.stop();
       try { tk.from.disconnect(tk.to); } catch { /* 이미 끊김 */ }
-      tk.mix?.wait.disconnect();
+      tk.mix?.play.disconnect();
       tk.mix?.tap.close();
     };
     // 연주는 '들리는 노래'에 맞춰 치는데, 노래가 스피커·이어폰까지 가는 시간 + 연주가 들어오는 시간만큼 늦게 도착함
-    // → 노래를 그만큼 늦춰서 섞음. 사용자가 더 당겨서(-) 모자라면 연주 쪽을 늦춤
-    const lineUp = ({ tap, wait }: TakeMix) => {
+    // → 노래를 그만큼 늦춰서 섞음
+    const lineUp = ({ tap }: TakeMix) => {
       const micLag = (track?.getSettings() as { latency?: number } | undefined)?.latency ?? 0.01;
-      const lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + micLag + backingSettings().shiftMs / 1000;
-      tap.setLag(lag);
-      wait.delayTime.setValueAtTime(Math.max(0, -lag), ctx.currentTime);
+      tap.setLag((ctx.outputLatency || 0) + (ctx.baseLatency || 0) + micLag);
     };
     const live: RigLive = {
       input: label,

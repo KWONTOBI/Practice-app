@@ -8,17 +8,10 @@ export type BackingSettings = {
   auto: boolean;
   /** 녹음 속 노래 크기 노브 (0~1). 플레이어에서 듣는 음량과는 따로 */
   level: number;
-  /** 노래를 늦추기(+)·당기기(-), 밀리초. 기기마다 소리가 늦게 나오는 정도가 달라서 귀로 맞춤 */
-  shiftMs: number;
 };
 export const BACKING_KEY = 'practice-app/backing/v1';
 /** 노래는 보통 최대한 크게 만들어져 있어서, 연주와 더해도 넘치지 않게 절반 크기에서 시작 */
-export const DEFAULT_BACKING: BackingSettings = { on: true, auto: true, level: 0.7, shiftMs: 0 };
-export const SHIFT_STEP = 10;
-export const SHIFT_MAX = 300;
-
-export const cleanShift = (v: unknown): number =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(SHIFT_MAX, Math.max(-SHIFT_MAX, v)) / SHIFT_STEP) * SHIFT_STEP || 0 : 0;
+export const DEFAULT_BACKING: BackingSettings = { on: true, auto: true, level: 0.7 };
 
 export function parseBacking(raw: string | null): BackingSettings {
   try {
@@ -28,7 +21,6 @@ export function parseBacking(raw: string | null): BackingSettings {
       on: v.on !== false,
       auto: v.auto !== false, // '같이 시작'이 생기기 전에 저장한 설정에는 없음 → 켜기
       level: typeof v.level === 'number' ? cleanVolume(v.level) : DEFAULT_BACKING.level,
-      shiftMs: cleanShift(v.shiftMs),
     };
   } catch {
     return DEFAULT_BACKING;

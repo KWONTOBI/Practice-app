@@ -1,7 +1,8 @@
 // 🎧 '같이 시작': 녹음이 시작되는 순간 플레이어에 올려 둔 노래도 틀고, 녹음이 끝나면 멈춰서 시작한 자리로 되돌림
 // 노래가 조금 늦게 나와도 괜찮음: 섞을 때는 노래가 실제로 나온 자리(watchBacking)를 보고 맞춤
+import { useSyncExternalStore } from 'react';
 import { recordFrom } from './backing';
-import { backingSettings, backingSong, type BackingSong } from './backingStore';
+import { backingSettings, backingSong, onBacking, type BackingSong } from './backingStore';
 import { MIX_SUPPORTED } from './mix';
 
 export type Together = {
@@ -18,13 +19,26 @@ const go = ({ player }: BackingSong, sec: number) => {
 };
 const startAt = (s: BackingSong) => recordFrom(s.player.currentTime, s.player.duration, s.loopA);
 
+/** 녹음을 시작하면 노래도 저절로 나오는 설정인지 */
+const joins = () => !!backingSong() && MIX_SUPPORTED && backingSettings().auto;
+export const useSongJoins = () => useSyncExternalStore(onBacking, joins, () => false);
+
+/** 지금 녹음하면 노래가 나오는지 (저절로 나오거나, 이미 나오는 중) → 그러면 마디도 안 세고 메트로놈도 안 울림 */
+export function songPlays(): boolean {
+  try {
+    return joins() || !!backingSong()?.player.playing;
+  } catch {
+    return false; // 재생기가 정리되는 중
+  }
+}
+
 /** 같이 시작할 노래. 꺼 뒀거나, 노래가 없거나, 이미 나오고 있으면(그대로 둠) null */
 const waiting = () => {
   const s = backingSong();
-  return s && MIX_SUPPORTED && backingSettings().auto && !s.player.playing ? s : null;
+  return s && joins() && !s.player.playing ? s : null;
 };
 
-/** 마디를 세기 전에: 시작할 자리로 미리 옮겨 둬서 바로 나올 수 있게 */
+/** 녹음을 준비하기 전에: 시작할 자리로 미리 옮겨 둬서 바로 나올 수 있게 */
 export function cueSong() {
   try {
     const s = waiting();
