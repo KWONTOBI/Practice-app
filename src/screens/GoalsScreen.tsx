@@ -11,6 +11,7 @@ import {
 import { makeBackup, mergeRecords, type Records } from '../backup';
 import { parsePet, PET_KEY, visitPet, type Pet } from '../pet';
 import { PetRow } from '../components/PetRow';
+import { UserAvatar } from '../components/Avatar';
 import { AlbumSheet } from '../components/AlbumSheet';
 import { useStampParty } from '../components/StampParty';
 import { loadCountIn, loadGoals, loadSetting, saveCountIn, saveGoals, saveSetting } from '../storage';
@@ -497,7 +498,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                   <CButton small style={s.topBtn} label={streak > 0 ? `🔥 ${t('{n}일 연속', { n: streak })}` : `📅 ${t('연습 기록')}`}
                     accessibilityLabel={t('연습 기록 보기')} onPress={() => setRecordOpen(true)} color={streak > 0 ? colors.yellow : colors.card} shape={2} />
                   <CButton small style={s.topBtn} label={`📖 ${t('도장 앨범')}`} onPress={() => setAlbumOpen(true)} color={colors.card} />
-                  {SHARING_ENABLED && <CButton small style={s.topBtn} label={auth.profile ? `👤 ${auth.profile.nickname}` : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
+                  {SHARING_ENABLED && <CButton small style={s.topBtn} label={auth.profile ? auth.profile.nickname : auth.email ? `👤 ${t('프로필')}` : `👤 ${t('로그인')}`}
+                    icon={auth.profile && auth.userId ? <UserAvatar userId={auth.userId} size={24} /> : undefined}
                     accessibilityLabel={t('내 계정')} onPress={() => setAccountOpen(true)} color={colors.card} />}
                   {TONE_SUPPORTED && <CButton small style={s.topBtn} label={rigPhase === 'on' ? '🔊 Rig' : '🎸 Rig'} accessibilityLabel={rigPhase === 'on' ? t('Rig 소리 켜짐') : 'Rig'}
                     onPress={() => setRigOpen(true)} color={rigPhase === 'on' ? colors.sky : colors.card} />}

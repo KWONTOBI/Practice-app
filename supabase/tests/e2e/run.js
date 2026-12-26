@@ -3,6 +3,9 @@
 const fs = require('fs'); const path = require('path'); const { walks, Walk, startServer, SHOTS, chromium } = require('./lib');
 const want = process.argv.slice(2).filter((a) => !a.startsWith('-')); const JOBS = Number(process.env.JOBS ?? 3);
 for (const f of fs.readdirSync(path.join(__dirname, 'walks')).sort()) if (f.endsWith('.js')) require('./walks/' + f);
+// 이름을 잘못 적으면 그 걷기만 조용히 빠지고 "모두 통과"가 나오지 않게 멈춤
+const unknown = want.filter((x) => !walks.some((w) => w.name.includes(x)));
+if (unknown.length) { console.log('그런 걷기가 없어요:', unknown.join(', '), '\n있는 이름:', walks.map((w) => w.name).join(', ')); process.exit(2); }
 const list = walks.filter((w) => !want.length || want.some((x) => w.name.includes(x)));
 // 서버가 화면에서 겪는 걸로 예상한 오류 (이 글자가 들어 있으면 문제로 세지 않음)
 const IGNORE = [/net::ERR_ABORTED/, /Download the React DevTools/, /expo-notifications\] Listening to push token/, /Multiple GoTrueClient instances/];

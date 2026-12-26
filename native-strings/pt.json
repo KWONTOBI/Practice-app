@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Usamos o microfone para gravar sua prática, para o afinador e para tocar com o Rig (sons de amplificador)."
+    "NSMicrophoneUsageDescription": "Usamos o microfone para gravar sua prática, para o afinador e para tocar com o Rig (sons de amplificador).",
+    "NSPhotoLibraryUsageDescription": "A fototeca é usada quando você escolhe uma foto para mostrar ao lado do seu apelido.",
+    "NSCameraUsageDescription": "Este app não tira fotos. Ele só usa a foto que você escolhe na fototeca."
   },
   "android": {
     "app_name": "Practice&P's"

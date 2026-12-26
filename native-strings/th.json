@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "ใช้ไมโครโฟนเพื่ออัดเสียงการซ้อม สำหรับเครื่องตั้งสาย และสำหรับ Rig (เสียงแอมป์)"
+    "NSMicrophoneUsageDescription": "ใช้ไมโครโฟนเพื่ออัดเสียงการซ้อม สำหรับเครื่องตั้งสาย และสำหรับ Rig (เสียงแอมป์)",
+    "NSPhotoLibraryUsageDescription": "ใช้คลังรูปภาพเมื่อคุณเลือกรูปที่จะแสดงข้างชื่อเล่น",
+    "NSCameraUsageDescription": "แอปนี้ไม่ถ่ายรูปด้วยกล้อง ใช้เฉพาะรูปที่คุณเลือกจากคลังรูปภาพเท่านั้น"
   },
   "android": {
     "app_name": "Practice&P's"

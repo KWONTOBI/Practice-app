@@ -4,6 +4,7 @@
 // 약속 문서: supabase/SHARING.md §C.5 친구·팀
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useAvatars } from '../avatar/AvatarProvider';
 import { useDialog } from '../dialog';
 import { useI18n } from '../i18n/I18nProvider';
 import {
@@ -14,6 +15,7 @@ import { friendResultMessage, personErrorMessage, serverErrorCode, sharingErrorM
 import { cleanNicknameQuery, type ReportReason } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors } from '../theme';
+import { useAvatarReport, UserAvatar } from './Avatar';
 import { CButton, CInput, CText, Label } from './crayon';
 import { ReportReasons } from './FeedCard';
 import { Sheet } from './Sheet';
@@ -23,6 +25,7 @@ import type { Notify } from './SharingGate';
 export function usePersonSafety(notify: Notify, reload: () => void) {
   const { t } = useI18n();
   const { refresh } = useShare();
+  const reportAvatar = useAvatarReport(notify);
   const fail = (e: unknown) => {
     notify(t(personErrorMessage(e)));
     if (serverErrorCode(e) !== 'not_found') return;
@@ -61,26 +64,30 @@ export function usePersonSafety(notify: Notify, reload: () => void) {
         },
       ]);
   };
-  return { report, block };
+  return { report, reportAvatar, block };
 }
 
 /**
  * 사람 한 줄: 이름·설명, 버튼들(children), ⋯ 메뉴.
  * ⋯ 를 누르면 그 자리에서 [extra…] [🚩 이 사람 신고] [차단]이 펼쳐지고, 신고는 이유 칩까지 그 자리에서.
  * onReport·onBlock 이 없으면(나 자신) ⋯ 를 안 보여 줌.
+ * avatarOf: 이름 앞에 이 사람의 이모지·사진 (차단한 사람은 안 보이므로 안 넣음)
  */
-export function PersonRow({ name, sub, children, busy, extra, onReport, onBlock }: {
-  name: string; sub?: string; children?: ReactNode; busy: boolean;
+export function PersonRow({ name, sub, children, busy, extra, avatarOf, onReport, onReportAvatar, onBlock }: {
+  name: string; avatarOf?: string; sub?: string; children?: ReactNode; busy: boolean;
   extra?: { label: string; onPress: () => void }[];
-  onReport?: (r: ReportReason) => Promise<boolean>; onBlock?: () => void;
+  onReport?: (r: ReportReason) => Promise<boolean>; onReportAvatar?: (r: ReportReason) => Promise<boolean>; onBlock?: () => void;
 }) {
   const { t } = useI18n();
-  const [panel, setPanel] = useState<'none' | 'menu' | 'report'>('none');
+  const { shownFor } = useAvatars();
+  const [panel, setPanel] = useState<'none' | 'menu' | 'report' | 'avatar'>('none');
+  const send = panel === 'avatar' ? onReportAvatar : onReport; // 지금 펼친 신고
   const hasMenu = !!onReport || !!onBlock || (extra?.length ?? 0) > 0;
   const close = () => setPanel('none');
   return (
     <View style={s.person}>
       <View style={s.personHead}>
+        {!!avatarOf && <UserAvatar userId={avatarOf} size={34} />}
         <View style={s.personText}>
           <CText bold style={s.name}>{name}</CText>
           {!!sub && <CText style={s.sub}>{sub}</CText>}
@@ -100,11 +107,14 @@ export function PersonRow({ name, sub, children, busy, extra, onReport, onBlock 
             <CButton key={x.label} small label={x.label} color={colors.card} disabled={busy} onPress={() => { close(); x.onPress(); }} />
           ))}
           {onReport && <CButton small label={t('🚩 이 사람 신고')} color={colors.yellow} disabled={busy} onPress={() => setPanel('report')} />}
+          {onReportAvatar && avatarOf && shownFor(avatarOf) && (
+            <CButton small label={t('🚩 이모지·사진 신고')} color={colors.card} disabled={busy} onPress={() => setPanel('avatar')} />
+          )}
           {onBlock && <CButton small label={t('차단')} color={colors.card} disabled={busy} onPress={() => { close(); onBlock(); }} />}
         </View>
       )}
-      {panel === 'report' && onReport && (
-        <ReportReasons busy={busy} onCancel={close} onSubmit={(r) => { void onReport(r).then((ok) => { if (ok) close(); }); }} />
+      {(panel === 'report' || panel === 'avatar') && send && (
+        <ReportReasons busy={busy} onCancel={close} onSubmit={(r) => { void send(r).then((ok) => { if (ok) close(); }); }} />
       )}
     </View>
   );
@@ -195,7 +205,9 @@ export function FriendsSheet({ visible, onClose }: { visible: boolean; onClose: 
   const blocked = lists?.blocked ?? [];
   const person = (f: { userId: string; nickname: string }) => ({
     busy: busyId === f.userId,
+    avatarOf: f.userId,
     onReport: (r: ReportReason) => safety.report(f.userId, r),
+    onReportAvatar: (r: ReportReason) => safety.reportAvatar(f.userId, r),
     onBlock: () => safety.block(f.userId, f.nickname),
   });
 
@@ -234,7 +246,7 @@ export function FriendsSheet({ visible, onClose }: { visible: boolean; onClose: 
         <View style={s.section}>
           <CText bold style={s.h2} accessibilityRole="header">{t('보낸 요청')}</CText>
           {outgoing.map((f) => (
-            <PersonRow key={f.userId} name={f.nickname} sub={f.instrument ? tx(f.instrument) : undefined} busy={busyId === f.userId}>
+            <PersonRow key={f.userId} name={f.nickname} avatarOf={f.userId} sub={f.instrument ? tx(f.instrument) : undefined} busy={busyId === f.userId}>
               <CButton small label={t('취소')} color={colors.card} disabled={busyId === f.userId}
                 onPress={() => void run(f.userId, () => cancelFriendRequest(f.userId))} />
             </PersonRow>

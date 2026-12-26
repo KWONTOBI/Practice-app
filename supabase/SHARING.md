@@ -364,7 +364,7 @@ public.reactions (
 
 public.reports (
   id bigint generated always as identity primary key,
-  kind text not null check (kind in ('post','user')),
+  kind text not null check (kind in ('post','user','avatar')),
   reporter_id uuid references auth.users on delete set null,
   post_id uuid references public.posts on delete set null,     -- 글이 지워져도 신고 기록은 남음
   post_title text,                                             -- 신고 당시 제목 (증거용)
@@ -458,7 +458,7 @@ revoke all on all tables in schema public from anon;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke all on all functions in schema public  from public, anon, authenticated;
 revoke all on all functions in schema private from public, anon, authenticated;
-grant execute on function <§A.7 허용 목록 33개, 정확한 인자 모양> to authenticated;
+grant execute on function <§A.7 허용 목록 39개, 정확한 인자 모양> to authenticated;
 grant execute on function private.can_view_audio(text), private.can_attach_audio(text) to authenticated;
 -- supabase_realtime 발행에 아무 표도 넣지 않음
 ```
@@ -572,12 +572,12 @@ create policy recordings_delete on storage.objects for delete to authenticated
 
 **운영 (파일 000)**: `delete_my_account()` — U, `delete from auth.users where id = me`. 팀 넘기기·파일 주인 정리·신고 기록 표시는 A.9 트리거가 함.
 
-**허용 목록 (authenticated에게 딱 이 33개)**
-`register_member, accept_terms, create_guardian_consent, my_sharing_status, create_post, finish_post, my_post_for_goal, update_post_audience, delete_post, my_orphan_files, get_feed, my_post_stats, set_reaction, my_reaction_stats, send_friend_request, respond_friend_request, cancel_friend_request, remove_friend, list_friends, create_team, join_team, leave_team, remove_team_member, rotate_team_code, delete_team, list_my_teams, list_team_members, block_user, unblock_user, list_blocked, report_post, report_user, delete_my_account`
+**허용 목록 (authenticated에게 딱 이 39개)**
+`register_member, accept_terms, create_guardian_consent, my_sharing_status, create_post, finish_post, my_post_for_goal, update_post_audience, delete_post, my_orphan_files, get_feed, my_post_stats, set_reaction, my_reaction_stats, send_friend_request, respond_friend_request, cancel_friend_request, remove_friend, list_friends, create_team, join_team, leave_team, remove_team_member, rotate_team_code, delete_team, list_my_teams, list_team_members, block_user, unblock_user, list_blocked, report_post, report_user, delete_my_account, start_avatar_photo, set_avatar, clear_avatar, my_avatar, get_avatars, report_avatar`
 
 ### A.8 에러 코드 (글자 그대로; B의 `SERVER_ERROR_CODES`와 같은 순서·같은 값)
 
-`not_signed_in, not_registered, already_registered, terms_outdated, no_profile, suspended, consent_withdrawn, consent_invalid, guardian_same_email, guardian_is_minor, not_minor, invalid_input, text_not_allowed, rate_limited, not_found, own_post, dislike_not_allowed, dislike_author_limit, already_shared, too_many_posts, upload_missing, upload_invalid, minor_public_not_allowed, team_required, not_team_member, not_team_owner, too_many_teams, minors_closed, app_outdated` (29개)
+`not_signed_in, not_registered, already_registered, terms_outdated, no_profile, suspended, consent_withdrawn, consent_invalid, guardian_same_email, guardian_is_minor, not_minor, invalid_input, text_not_allowed, rate_limited, not_found, own_post, dislike_not_allowed, dislike_author_limit, already_shared, too_many_posts, upload_missing, upload_invalid, minor_public_not_allowed, team_required, not_team_member, not_team_owner, too_many_teams, minors_closed, app_outdated, minor_photo_not_allowed` (30개)
 
 - `app_outdated` (29번째, TERMS-1): 앱이 보낸 약관·동의서 버전을 서버가 더 이상 받지 않음 (`register_member`, `accept_terms`, `create_guardian_consent`). 앱은 이 코드를 한 번 들으면 그 실행 동안 계속 기억하고 `update_app` 단계로 감 (§B.4). 이미 가입한 사람의 읽기는 여전히 `terms_outdated`.
 
@@ -589,7 +589,7 @@ create policy recordings_delete on storage.objects for delete to authenticated
 
 **`private.on_auth_user_delete()`** — `BEFORE DELETE ON auth.users FOR EACH ROW`, security definer, `returns old`.
 - `private.hand_over_teams(old.id)`
-- `update storage.objects set owner = null, owner_id = null where bucket_id = 'recordings' and owner = old.id` (예전 프로젝트의 `owner` FK 대비. UPDATE는 삭제 금지 장치에 안 걸림)
+- `update storage.objects set owner = null, owner_id = null where bucket_id in ('recordings', 'avatars') and owner = old.id` (예전 프로젝트의 `owner` FK 대비. UPDATE는 삭제 금지 장치에 안 걸림)
 - **이 사람을 향한 신고**: `reports.target_deleted_at = now()`, `target_nickname`이 비어 있으면 지금 닉네임으로 채움 (RLS-6·D6). **단, 만 14세 미만이거나 보호자 동의가 철회된 회원이면 `target_nickname`을 비움** (보호자에게 약속한 삭제, DOCV-4). 그 뒤 FK `on delete set null`이 `target_user_id`를 비움 → 신고 기록은 닉네임(미성년·철회는 없음)과 글 제목(`post_title`)만 남은 채 1년 보관.
 - 트리거는 `create or replace trigger` (300을 다시 실행해도 안전).
 - 앱 탈퇴, 대시보드 삭제, 동의 철회 후 운영자 삭제, 보호자 임시 계정 삭제 모두 이 길을 지남.
@@ -607,9 +607,9 @@ create policy recordings_delete on storage.objects for delete to authenticated
 - `private.mod_hide_post(p_post uuid, p_hide boolean)`: 숨김 해제는 `review_locked=true`, `hidden_at` 비움, 열린 신고 `dismissed`; 숨김은 `hidden_reason='moderator'`, 신고 `actioned`. 녹음 파일은 그대로 둠(다시 보이게 할 수 있어서). 새 재생 주소는 바로 안 나가고, 이미 나간 주소는 최대 1시간 안에 끊김
 - `private.mod_delete_post(p_post uuid) returns text`: 경로를 돌려줌 (운영자가 Storage 화면에서 파일 삭제)
 - `private.mod_suspend(p_user uuid, p_until timestamptz, p_reason text)`
-- `private.mod_withdraw_consent(p_guardian_email text) returns table(child_id uuid, files text[])`: 그 해시의 자녀 전부 `withdrawn_at` 설정, 자녀별 `recordings/{child_id}/` 파일 이름 목록을 돌려줌. 철회 순간부터 아이 글·프로필은 남에게 안 보이고 쓰기·읽기 막힘 (WD-1: 만 14세가 지나도 철회 기록이 있는 동안 계속). 절차(CHECKLIST 8-6): **파일 삭제**(RLS-2: 서명 링크는 시간이 지나면 끊기지만 파일 자체는 운영자가 지워야 함) → `delete from auth.users where id = …` (7일 안)
+- `private.mod_withdraw_consent(p_guardian_email text) returns table(child_id uuid, files text[])`: 그 해시의 자녀 전부 `withdrawn_at` 설정, 자녀별 `recordings/{child_id}/` 파일 이름 목록을 돌려줌 (프로필 사진이 있으면 앞에 `avatars/`가 붙음). 철회 순간부터 아이 글·프로필은 남에게 안 보이고 쓰기·읽기 막힘 (WD-1: 만 14세가 지나도 철회 기록이 있는 동안 계속). 절차(CHECKLIST 8-6): **파일 삭제**(RLS-2: 서명 링크는 시간이 지나면 끊기지만 파일 자체는 운영자가 지워야 함) → `delete from auth.users where id = …` (7일 안)
 - `private.mod_add_banned_term(p_term text, p_how text default 'loose')`: 비교와 같은 모양으로 다듬어 넣음. 이미 있으면 방법만 바꿈 (`'off'` = 끄기). `loose`는 2–30자, 나머지는 1–30자(영어 한 글자는 안 됨), 방법이 다섯 가지가 아니면 `invalid_input`
-- 뷰 `private.mod_orphan_files`: 1일 지난, 글 없는 `recordings` 객체
+- 뷰 `private.mod_orphan_files`: 1일 지난, 글 없는 `recordings` 객체와 아무도 안 쓰는 `avatars` 객체 (어느 버킷인지는 `bucket_id` 열)
 
 **신고 알림** `private.notify_new_report()`: `AFTER INSERT ON public.reports`, `returns null`. 안쪽은 `begin … exception when others then null; end`.
 - 조건: `exists(select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname='net' and p.proname='http_post')` 그리고 `to_regclass('vault.decrypted_secrets') is not null`.
@@ -624,6 +624,27 @@ do $$ begin
   end if;
 end $$;
 ```
+
+### A.9-2 프로필 이모지·사진 (파일 200 ⑧-2, 2026-12-26)
+
+닉네임 옆 그림. 사용자 결정: 보이는 범위는 **나만 / 우리팀만 / 모두**.
+- **나만은 서버에 없음** (기기의 AsyncStorage에만, 키에 회원 번호). 서버 `audience`는 `team`·`all` 둘뿐. `team` = 나와 팀을 하나라도 같이 하는 사람, `all` = 응원을 쓸 수 있는 사람 모두(차단 제외)
+- **이모지는 정해진 100개만** (`private.avatar_emoji_ok` = 앱의 `AVATAR_EMOJI`, `src/avatar.test.ts`가 비교). 놀리는 뜻의 이모지와 옛 폰에서 안 보이는 이모지를 막으려고
+- **사진**: 앱이 가운데를 네모로 잘라 256×256 JPEG로 다시 저장(찍은 장소가 빠짐) → `avatars` 버킷(비공개, 200KB, JPEG만). UPDATE 정책 없음
+- **만 14세 미만**: 이모지는 `team`까지(`minor_public_not_allowed`), 사진은 서버에 못 올림(`minor_photo_not_allowed`, 저장소 정책도 막음)
+- 보는 규칙은 `private.can_see_avatar_as` 하나뿐 (목록·사진 파일·신고가 모두 이것을 씀)
+
+| 모양 | 게이트 | 동작 |
+|---|---|---|
+| `start_avatar_photo()` | W | 올릴 경로 `<내 id>/<무작위>.jpg`를 줌 (1시간 동안만). 하루 20번 |
+| `set_avatar(p_emoji, p_photo_path, p_audience)` | W | 둘 중 하나만. 사진은 방금 올린 것이나 지금 쓰는 것만(크기·종류 검사). 같은 것이면 범위만 바뀜. 하루 100번. 옛 파일은 앱이 지움 |
+| `clear_avatar()` | U | 서버에서 내림 (정지 중에도 됨). 숨겨진 상태는 남음 |
+| `my_avatar()` | U | 내 것 + 숨겨졌는지 |
+| `get_avatars(p_user_ids)` | U | 100명까지, 내가 볼 수 있는 것만 |
+| `report_avatar(p_user, p_reason)` | R | 신고한 사람에게는 바로 안 보임. 서로 다른 3명이면 숨김, 사진을 `child_safety`로 신고하면 1번에 숨김(한 사람이 하루 한 번). 숨겨지면 새로 골라도 계속 숨김 → 운영자만 풂 |
+
+운영: `private.mod_hide_avatar(사용자, true/false)`, `private.mod_delete_avatar(사용자)` (사진이면 지울 파일 경로를 돌려줌). `mod_open_reports`의 `kind='avatar'` 줄: `title`은 신고 당시 것, `avatar_now`는 지금 것.
+앱: `src/avatar/` (규칙 `avatar.ts`, 서버 `api.ts`, 사진 고르기 `pickPhoto.ts`, 나눠 주기 `AvatarProvider.tsx`), 화면 `Avatar.tsx`·`AvatarEditor.tsx`.
 
 ### A.10 시험 장치
 
@@ -695,7 +716,7 @@ end $$;
    - authenticated가 실행할 수 있는 public 함수 = 허용 목록 정확히(`touch_updated_at` 포함 그 밖 없음); private = 정확히 `can_view_audio(text)`, `can_attach_audio(text)`.
    - 트리거 함수(`prorettype = 'trigger'::regtype`) 중 1.1 것은 전부 `private`.
    - public·private의 모든 `prosecdef` 함수의 `proconfig`에 `search_path=""`.
-   - `storage.objects` 정책 = 정확히 `recordings_insert`, `recordings_select`, `recordings_delete`.
+   - `storage.objects` 정책 = 정확히 `recordings_insert`, `recordings_select`, `recordings_delete`, `avatars_insert`, `avatars_select`, `avatars_delete`.
    - authenticated: 1.1 표에 SELECT·INSERT·UPDATE·DELETE 없음; `select from public.posts`와 `insert into public.reactions`가 42501.
    - authenticated가 public에 `create table` 못 함.
 2. **`02_members_consent`**
@@ -811,7 +832,7 @@ end $$;
     - 신고당한 사람이 탈퇴할 때 만 14세 미만·동의 철회면 닉네임을 비움 (D6).
     - 아이가 보호자 이메일로 로그인한 채 가입 → `guardian_same_email`, 토큰은 남음.
     - 동의가 철회되면 만 14세가 지나도 닉네임·악기를 못 바꿈.
-- 바뀐 기존 테스트: `01`(허용 목록 33개, 16MiB 버킷, 에러 코드 29개), `02`(틀린 버전 `app_outdated`, 철회는 만 14세 뒤에도), `04`(16MiB 경계), `07`(차단 뒤 상대 반응은 남음), `08`(내보내면 코드 바뀜), `10`(탈퇴한 사람을 향한 신고가 닉네임과 함께 남음), `11`(신고 1년·로그인 기록 90일 정리, 표가 없거나 지우기 실패면 `audit_logs: null`).
+- 바뀐 기존 테스트: `01`(허용 목록 39개, 16MiB 버킷, 에러 코드 30개), `02`(틀린 버전 `app_outdated`, 철회는 만 14세 뒤에도), `04`(16MiB 경계), `07`(차단 뒤 상대 반응은 남음), `08`(내보내면 코드 바뀜), `10`(탈퇴한 사람을 향한 신고가 닉네임과 함께 남음), `11`(신고 1년·로그인 기록 90일 정리, 표가 없거나 지우기 실패면 `audit_logs: null`).
 - `perf/01_feed_30k.sql` (`PGTEST_PERF=1`일 때만): 글 3만 개에서 피드 첫 쪽·다음 쪽 시간. 네 가지 자료(대부분 보임 / 200개에 하나만 보임 / 하나도 안 보임 / 앞쪽 글쓴이를 거의 다 차단)와 친구 499명·팀 20개인 회원까지.
 
 **`concurrency.sh "$D"`**: 버리는 DB(`pp_conc`)에 고정 데이터를 커밋해 두고, 경우마다 `psql`을 여러 개 백그라운드로. 첫 세션은 `begin; …;`로 잠금을 잡은 채 멈춰 있고, 뒤 세션들이 **잠금을 기다리거나 끝난 것을 확인한 다음** 첫 세션을 놓아줌(정해진 시간을 쉬지 않음 → 빠르고 순서가 늘 같음). 서로 다른 사람·글을 쓰는 다섯 묶음을 동시에 돌리고, 탈퇴·정리가 든 경우는 한 묶음에 모음(전체 잠금 때문). 어느 세션도 40P01(교착)로 끝나면 실패.
@@ -1029,7 +1050,7 @@ export const REPORT_REASONS: readonly { id: ReportReason; label: Msg }[];
 ### B.4 `src/sharing/errors.ts` (순수)
 
 ```ts
-export const SERVER_ERROR_CODES = [/* §A.8의 29개, 같은 순서 (마지막 'app_outdated') */] as const;
+export const SERVER_ERROR_CODES = [/* §A.8의 30개, 같은 순서 (마지막 'minor_photo_not_allowed') */] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 export function serverErrorCode(err: unknown): ServerErrorCode | null;  // err.message 가 정확히 코드일 때
 export function isNoAccountError(err: unknown): boolean;   // 가입한 계정으로만 로그인(createUser:false)인데 계정이 없음 (code 'otp_disabled' 또는 'Signups not allowed for otp')
@@ -1268,7 +1289,7 @@ CLAUDE.md 체크리스트에 `node src/sharing.test.ts` 추가. 다루는 것:
   - 약관·동의서 버전 목록(`terms_versions_accepted`, `consent_versions_accepted`)이 씨앗에 있으면 이 앱의 버전이 들어 있음
   - `my_post_for_goal(p_client_goal_id text)`, `p_replace boolean default false`, `finish_post(p_post_id uuid) returns text`가 SQL에 있음
   - 000의 `'not signed in'`이 `'not_signed_in'`으로 고쳐져 있음; 서버가 던지는 코드 = 앱이 아는 코드 (양쪽 다)
-  - 이 문서 §A.8 줄 = `SERVER_ERROR_CODES` (29개, 같은 순서)
+  - 이 문서 §A.8 줄 = `SERVER_ERROR_CODES` (30개, 같은 순서)
   - 초대 알파벳 문자열이 SQL에 있음
   - 마이그레이션 SQL에 `\b`가 없음 (PG 정규식 함정)
 
@@ -1504,7 +1525,7 @@ export function useShare(): Sharing;
 - 보호자 동의
 - 안녕하세요. 자녀가 Practice and peace의 나눔(연습 녹음 공유) 기능을 쓰려고 해요. 아래 내용을 읽고 동의해 주세요.
 - 모으는 정보
-- 자녀: 이메일, 닉네임·주 악기, 제한이 풀리는 날(태어난 달로 계산), 나누기로 고른 녹음과 목표 내용, 좋아요·싫어요, 친구·팀, 신고·차단 기록
+- 자녀: 이메일, 닉네임·주 악기·프로필 이모지, 제한이 풀리는 날(태어난 달로 계산), 나누기로 고른 녹음과 목표 내용, 좋아요·싫어요, 친구·팀, 신고·차단 기록
 - 보호자: 이메일 (동의 확인용. 가려진 형태와 해시값(되돌리기 어려운 값)으로만 보관)
 - 목적: 연습 녹음 나눔과 피드백, 안전한 운영(신고·차단)
 - 보관 기간: 자녀가 탈퇴할 때까지. 동의를 철회하면 7일 안에 자녀 계정과 녹음을 지워요.

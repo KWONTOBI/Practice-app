@@ -335,6 +335,13 @@
   - ✅ 2026-12-25: 서울 새 프로젝트(`practice-seoul`)에 SQL 4개·자동 정리 실행, 점검표 28줄에 ❌ 없음 → 로그인 설정 뒤 `check-app.mjs` 9줄 모두 ✅ → Gmail SMTP 저장 → 2026-12-26 진짜 메일이 도착함(보내는 이름·제목 ✅), 본문을 다시 넣고 10분 뒤 받으니 6자리 번호 ✅ (서버가 메일 글을 10분 기억함) → 2026-12-26 두 번째 로그인 메일 ✅, 계정 둘로 올리기·듣기·좋아요·숨기기 ✅ (사용자 확인) → Security Advisor 확인 ✅ (경고 34·알림 14 모두 일부러 만든 것, 까닭은 CHECKLIST 8-3) → 금칙어까지 SQL 5개·점검표 다시 실행 ✅ (2026-12-26 사용자 확인, 결과 표는 아직 못 봄) → 보호자 동의 흐름(보호자 메일의 노란 상자·아이 가입)과 회원 탈퇴 ✅ (2026-12-26 사용자 확인) → 짧은 점검 ✅ (금칙어 975개, 로그인 기록 0줄, 자동 정리 12-26 03:23 succeeded) → 법률 확인용 질문지와 물어볼 곳 정리 ✅ (2026-12-26, 주인의 Claude 문서 "만 14세 미만 보호자 동의 방식 질문지") → **다음: 사용자가 상담 신청(1번 곳은 12-31까지, CHECKLIST 8-1) · 메일 한도(Rate Limits) 100 확인. 동의 방식은 답을 받기 전에 바꾸지 말 것**
   - 📣 이름 바꾸기 (2026-12-25, 사용자 결정): 기능 이름 "나눔" → **응원**, 탭 🌏 함께 → 📣 응원, 📤 나누기 → 📣 응원받기, 나눔 그만하기 → 응원 그만받기, 나눔 약속 → 응원 약속. 다른 13개 언어는 탭·버튼만 응원 느낌으로(영어 Cheers / Get cheers) 바꾸고 "Stop sharing" 같은 설명 문장은 그대로. 메일 템플릿·1.1 약관·방침·보호자 안내도 같이 고침. 코드·SQL 주석과 아래 옛 기록의 "나눔·함께 탭"은 모두 이 기능을 말함
   - 🚫 금칙어 (2026-12-26): 14개 언어 목록 초안 `20261226000100_banned_words.sql` (막는 말 973개 + 사칭 2개, 예외 53개). 예전에는 띄어쓰기를 없애고 비교해서 "매일 베이스"·"Push It"도 막혔음 → 비교 방법을 다섯 가지로 나눔(`banned_terms.how`: loose·part·word·allow·off, `private.norm_words`·`find_banned`). 사전 9개 언어(216만 낱말)·일본어·중국어·태국어 사전의 이어 붙은 말·앱 문장 12,600개로 멀쩡한 말이 막히는지 확인. 시험 `16_banned_words.sql`. 실제 서버에도 넣음(2026-12-26, 975개 확인). 힌디어·인도네시아어는 사전으로 못 확인. 못 잡는 것: `sh1t`·`f*ck`처럼 바꿔 쓴 말
+  - 😀 **프로필 이모지·사진 (2026-12-26, 사용자 요청)** — 목표 화면 닉네임 옆에 이모지나 사진 하나. 규칙과 서버 함수는 `supabase/SHARING.md` A.9-2
+    - 사용자가 정함: 보이는 범위 **나만 / 우리팀만 / 모두**, 부품 `expo-image-picker`(사진 고르기)·`expo-image-manipulator`(작게 줄이기) 설치 동의
+    - 내가 정함(바꿔도 됨): 처음 값 "나만", 이모지는 정해진 100개, 만 14세 미만은 이모지 "우리팀만"까지·사진은 폰에만, 신고 3명이면 자동 숨김(사진을 어린이 안전으로 신고하면 1명), 사진 올리기 하루 20번
+    - 앱: `src/avatar/`(규칙·서버·사진 고르기·나눠 주기), `src/components/Avatar.tsx`·`AvatarEditor.tsx`. 보이는 곳: 목표 화면, 내 계정, 응원 카드, 친구, 팀. 그림이 없는 사람은 👤
+    - 확인: 서버 시험 `17_avatars.sql`, `src/avatar.test.ts`(이모지 목록이 서버와 같은지도 봄), 화면 걷기 `16-avatar`·`16b-avatar-minor`
+    - 아직 못 본 것: **진짜 폰에서 사진 고르기**(기계어 부품이라 새 빌드 필요), 진짜 Supabase 서버(SQL과 메일 템플릿을 한 번 더 붙여넣어야 함 → CHECKLIST 8-2의 8번)
+    - 1.0(심사 중)에는 닉네임이 안 보여서 영향 없음. 되돌릴 곳: 앱 `71e0bef`, 서버 `8dd9386`
   - 붙여넣기 3번: ① `cat supabase/migrations/*.sql`(5개 한 덩어리) ② `supabase/enable-cron.sql`(매일 자동 정리) ③ `supabase/check.sql`(읽기만 하는 ✅/❌ 점검표, 개인정보 안 나옴) → 그다음 로그인 설정·메일 템플릿
   - `node supabase/check-app.mjs`: `.env`의 공개 키로 로그인 설정(Confirm email·익명 로그인)과 "로그인 안 한 사람"에게 막혀 있는지 확인. 비밀 키가 들어 있으면 서버에 보내지 않고 멈춤
   - 2026-10-30부터 Supabase가 새 표·함수를 앱에 자동으로 열어 주지 않음 → 우리 SQL은 권한을 직접 줘서 그대로 통과. `run.sh`에 "새 기본 권한" 묶음 추가 (5개 한 번에 붙여넣기 + 점검표도 검사)
@@ -411,9 +418,14 @@
    - 가입 도중에도 로그아웃·탈퇴 단추 보임, 탈퇴하면 녹음 파일도 사라짐
    - 창 위에 창이 겹쳐 뜨지 않음
 
+4. **프로필 이모지·사진** (`.env`에 `EXPO_PUBLIC_SHARING=on` + 새 빌드)
+   - 목표 → 닉네임 → 이모지·사진 → 사진 고르기 창이 뜨는지, 큰 사진·HEIC·세로 사진이 똑바로 네모로 잘리는지
+   - "모두" → 다른 폰의 응원 카드에 보임 / "우리팀만" → 팀원에게만 / "나만" → 사라짐
+   - 앱을 껐다 켜도, 비행기 모드에서도 내 그림이 그대로
+
 ## 실행
 폰 테스트: 폰에 Expo Go 설치 → 컴퓨터에서 npx expo start → QR 코드 찍기 (같은 와이파이, 안 되면 --tunnel). 아이폰은 Expo 계정 로그인 필요: 맥에서 npx expo login + Expo Go 앱에서도 같은 계정 로그인
-npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh / 서버 SQL: bash supabase/tests/run.sh)
+npm install → npx expo start (w = 웹) / 테스트: node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts && node src/avatar.test.ts (톤 C++ + 아이폰 .mm 문법 검사: bash modules/practice-tone/test/run.sh / 서버 SQL: bash supabase/tests/run.sh)
 나눔 켜고 실행: .env에 EXPO_PUBLIC_SHARING=on 추가 (EAS 빌드는 eas.json env 또는 EAS 환경 변수 — 출시 때만)
 
 ### 💻 새 맥(또는 macOS 재설치 뒤) 다시 세팅하기

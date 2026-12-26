@@ -248,9 +248,10 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 |---|---|---|---|---|
 | 연락처 정보 → 이메일 주소 | 예 | 앱 기능 | 예 | 아니요 |
 | 식별자 → 사용자 ID | 예 | 앱 기능 | 예 | 아니요 |
-| 사용자 콘텐츠 → 기타(닉네임·주 악기) | 예 | 앱 기능 | 예 | 아니요 |
+| 사용자 콘텐츠 → 기타(닉네임·주 악기·프로필 이모지) | 예 | 앱 기능 | 예 | 아니요 |
 | 사용자 콘텐츠 → 오디오 데이터 | 예 | 앱 기능 | 예 | 아니요 |
-| 위치·연락처·사진·사용 데이터·진단·광고 | 아니요 | – | – | – |
+| 사용자 콘텐츠 → 사진 또는 비디오 (프로필 사진) | 예 | 앱 기능 | 예 | 아니요 |
+| 위치·연락처·사용 데이터·진단·광고 | 아니요 | – | – | – |
 
 > 응원(공유) 설계 확정 뒤의 최종 답은 **8-5**의 표를 따르기 (나이대·기타 사용자 콘텐츠 추가).
 
@@ -345,6 +346,11 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
    ```
    - 못 잡는 것: 숫자나 별표로 바꿔 쓴 말(`sh1t`, `f*ck`), 목록에 없는 새 말 → 신고·차단이 맡음
    - DB 글자 설정(다른 나라 글자 비교)은 점검표의 "글자 설정"이 확인해요
+
+8. ⬜ (2026-12-26 새로 생김) **프로필 이모지·사진을 서버에 넣기** — 이것을 하기 전에는 이모지·사진을 "우리팀만"·"모두"로 저장할 수 없음("나만"은 됨)
+   - ⬜ 1번의 명령을 **한 번 더** 실행 (`git pull` → 복사 → SQL Editor에 붙여넣고 Run). 표 `avatars`와 사진 보관함 `avatars`가 생김. 원래 있던 자료는 그대로
+   - ⬜ 메일 템플릿 2개를 6번 방법으로 **한 번 더** 붙여넣기 (보호자 메일의 "모으는 정보"에 "프로필 이모지"가 늘었음)
+   - ⬜ 맥 웹에서 계정 둘로: 사진을 "모두"로 → 다른 계정의 응원 카드에 보이는지 → "나만"으로 바꾸면 사라지는지
 
 ### 8-3. 호스팅에서만 확인할 수 있는 것 ⬜ (이 컨테이너 시험으로는 못 봄)
 **점검표(`check.sql`)와 앱 쪽 점검(`check-app.mjs`)이 대신 봐 주는 것**: 표·함수·권한, 저장소 버킷과 규칙, 자동 정리 예약과 마지막 결과, 로그인 기록을 지울 권한, 계정 줄 잠금 권한, 함수 주인의 권한(`storage.objects`를 읽을 수 있는지), 요청 시간 제한, `private` 스키마가 밖에서 안 보이는지, 올린 녹음의 `size`·`mimetype` 기록
@@ -473,7 +479,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
   ```text
   Sharing (user-generated content) is in the 📣 Cheers tab (5th tab).
   - Log in: Goals tab → 👤 (top right) → enter the demo email → the 6-digit code arrives in that Gmail inbox (login details below).
-  - Report a post: 📣 Cheers tab → ⋯ on a post → 🚩 Report → choose a reason. Report a person: 👥 Friends or 🎺 Teams → ⋯ → 🚩 Report.
+  - Report a post: 📣 Cheers tab → ⋯ on a post → 🚩 Report → choose a reason. Report a person: 👥 Friends or 🎺 Teams → ⋯ → 🚩 Report. Report a profile emoji/photo: ⋯ → 🚩 Report emoji/photo (hidden from the reporter right away).
   - Block: ⋯ → 🚫 Block. Their posts disappear right away. Unblock in 👥 Friends.
   - The Terms of Use (zero tolerance for objectionable content) are accepted with the 🤝 Sharing pledge before sharing; also linked in ⚙️ Settings.
   - Reports are reviewed within 24 hours. Contact: everypracticeandpeace@gmail.com
@@ -487,10 +493,11 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 | 연락처 정보 → 이메일 주소 | 로그인 이메일, 보호자 이메일(가린 형태·해시) | 앱 기능 | 예 | 아니요 |
 | 식별자 → 사용자 ID | 회원 고유번호 | 앱 기능 | 예 | 아니요 |
 | 사용자 콘텐츠 → 오디오 데이터 | 올린 녹음(목소리) | 앱 기능 | 예 | 아니요 |
-| 사용자 콘텐츠 → 기타 사용자 콘텐츠 | 닉네임·주 악기, 목표 제목·상세, 팀 이름, 좋아요·싫어요, 신고 | 앱 기능 | 예 | 아니요 |
+| 사용자 콘텐츠 → 기타 사용자 콘텐츠 | 닉네임·주 악기·프로필 이모지, 목표 제목·상세, 팀 이름, 좋아요·싫어요, 신고 | 앱 기능 | 예 | 아니요 |
 | 기타 데이터 → 기타 데이터 유형 | 나이대 (만 14세 미만 여부·제한이 풀리는 날) | 앱 기능 | 예 | 아니요 |
 | 사용 데이터 → 제품 상호작용 | 요청 횟수 기록 (2일 뒤 삭제, 남용 방지) — 애매하면 밝히는 쪽이 안전 | 앱 기능 | 예 | 아니요 |
-| 위치·연락처·사진·진단·광고 | 수집 안 함 | – | – | – |
+| 사용자 콘텐츠 → 사진 또는 비디오 | 닉네임 옆 프로필 사진 ("우리팀만"·"모두"로 고른 것만. "나만"은 폰에만) | 앱 기능 | 예 | 아니요 |
+| 위치·연락처·진단·광고 | 수집 안 함 | – | – | – |
 
 - ⬜ **나이 등급 다시 답하기**: 사용자 생성 콘텐츠 "예". **Kids 카테고리는 고르지 않기**
 - ⬜ 실기기: 웹(윈도우)에서 mp4/webm으로 녹음해 올린 것이 아이폰에서 재생되는지
@@ -506,17 +513,20 @@ select * from private.mod_open_reports;
 | 숨기기 (파일은 그대로 둠 — 다시 보이게 할 수 있어서. 이미 나간 재생 링크는 최대 1시간 안에 끊김) | `select private.mod_hide_post('<글 id>', true);` |
 | 문제없음 → 다시 보이기 (그 뒤로 신고만으로 자동 숨김 안 됨) | `select private.mod_hide_post('<글 id>', false);` |
 | 글 지우기 → 나온 경로의 파일을 Storage → recordings에서 지우기 | `select private.mod_delete_post('<글 id>');` |
+| 프로필 이모지·사진 숨기기 (새로 골라도 계속 숨김. 신고 줄의 `kind`가 `avatar`) | `select private.mod_hide_avatar('<사용자 id>', true);` |
+| 프로필 이모지·사진 문제없음 → 다시 보이기 | `select private.mod_hide_avatar('<사용자 id>', false);` |
+| 프로필 이모지·사진 없애기 → 경로가 나오면 그 파일을 Storage → **avatars**에서 지우기 | `select private.mod_delete_avatar('<사용자 id>');` |
 | 정지 7일 (30일은 `'30 days'`) | `select private.mod_suspend('<사용자 id>', now() + interval '7 days', '이유');` |
 | 영구 정지 | `select private.mod_suspend('<사용자 id>', 'infinity', '이유');` |
 
 - 제재 단계(약관 10번): 글 삭제 → 7일 → 30일 → 영구. 심각하면 단계를 건너뛸 수 있음
 - 권리 침해(임시조치, 최대 30일)·저작권 요청: 먼저 숨기기 → 요청한 사람과 글쓴이에게 메일. 글쓴이가 다시 보이게 해 달라고 하면 검토
 
-**매주 — 남은 녹음 파일 지우기**
+**매주 — 남은 녹음·사진 파일 지우기**
 ```sql
 select * from private.mod_orphan_files;
 ```
-→ 나온 파일들을 Storage → recordings에서 지우기
+→ 나온 파일들을 Storage → `bucket_id` 열에 적힌 곳(recordings 또는 avatars)에서 지우기
 
 **보호자 동의 철회 (메일 받은 날부터 7일 안)**
 1. 메일이 동의에 쓴 보호자 주소에서 왔는지 확인 (아니면 답장으로 확인)
@@ -524,7 +534,7 @@ select * from private.mod_orphan_files;
    ```sql
    select * from private.mod_withdraw_consent('보호자@메일');
    ```
-3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기 (이미 받아 간 재생 링크는 최대 1시간 동안 살아 있어서, 파일을 지워야 바로 멈춰요 — RLS-2)
+3. 나온 `files`를 Storage → recordings → `<child_id>` 폴더에서 지우기. 앞에 `avatars/`가 붙은 것은 Storage → avatars에서 (이미 받아 간 재생 링크는 최대 1시간 동안 살아 있어서, 파일을 지워야 바로 멈춰요 — RLS-2)
 4. 계정 지우기 (팀은 자동으로 다음 팀원에게 넘어감)
    ```sql
    delete from auth.users where id = '<child_id>';

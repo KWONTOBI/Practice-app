@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Il microfono serve per registrare la tua pratica, per l'accordatore e per suonare con il Rig (suoni di amplificatore)."
+    "NSMicrophoneUsageDescription": "Il microfono serve per registrare la tua pratica, per l'accordatore e per suonare con il Rig (suoni di amplificatore).",
+    "NSPhotoLibraryUsageDescription": "La libreria foto viene usata quando scegli una foto da mostrare accanto al tuo nickname.",
+    "NSCameraUsageDescription": "Questa app non scatta foto. Usa solo la foto che scegli dalla tua libreria."
   },
   "android": {
     "app_name": "Practice&P's"

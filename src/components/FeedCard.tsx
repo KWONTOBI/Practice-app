@@ -8,12 +8,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { availableDislikes, type Reaction, type ReactionStats } from '../feedbackRule';
 import { describeGoal } from '../goals';
 import { useI18n } from '../i18n/I18nProvider';
+import { useAvatars } from '../avatar/AvatarProvider';
 import {
   allowedChoices, CONTACT_EMAIL, fromServerVisibility, REPORT_REASONS, type FeedPost, type ReportReason, type ShareVisibility,
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, crayonPalette, wobbly } from '../theme';
 import { CButton, CrayonBox, CText, Label } from './crayon';
+import { UserAvatar } from './Avatar';
 import type { PlayerState } from './GoalCard';
 import { fmt, PlayerBar } from './PlayerBar';
 import { audienceLabel } from './ShareSheet'; // 공개 범위 라벨: 아이콘 + 글자 (색만으로 구분하지 않게)
@@ -108,7 +110,7 @@ function AudiencePanel({ post, busy, onSave, onCancel }: {
   );
 }
 
-type Panel = 'none' | 'menu' | 'report' | 'audience';
+type Panel = 'none' | 'menu' | 'report' | 'avatar' | 'audience';
 
 export function FeedCard(p: {
   post: FeedPost; index: number;
@@ -117,6 +119,7 @@ export function FeedCard(p: {
   onPlay: () => void; onSkip: (sec: number) => void; onRate: (r: number) => void;
   onReact: (next: Reaction | null) => void;
   onReport: (r: ReportReason) => void;
+  onReportAvatar: (r: ReportReason) => Promise<boolean>; // 글쓴이의 이모지·사진 신고. 성공하면 true → 펼친 칸 닫기
   onBlock: () => void;
   onAudience: (choice: ShareVisibility, teamId: string | null) => Promise<boolean>; // 성공하면 true → 펼친 칸 닫기
   onStopSharing: () => void;
@@ -124,6 +127,7 @@ export function FeedCard(p: {
 }) {
   const { post, index } = p;
   const { t, tx } = useI18n();
+  const { shownFor } = useAvatars();
   const [panel, setPanel] = useState<Panel>('none');
   const desc = describeGoal(post.goalType, post.details, t);
   const vis = fromServerVisibility(post.visibility);
@@ -143,6 +147,7 @@ export function FeedCard(p: {
   return (
     <CrayonBox tilt={index % 2 ? 0.5 : -0.5} shape={index} shadow={crayonPalette[index % crayonPalette.length]} style={s.card}>
       <View style={s.head}>
+        <UserAvatar userId={post.authorId} size={30} />
         <CText style={s.who} numberOfLines={1}>{post.isMine ? `⭐ ${who}` : who}</CText>
         <Pressable onPress={() => setPanel(panel === 'none' ? 'menu' : 'none')} accessibilityRole="button"
           accessibilityLabel={post.isMine ? t('더 보기') : t('더 보기 (신고·차단)')} accessibilityState={{ expanded: panel !== 'none' }}
@@ -166,6 +171,9 @@ export function FeedCard(p: {
           ) : (
             <View style={s.row}>
               <CButton small label={t('🚩 신고')} color={colors.yellow} onPress={() => setPanel('report')} disabled={p.busy} />
+              {shownFor(post.authorId) && (
+                <CButton small label={t('🚩 이모지·사진 신고')} color={colors.card} onPress={() => setPanel('avatar')} disabled={p.busy} />
+              )}
               <CButton small label={t('🚫 차단')} color={colors.card} disabled={p.busy}
                 onPress={() => { setPanel('none'); p.onBlock(); }} />
             </View>
@@ -174,6 +182,10 @@ export function FeedCard(p: {
       )}
       {panel === 'report' && !post.isMine && (
         <ReportReasons busy={p.busy} onSubmit={p.onReport} onCancel={() => setPanel('none')} />
+      )}
+      {panel === 'avatar' && !post.isMine && (
+        <ReportReasons busy={p.busy} onCancel={() => setPanel('none')}
+          onSubmit={(r) => { void p.onReportAvatar(r).then((ok) => { if (ok) setPanel('none'); }); }} />
       )}
       {panel === 'audience' && post.isMine && (
         <AudiencePanel post={post} busy={p.busy} onSave={saveAudience} onCancel={() => setPanel('none')} />

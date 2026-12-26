@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../auth/AuthProvider';
+import { useAvatars } from '../avatar/AvatarProvider';
 import { useDialog } from '../dialog';
 import { useI18n } from '../i18n/I18nProvider';
 import {
@@ -158,8 +159,9 @@ function TeamDetail({ team, notify, onChanged, onGone }: {
         const me = m.userId === auth.userId;
         const name = m.role === 'owner' ? `${m.nickname} · ${t('👑 팀장')}` : m.nickname;
         return (
-          <PersonRow key={m.userId} name={me ? `⭐ ${name}` : name} sub={m.instrument ? tx(m.instrument) : undefined} busy={busy === m.userId}
+          <PersonRow key={m.userId} avatarOf={m.userId} name={me ? `⭐ ${name}` : name} sub={m.instrument ? tx(m.instrument) : undefined} busy={busy === m.userId}
             onReport={me ? undefined : (r) => safety.report(m.userId, r)}
+            onReportAvatar={me ? undefined : (r) => safety.reportAvatar(m.userId, r)}
             onBlock={me ? undefined : () => safety.block(m.userId, m.nickname)}>
             {owner && !me && (
               <CButton small label={t('내보내기')} color={colors.card} disabled={busy === m.userId} onPress={() => confirmKick(m)} />
@@ -180,6 +182,7 @@ export function TeamsSheet({ visible, onClose }: { visible: boolean; onClose: ()
   const { t } = useI18n();
   const share = useShare();
   const { refresh } = share;
+  const { recheck } = useAvatars();
   const { showDialog, dialogView } = useDialog();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -233,6 +236,7 @@ export function TeamsSheet({ visible, onClose }: { visible: boolean; onClose: ()
       showDialog(t(m.msg, m.params));
       if (r.status === 'joined' || r.status === 'already') {
         setCode('');
+        recheck(true); // 이제 같은 팀 → '우리팀만'으로 해 둔 이모지·사진이 보이게 다시 물어봄
         await refresh();
         if (r.teamId) setOpenId(r.teamId);
       }

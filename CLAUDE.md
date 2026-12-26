@@ -19,7 +19,7 @@
 8. **비밀정보 보호**: 토큰·비밀번호·API 키를 코드나 깃 기록에 저장하지 말 것. `.env` 파일은 깃에 올리지 않기.
 
 ## 3. 완료 전 체크리스트
-- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인·번역·연습 기록·톤·보관함·나눔 테스트)
+- [ ] `node src/feedbackRule.test.ts && node src/goals.test.ts && node src/countIn.test.ts && node src/tuner.test.ts && node src/metronome.test.ts && node src/player.test.ts && node src/auth.test.ts && node src/i18n.test.ts && node src/practice.test.ts && node src/tone.test.ts && node src/library.test.ts && node src/sharing.test.ts && node src/avatar.test.ts` (규칙·저장·카운트인·튜너·메트로놈·플레이어·로그인·번역·연습 기록·톤·보관함·나눔·프로필 그림 테스트)
 - [ ] `bash supabase/tests/run.sh` (서버 SQL 테스트 — 리눅스 컨테이너에서. Postgres 없는 맥은 건너뜀)
 - [ ] `npx tsc --noEmit` (타입 검사)
 - [ ] `npx expo lint` (코드 검사)
@@ -37,6 +37,7 @@
 - **좋아요·싫어요 규칙**: 좋아요는 자유. 싫어요는 다른 사용자의 일일연습에 좋아요를 **전체 합산 10번** 누를 때마다 1번 가능. 내 것에는 못 누름. (`src/feedbackRule.ts`) 서버에서도 같은 규칙으로 검사해야 함.
 - **나이**: 나이 제한 없이 누구나 사용. 단, 회원가입(1.1 공유)은 만 14세 미만이면 법정대리인(부모님) 동의 필요 (개인정보 보호법 제22조의2)
 - **도장**: 비둘기 그림 + "peace" 글자만 (다른 글자 넣지 않기). 숨은 도장(그림만 바뀜, `src/stamps.ts`): 록스타 비둘기 1/30, 괴수 1/50, 벌꿀오소리 1/80, 황금 비둘기 1/300, 목표의 악기를 연주하는 비둘기 1/6, 밤 11시~새벽 4시 1/5 올빼미, 1/1 새해·설날·추석·10/31 핼러윈·12/25 산타 비둘기, **도장 50개마다 점점 강한 왕관 동물**(비둘기→독수리→늑대→곰→호랑이→사자→코끼리→용) (2026-12-23 결정). 받은 도장은 📖 도장 앨범에 모임. 도장 색은 설정에서 6가지(빨강·파랑·초록·보라·분홍·갈색) 중 고르고, 1/8로 고를 수 없는 비밀 색(검정·노랑·민트·은색)이 나옴. 실제 음악가·고지라의 이름과 모습은 쓰지 않기. 완료를 부르는 말은 "일일연습 완료!" (2026-12-21 "일일수련"에서 바꿈)
+- **프로필 이모지·사진**: 닉네임 옆에 이모지나 사진 하나. 보이는 범위는 **나만 / 우리팀만 / 모두** (처음엔 나만, "나만"은 폰에만 저장하고 서버에 안 보냄). 이모지는 정해진 100개에서 고름. 만 14세 미만은 이모지는 우리팀만까지, 사진은 나만 (2026-12-26 결정)
 - **내 비둘기**: 목표 화면의 키우는 비둘기. 연습한 날 1·3·10·30·100일에 자라고, 쉬어도 작아지거나 죽거나 슬퍼하지 않음. 3일 이상 만에 오면 "보고 싶었어요!" (2026-12-23 결정)
 - **Rig 기본 이펙터**: 노이즈 게이트, 컴프레서, 오토와우, 코러스, 딜레이(핑퐁·테이프), 리버브(스프링·홀·플레이트). 소리는 "내 톤"으로 저장하고 연습 목표에 연결할 수 있음 (2026-12-25 결정)
 - **플랫폼**: iPhone·iPad(Expo) + **Mac은 아이패드 앱을 그대로** Mac App Store에 (M1 이상 맥). Android·Windows는 스토어에 안 올리고 **GitHub Releases에 설치 파일**(APK·.exe)로 배포. Windows는 웹 빌드 → Tauri 포장 (2026-12-20 결정)

@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "練習の録音、チューナー、Rig(アンプの音)のためにマイクを使います。"
+    "NSMicrophoneUsageDescription": "練習の録音、チューナー、Rig(アンプの音)のためにマイクを使います。",
+    "NSPhotoLibraryUsageDescription": "ニックネームの横に表示する写真を選ぶときに、写真ライブラリを使います。",
+    "NSCameraUsageDescription": "このアプリはカメラで撮影しません。写真ライブラリから選んだ写真だけを使います。"
   },
   "android": {
     "app_name": "Practice&P's"

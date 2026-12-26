@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "The microphone is used to record your practice, for the tuner, and to play your instrument through the Rig (amp sounds)."
+    "NSMicrophoneUsageDescription": "The microphone is used to record your practice, for the tuner, and to play your instrument through the Rig (amp sounds).",
+    "NSPhotoLibraryUsageDescription": "Your photo library is used when you pick a photo to show next to your nickname.",
+    "NSCameraUsageDescription": "This app does not take photos. It only uses the photo you pick from your library."
   },
   "android": {
     "app_name": "Practice&P's"

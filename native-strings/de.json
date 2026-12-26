@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Das Mikrofon wird für Übungsaufnahmen, den Tuner und das Rig (Verstärker-Sounds) verwendet."
+    "NSMicrophoneUsageDescription": "Das Mikrofon wird für Übungsaufnahmen, den Tuner und das Rig (Verstärker-Sounds) verwendet.",
+    "NSPhotoLibraryUsageDescription": "Die Fotomediathek wird verwendet, wenn du ein Foto auswählst, das neben deinem Nickname erscheint.",
+    "NSCameraUsageDescription": "Diese App nimmt keine Fotos auf. Sie verwendet nur das Foto, das du aus deiner Mediathek auswählst."
   },
   "android": {
     "app_name": "Practice&P's"

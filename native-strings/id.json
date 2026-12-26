@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Mikrofon digunakan untuk merekam latihanmu, untuk tuner, dan untuk Rig (suara amplifier)."
+    "NSMicrophoneUsageDescription": "Mikrofon digunakan untuk merekam latihanmu, untuk tuner, dan untuk Rig (suara amplifier).",
+    "NSPhotoLibraryUsageDescription": "Pustaka foto dipakai saat kamu memilih foto untuk ditampilkan di sebelah nickname.",
+    "NSCameraUsageDescription": "Aplikasi ini tidak mengambil foto. Aplikasi hanya memakai foto yang kamu pilih dari pustaka."
   },
   "android": {
     "app_name": "Practice&P's"

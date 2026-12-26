@@ -32,15 +32,17 @@
 <tr><td>나이 확인 (만 14세 미만만)</td><td>만 14세 미만 여부와 "제한이 풀리는 날(태어난 달로 계산)". 태어난 해·달 자체는 저장하지 않지만, 이 날짜로 태어난 달을 알 수 있습니다. 만 14세 이상이면 날짜를 저장하지 않습니다.</td><td>보호자 동의 확인, 만 14세 미만 보호 장치("모두" 공개 제한 등)</td></tr>
 <tr><td>보호자 동의 (만 14세 미만만)</td><td>보호자 이메일(해시값과 가린 형태), 동의 시각·방법·버전. 인증번호를 보내려고 보호자 이메일로 잠깐 만드는 임시 로그인 계정(이메일 원문 포함)은 자녀가 가입을 마치면 바로, 쓰이지 않으면 1일 뒤 삭제합니다.</td><td>법정대리인 동의 확인, 동의 철회 요청 처리</td></tr>
 <tr><td>프로필</td><td>닉네임, 주 악기</td><td>다른 이용자에게 보여 줄 이름과 악기 표시</td></tr>
+<tr><td>프로필 이모지·사진 (고른 경우만)</td><td>닉네임 옆에 보이려고 고른 이모지 또는 사진(256×256 크기로 줄인 것), 보이는 범위(우리팀만 / 모두). <b>"나만"으로 두면 서버에 보내지 않고 기기에만 저장합니다.</b> 만 14세 미만의 사진은 "나만"만 되어 서버에 올라가지 않습니다.</td><td>고른 범위의 이용자에게 닉네임과 함께 보여 주기</td></tr>
 <tr><td>응원(공유)</td><td>공유하려고 올린 녹음(한 개에 15분·16MB까지, 목소리가 담길 수 있음), 목표 내용(제목·종류·상세·악기·연습 날짜·녹음 길이), 공개 범위(친구만 / 우리팀만 / 모두, 고른 팀)</td><td>고른 범위의 이용자와 연습을 공유하고 서로 응원하기</td></tr>
 <tr><td>친구·팀</td><td>친구 요청과 친구 관계, 팀 이름·팀원·팀장·초대 코드</td><td>친구·팀에게만 공유하기</td></tr>
 <tr><td>반응</td><td>좋아요·싫어요 (다른 이용자에게는 개수만 보이고, 누가 눌렀는지는 보이지 않습니다. 싫어요 개수는 글쓴이만 봅니다)</td><td>피드백, 좋아요·싫어요 규칙 적용</td></tr>
-<tr><td>신고·차단·정지</td><td>신고(신고 대상, 이유, 신고 당시 글 제목·닉네임, 처리 상태), 차단 목록, 이용 제한(기간·이유)</td><td>부적절한 콘텐츠 처리, 이용자 보호</td></tr>
+<tr><td>신고·차단·정지</td><td>신고(신고 대상, 이유, 신고 당시 글 제목·닉네임·프로필 이모지(사진이면 파일 이름), 처리 상태), 차단 목록, 이용 제한(기간·이유)</td><td>부적절한 콘텐츠 처리, 이용자 보호</td></tr>
 <tr><td>요청 횟수 기록</td><td>연습 올리기·반응·친구 요청·신고 같은 요청을 언제 했는지</td><td>너무 많은 요청과 부정 이용 막기</td></tr>
 <tr><td>자동 수집</td><td>로그인 시각, 접속 IP 주소 등 접속 기록</td><td>부정 이용 방지, 보안</td></tr>
 </table>
 <p><b>폰에만 저장되는 정보</b>: 연습 목표, 녹음 파일, 연습 기록, 튜너·메트로놈·Rig·언어 등 설정은 이용자의 기기에만 저장됩니다. 서버로 보내는 것은 공유하려고 이용자가 고른 녹음과 그 목표뿐이며, "나만" 범위의 목표는 서버에 올리지 않습니다. 폰의 파일 경로, 연습 시간, 완료 표시는 보내지 않습니다.</p>
 <p><b>마이크</b>: 연습 녹음, 튜너(음 높이 확인), Rig(악기 소리에 앰프·효과를 입혀 듣기)에만 사용합니다. 튜너가 듣는 소리와 녹음하지 않을 때 Rig로 들어온 소리는 저장하거나 보내지 않습니다. Rig 소리를 켜 두면 다른 앱을 보는 동안에도 마이크를 쓰며, Rig 소리를 끄면 멈춥니다.</p>
+<p><b>사진</b>: 닉네임 옆에 보일 사진을 고를 때만 사진 고르는 창을 열고, 이용자가 고른 한 장만 받습니다. 고른 사진은 작게 줄여 새로 저장하므로 사진에 담긴 찍은 장소·시각 같은 정보는 빠집니다. 사진 보관함 전체를 읽지 않고, 카메라는 쓰지 않습니다.</p>
 <p><b>광고·추적 없음</b>: 앱은 광고를 보여 주지 않고, 다른 회사의 앱·웹사이트에서의 활동을 추적하지 않으며, 개인정보를 판매하지 않습니다.</p>
 
 <h2>2. 보유 및 이용 기간</h2>
@@ -51,12 +53,13 @@
 <tr><td>보호자 동의 확인값(토큰)</td><td>30분 (해시값으로만 저장, 만료 후 하루 안에 자동 삭제)</td></tr>
 <tr><td>가입을 마치지 않은 계정</td><td>7일 (보호자 확인용 임시 계정은 1일. 자녀가 가입을 마치면 바로 삭제) — 만료 후 하루 안에 자동 삭제</td></tr>
 <tr><td>요청 횟수 기록</td><td>2일 (만료 후 하루 안에 자동 삭제)</td></tr>
-<tr><td>신고 기록</td><td>처리가 끝난 신고는 처리 1년 뒤 삭제. 신고된 사람이 탈퇴하면 계정과의 연결은 끊고 신고 당시 닉네임·글 제목과 신고 이유만 남겨, 탈퇴 1년 뒤 삭제 (둘 중 먼저 오는 때). 다만 탈퇴할 때 만 14세 미만이거나 보호자 동의가 철회된 회원은 닉네임도 바로 지웁니다. 글이 지워져도 남습니다.</td></tr>
+<tr><td>신고 기록</td><td>처리가 끝난 신고는 처리 1년 뒤 삭제. 신고된 사람이 탈퇴하면 계정과의 연결은 끊고 신고 당시 닉네임·글 제목과 신고 이유만 남겨, 탈퇴 1년 뒤 삭제 (둘 중 먼저 오는 때). 이모지·사진 신고는 글 제목 대신 신고 당시 이모지나 사진 파일 이름을 남깁니다(사진 자체는 남기지 않습니다). 다만 탈퇴할 때 만 14세 미만이거나 보호자 동의가 철회된 회원은 닉네임도 바로 지웁니다. 글이 지워져도 남습니다.</td></tr>
 <tr><td>로그인 기록 (이메일·IP 주소 포함)</td><td>Supabase 로그: 요금제별 로그 보관 기간(무료 1일, Pro 7일, Team 28일) 뒤 자동 삭제. 데이터베이스 안에 로그인 기록을 남기는 기능은 꺼 두며, 그래도 남은 기록은 90일 뒤(탈퇴한 계정의 것은 하루 안에) 자동 삭제</td></tr>
-<tr><td>그 밖의 회원 정보 (계정, 프로필, 나이 정보, 보호자 동의 기록, 올린 글, 반응, 친구·팀, 차단)</td><td>이용자가 지우거나 탈퇴할 때까지</td></tr>
+<tr><td>그 밖의 회원 정보 (계정, 프로필과 프로필 이모지·사진, 나이 정보, 보호자 동의 기록, 올린 글, 반응, 친구·팀, 차단)</td><td>이용자가 지우거나 탈퇴할 때까지</td></tr>
 </table>
 <ul>
 <li>탈퇴하면 계정과 위 정보를 바로 삭제하고, 앱이 서버에 올린 녹음 파일도 먼저 지웁니다. 지우지 못하고 남은 파일은 운영자가 7일 안에 삭제합니다. 올렸다가 내린 글의 녹음 파일도 같습니다.</li>
+<li>프로필 사진을 바꾸거나 지우거나 "나만"으로 바꾸면 앱이 서버의 예전 사진 파일을 바로 지웁니다. 지우지 못하고 남은 파일은 운영자가 7일 안에 삭제합니다.</li>
 <li>보호자가 동의를 철회하면 자녀의 응원 기능을 바로 멈추고(자녀가 그사이 만 14세가 지났어도 같습니다), 7일 안에 자녀의 계정과 녹음을 삭제합니다.</li>
 <li>Supabase의 접속 로그와 백업 사본은 Supabase의 보관 기간에 따라 자동으로 지워집니다.</li>
 <li>기간이 정해진 정보는 하루에 한 번 자동으로 정리하므로, 기간이 끝난 뒤 실제로 지워지기까지 최대 하루가 더 걸릴 수 있습니다.</li>
@@ -65,24 +68,24 @@
 
 <h2>3. 제3자 제공</h2>
 <p>이용자의 개인정보를 제3자에게 제공하지 않습니다. 법령에 따른 요청이 있는 경우는 예외입니다.</p>
-<p>응원 기능은 이용자가 고른 범위(친구만 / 우리팀만 / 모두)의 다른 이용자에게 닉네임·주 악기, 올린 녹음과 목표 내용, 좋아요 개수를 보여 주는 것입니다. 앱에는 녹음을 내려받는 기능이 없지만, <b>다른 이용자가 내가 올린 녹음을 다른 기기 등으로 녹음하는 것까지 막을 수는 없습니다.</b> 남에게 알리고 싶지 않은 내용은 올리지 말아 주세요.</p>
+<p>응원 기능은 이용자가 고른 범위(친구만 / 우리팀만 / 모두)의 다른 이용자에게 닉네임·주 악기, 올린 녹음과 목표 내용, 좋아요 개수를 보여 주는 것입니다. 프로필 이모지·사진은 따로 고른 범위(우리팀만 / 모두)의 이용자에게만 보입니다. 앱에는 녹음을 내려받는 기능이 없지만, <b>다른 이용자가 내가 올린 녹음을 다른 기기 등으로 녹음하거나 사진을 화면 캡처하는 것까지 막을 수는 없습니다.</b> 남에게 알리고 싶지 않은 내용은 올리지 말아 주세요.</p>
 
 <h2>4. 처리 위탁 및 국외 이전</h2>
 <p>앱 운영을 위해 아래 회사에 개인정보 처리를 맡기며, 이 과정에서 정보가 국외로 이전될 수 있습니다. 이전은 앱을 쓰는 동안 네트워크(HTTPS 암호화)로 이루어집니다.</p>
 <table>
 <tr><th>받는 곳 (국가)</th><th>이전 항목</th><th>목적</th><th>보유 기간</th></tr>
-<tr><td>Supabase, Inc. (미국 회사, 아시아 지역 서버)</td><td>이메일, 회원 고유번호, 닉네임, 주 악기, 접속 기록, 올린 녹음 파일과 목표 내용·공개 범위, 친구·팀, 좋아요·싫어요, 신고·차단·정지, 제한이 풀리는 날, 보호자 이메일(해시값·가린 형태)과 동의 기록, 요청 횟수 기록</td><td>회원 정보·녹음 저장, 로그인, 응원(공유) 기능 운영</td><td>위 2번의 기간 (접속 기록은 Supabase 요금제별 로그 보관 기간)</td></tr>
+<tr><td>Supabase, Inc. (미국 회사, 아시아 지역 서버)</td><td>이메일, 회원 고유번호, 닉네임, 주 악기, 프로필 이모지·사진과 보이는 범위("나만"은 제외), 접속 기록, 올린 녹음 파일과 목표 내용·공개 범위, 친구·팀, 좋아요·싫어요, 신고·차단·정지, 제한이 풀리는 날, 보호자 이메일(해시값·가린 형태)과 동의 기록, 요청 횟수 기록</td><td>회원 정보·녹음 저장, 로그인, 응원(공유) 기능 운영</td><td>위 2번의 기간 (접속 기록은 Supabase 요금제별 로그 보관 기간)</td></tr>
 <tr><td>Google LLC (미국) — Gmail</td><td>이메일 주소(보호자 이메일 포함), 인증번호</td><td>로그인·보호자 확인 인증번호 메일 발송</td><td>Google 정책에 따름</td></tr>
 </table>
 <p>운영자에게 가는 새 신고 알림에는 "새 신고가 있다"는 것과 신고 이유만 담고, 글 제목·닉네임·이메일 같은 개인정보는 담지 않습니다.</p>
 <p>국외 이전을 원하지 않으시면 회원가입을 하지 않고도 연습 목표·튜너·메트로놈·플레이어 기능을 쓸 수 있습니다. 다만 로그인·응원 기능은 쓸 수 없습니다.</p>
 
 <h2>5. 파기 절차 및 방법</h2>
-<p>보유 기간이 끝나거나 회원이 탈퇴하면 전자 파일 형태의 정보를 다시 살릴 수 없는 방법으로 삭제합니다. 기간이 정해진 정보(위 2번 표)는 매일 자동으로 정리합니다. 저장소에 남은 녹음 파일(올리다 만 글, 지우지 못한 파일)은 운영자가 확인해 삭제합니다.</p>
+<p>보유 기간이 끝나거나 회원이 탈퇴하면 전자 파일 형태의 정보를 다시 살릴 수 없는 방법으로 삭제합니다. 기간이 정해진 정보(위 2번 표)는 매일 자동으로 정리합니다. 저장소에 남은 녹음·사진 파일(올리다 만 글, 지우지 못한 파일)은 운영자가 확인해 삭제합니다.</p>
 
 <h2>6. 이용자와 법정대리인의 권리</h2>
 <ul>
-<li>열람·정정: 앱의 👤 내 계정에서 프로필을 보고 고칠 수 있습니다.</li>
+<li>열람·정정: 앱의 👤 내 계정에서 프로필을 보고 고칠 수 있습니다. 프로필 이모지·사진을 바꾸거나 지우고, 보이는 범위도 바꿀 수 있습니다.</li>
 <li>올린 글: 📒 목표 카드나 📣 응원 탭에서 공개 범위를 바꾸거나 "응원 그만받기"로 내릴(삭제) 수 있습니다. 친구·팀·차단도 앱에서 직접 관리할 수 있습니다.</li>
 <li>삭제(탈퇴): 앱의 👤 내 계정 → 회원 탈퇴에서 언제든지 직접 할 수 있습니다. 응원 준비 중 어느 단계에서도, 이용이 제한된 중에도 할 수 있습니다.</li>
 <li><b>보호자(법정대리인)</b>: 만 14세 미만 자녀의 정보를 열람·정정·삭제·처리 정지하도록 요청하거나, 동의를 철회할 수 있습니다. 동의에 쓴 보호자 이메일로 아래 문의 이메일에 보내 주세요. 자세한 절차는 <a href="guardian.html">보호자 동의 안내</a>에 있습니다.</li>
@@ -94,7 +97,7 @@
 <ol>
 <li>보호자가 같은 폰에서 동의 내용을 읽고, 보호자 이메일로 받은 인증번호로 확인한 뒤 동의합니다. <b>동의 전에는 자녀의 정보를 서버로 보내지 않습니다.</b></li>
 <li>동의 뒤 30분 안에 자녀가 자기 이메일(보호자 이메일과 다른 주소)로 가입합니다.</li>
-<li>만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 공유할 수 있습니다. 어른이 만 14세 미만에게 먼저 친구 요청을 보낼 수 없습니다.</li>
+<li>만 14세 미만은 "모두" 공개를 쓸 수 없고 친구·팀에게만 공유할 수 있습니다. 어른이 만 14세 미만에게 먼저 친구 요청을 보낼 수 없습니다. 프로필 이모지는 "나만"이나 "우리팀만"으로 보일 수 있고, 프로필 사진은 기기에만 저장되며 서버에 올릴 수 없습니다.</li>
 <li>보호자가 이메일로 동의를 철회하면 자녀의 응원 기능을 바로 멈추고(자녀가 그사이 만 14세가 지났어도 같습니다), 7일 안에 자녀의 계정과 녹음을 삭제합니다.</li>
 </ol>
 <p>나이를 잘못 고른 경우에는 문의 이메일로 알려 주세요. 동의 없이 만 14세 미만 아동의 정보가 수집된 것을 알게 되면 즉시 삭제합니다. 자세한 내용은 <a href="guardian.html">보호자 동의 안내</a>를 봐 주세요.</p>
@@ -103,7 +106,7 @@
 <ul>
 <li>모든 통신은 HTTPS로 암호화합니다.</li>
 <li>비밀번호를 쓰지 않고, 한 번만 쓰는 이메일 인증번호로 로그인합니다.</li>
-<li>녹음 파일은 <b>비공개 저장소</b>에 두고, 볼 수 있는 이용자에게만 <b>시간이 지나면 끊기는 임시 주소</b>(보통 30분, 긴 녹음은 최대 1시간)로 재생하게 합니다. 숨겨진 글은 그 순간부터 임시 주소를 새로 내주지 않고, 이미 나간 임시 주소도 시간이 지나면 끊깁니다(보통 30분, 최대 1시간). 검토 뒤 글을 지우거나 보호자가 동의를 철회하면 운영자가 저장소의 파일도 지워, 이미 나간 임시 주소로도 더 이상 재생되지 않게 합니다. 다만 이미 녹음을 받은 이용자가 따로 복사해 둔 것까지 지울 수는 없습니다.</li>
+<li>녹음 파일은 <b>비공개 저장소</b>에 두고, 볼 수 있는 이용자에게만 <b>시간이 지나면 끊기는 임시 주소</b>(보통 30분, 긴 녹음은 최대 1시간)로 재생하게 합니다. 숨겨진 글은 그 순간부터 임시 주소를 새로 내주지 않고, 이미 나간 임시 주소도 시간이 지나면 끊깁니다(보통 30분, 최대 1시간). 검토 뒤 글을 지우거나 보호자가 동의를 철회하면 운영자가 저장소의 파일도 지워, 이미 나간 임시 주소로도 더 이상 재생되지 않게 합니다. 다만 이미 녹음을 받은 이용자가 따로 복사해 둔 것까지 지울 수는 없습니다. 프로필 사진도 비공개 저장소에 두고, 볼 수 있는 이용자에게만 시간이 지나면 끊기는 임시 주소로 보여 줍니다.</li>
 <li>서버의 접근 규칙(RLS)과 서버 함수로 본인의 정보만 만들고 고칠 수 있게 하고, 올린 글은 고른 범위의 이용자만 볼 수 있게 막아 둡니다.</li>
 <li>보호자 동의 기록에는 보호자 이메일 원문 대신 해시값과 가린 형태만 남기고, 보호자 동의 확인값도 해시값으로만 저장합니다.</li>
 </ul>
@@ -117,7 +120,7 @@
 
 <h2>10. 방침의 변경</h2>
 <p>이 방침이 바뀌면 앱 또는 이 페이지에서 시행 7일 전에 알려 드립니다.</p>
-<p><b>이번에 바뀐 점</b>: 응원(연습 녹음 공유) 기능이 생기면서 올린 녹음·목표, 친구·팀, 좋아요·싫어요, 신고·차단, 만 14세 미만의 나이 정보와 보호자 동의 기록을 처리하는 내용과 보관 기간을 더했습니다.</p>
+<p><b>이번에 바뀐 점</b>: 응원(연습 녹음 공유) 기능이 생기면서 올린 녹음·목표, 프로필 이모지·사진, 친구·팀, 좋아요·싫어요, 신고·차단, 만 14세 미만의 나이 정보와 보호자 동의 기록을 처리하는 내용과 보관 기간을 더했습니다.</p>
 <p>시행일: [1.1 출시일 — 출시 7일 전에 날짜 적기]<br>
 시행일 전까지는 <a href="privacy-1.0.html">이전 방침</a>이 적용됩니다.</p>
 </section>
@@ -136,15 +139,17 @@
 <tr><td>Age check (under 14 only)</td><td>Whether you are under 14, and the date restrictions lift (calculated from your birth month). We do not store your birth year and month themselves, but your birth month can be worked out from this date. If you are 14 or older, no date is stored.</td><td>Confirming guardian consent, protections for children (such as no "Everyone" sharing)</td></tr>
 <tr><td>Guardian consent (under 14 only)</td><td>Guardian's email (as a hash and in masked form), when, how and which version of consent was given. The temporary log-in account briefly created with the guardian's email to send the code (it contains the full email) is deleted as soon as the child finishes signing up, or after 1 day if unused.</td><td>Confirming legal guardian consent, handling withdrawal requests</td></tr>
 <tr><td>Profile</td><td>Nickname, main instrument</td><td>Shown to other users</td></tr>
+<tr><td>Profile emoji or photo (only if you pick one)</td><td>The emoji or photo you pick to show next to your nickname (photos are reduced to 256×256), and who can see it (My team only / Everyone). <b>If you choose "Only me", it is not sent to the server and stays on your device.</b> Photos of children under 14 can only be "Only me", so they are never uploaded.</td><td>Shown with your nickname to the people you choose</td></tr>
 <tr><td>Sharing</td><td>Recordings you choose to share (up to 15 minutes and 16 MB each; they may contain your voice), goal details (title, type, details, instrument, practice date, length), audience (Friends only / My team only / Everyone, and the chosen team)</td><td>Share your practice with the people you choose and encourage each other</td></tr>
 <tr><td>Friends and teams</td><td>Friend requests and friendships; team name, members, leader and invite code</td><td>Sharing with friends or teams only</td></tr>
 <tr><td>Reactions</td><td>Likes and dislikes (others only see counts, never who reacted; only the author sees the dislike count)</td><td>Feedback, applying the like/dislike rule</td></tr>
-<tr><td>Reports, blocks, suspensions</td><td>Reports (target, reason, the post title and nickname at the time of the report, status), block list, restrictions (period and reason)</td><td>Handling objectionable content, protecting users</td></tr>
+<tr><td>Reports, blocks, suspensions</td><td>Reports (target, reason, the post title, nickname and profile emoji (or photo file name) at the time of the report, status), block list, restrictions (period and reason)</td><td>Handling objectionable content, protecting users</td></tr>
 <tr><td>Request counts</td><td>When you made requests such as sharing, reacting, friend requests and reports</td><td>Preventing too many requests and abuse</td></tr>
 <tr><td>Collected automatically</td><td>Log-in time, IP address and similar access logs</td><td>Security and abuse prevention</td></tr>
 </table>
 <p><b>Stored only on your device</b>: practice goals, recordings, practice log, and tuner / metronome / Rig / language settings stay on your device. Only the recordings you choose to share, with their goals, are sent to the server; goals set to "Only me" are never uploaded. File paths on your phone, practice time and completion marks are not sent.</p>
 <p><b>Microphone</b>: used only to record your practice, for the tuner, and for the Rig (hearing your instrument through amps and effects). Sound heard by the tuner, or by the Rig while you are not recording, is never stored or sent. While the Rig sound is on, it keeps using the microphone even when you are in another app; it stops when you turn the Rig sound off.</p>
+<p><b>Photos</b>: the photo picker opens only when you pick a photo to show next to your nickname, and the app receives only the one photo you pick. The photo is made smaller and saved again, which removes information inside it such as where and when it was taken. The app does not read your whole photo library and does not use the camera.</p>
 <p><b>No ads, no tracking</b>: the app shows no ads, does not track you across other companies' apps or websites, and never sells your data.</p>
 
 <h2>2. Retention</h2>
@@ -155,12 +160,13 @@
 <tr><td>Guardian consent pass (token)</td><td>30 minutes (stored only as a hash; deleted automatically within a day after it expires)</td></tr>
 <tr><td>Accounts that never finished signing up</td><td>7 days (temporary guardian log-ins: 1 day, or deleted as soon as the child finishes signing up), deleted automatically within a day after that</td></tr>
 <tr><td>Request counts</td><td>2 days (deleted automatically within a day after that)</td></tr>
-<tr><td>Reports</td><td>Closed reports are deleted 1 year after they are resolved. If the reported user deletes their account, the link to the account is removed and only the nickname and post title at the time of the report and the reason are kept, and the report is deleted 1 year after the account deletion (whichever comes first). If the user is under 14 when the account is deleted, or their guardian's consent has been withdrawn, the nickname is erased right away too. Reports are kept even if the post is deleted.</td></tr>
+<tr><td>Reports</td><td>Closed reports are deleted 1 year after they are resolved. If the reported user deletes their account, the link to the account is removed and only the nickname and post title at the time of the report and the reason are kept, and the report is deleted 1 year after the account deletion (whichever comes first). Reports about a profile emoji or photo keep the emoji or the photo's file name instead of a post title (never the photo itself). If the user is under 14 when the account is deleted, or their guardian's consent has been withdrawn, the nickname is erased right away too. Reports are kept even if the post is deleted.</td></tr>
 <tr><td>Log-in logs (including email and IP address)</td><td>Supabase logs: deleted automatically after Supabase's log retention period for our plan (Free 1 day, Pro 7 days, Team 28 days). Writing log-in logs into the database is turned off; any such records left are deleted automatically after 90 days (within a day for deleted accounts)</td></tr>
-<tr><td>Other account data (account, profile, age data, guardian consent record, shared posts, reactions, friends and teams, blocks)</td><td>Until you delete it or your account</td></tr>
+<tr><td>Other account data (account, profile, profile emoji or photo, age data, guardian consent record, shared posts, reactions, friends and teams, blocks)</td><td>Until you delete it or your account</td></tr>
 </table>
 <ul>
 <li>When you delete your account, we delete it and the data above right away, and the app first deletes the recordings you uploaded. Any file left behind is deleted by the operator within 7 days. The same applies to recordings of posts you stop sharing.</li>
+<li>When you change or remove your profile photo, or set it to "Only me", the app deletes the old photo file from the server right away. Any file left behind is deleted by the operator within 7 days.</li>
 <li>If a guardian withdraws consent, we stop the child's sharing right away (even if the child has turned 14 since) and delete the child's account and recordings within 7 days.</li>
 <li>Supabase's access logs and backups are removed automatically according to Supabase's retention periods.</li>
 <li>Data with a fixed period is cleaned up automatically once a day, so actual deletion can take up to one more day after the period ends.</li>
@@ -169,24 +175,24 @@
 
 <h2>3. Sharing with third parties</h2>
 <p>We do not provide your personal data to third parties, except where required by law.</p>
-<p>Sharing means showing your nickname and main instrument, your shared recording and goal details, and your like count to other users in the audience you choose (Friends only / My team only / Everyone). The app has no download button, but <b>we cannot stop other users from recording what you share, for example with another device.</b> Please don't share anything you want to keep private.</p>
+<p>Sharing means showing your nickname and main instrument, your shared recording and goal details, and your like count to other users in the audience you choose (Friends only / My team only / Everyone). Your profile emoji or photo is shown only to the audience you choose for it (My team only / Everyone). The app has no download button, but <b>we cannot stop other users from recording what you share, for example with another device, or from taking a screenshot of your photo.</b> Please don't share anything you want to keep private.</p>
 
 <h2>4. Service providers and international transfer</h2>
 <p>Data is transferred over the network (HTTPS encryption) while you use the app.</p>
 <table>
 <tr><th>Recipient (country)</th><th>Data</th><th>Purpose</th><th>Retention</th></tr>
-<tr><td>Supabase, Inc. (US company; servers in the Asia region)</td><td>Email, user ID, nickname, main instrument, access logs, shared recording files with goal details and audience, friends and teams, likes and dislikes, reports, blocks and suspensions, the date restrictions end, guardian email (hash and masked form) and consent record, request counts</td><td>Storing accounts and recordings, log-in, running Sharing</td><td>As in section 2 (access logs: Supabase's log retention period for our plan)</td></tr>
+<tr><td>Supabase, Inc. (US company; servers in the Asia region)</td><td>Email, user ID, nickname, main instrument, profile emoji or photo and who can see it (not "Only me"), access logs, shared recording files with goal details and audience, friends and teams, likes and dislikes, reports, blocks and suspensions, the date restrictions end, guardian email (hash and masked form) and consent record, request counts</td><td>Storing accounts and recordings, log-in, running Sharing</td><td>As in section 2 (access logs: Supabase's log retention period for our plan)</td></tr>
 <tr><td>Google LLC (USA) — Gmail</td><td>Email address (including guardians' emails), verification code</td><td>Sending log-in and guardian verification codes</td><td>Per Google's policy</td></tr>
 </table>
 <p>New-report alerts sent to the operator only say that a new report arrived and its reason; they contain no personal data such as post titles, nicknames or emails.</p>
 <p>You can use goals, tuner, metronome and player without an account.</p>
 
 <h2>5. How we destroy data</h2>
-<p>When a retention period ends or you delete your account, we delete electronic data in a way that cannot be recovered. Data with a fixed period (the table in section 2) is cleaned up automatically every day. Recording files left in storage (from unfinished uploads, or files that could not be deleted) are checked and deleted by the operator.</p>
+<p>When a retention period ends or you delete your account, we delete electronic data in a way that cannot be recovered. Data with a fixed period (the table in section 2) is cleaned up automatically every day. Recording and photo files left in storage (from unfinished uploads, or files that could not be deleted) are checked and deleted by the operator.</p>
 
 <h2>6. Your rights and your guardian's rights</h2>
 <ul>
-<li>View and edit your profile in 👤 My account.</li>
+<li>View and edit your profile in 👤 My account. You can also change or remove your profile emoji or photo and choose who sees it.</li>
 <li>Change the audience of a shared post or stop sharing it from the 📒 goal card or the 📣 Cheers tab. Friends, teams and blocks are managed in the app too.</li>
 <li>Delete your account any time in 👤 My account → Delete account, at any step of Sharing setup and even while restricted.</li>
 <li><b>Guardians</b> of children under 14 can ask us to show, correct, delete or stop processing their child's data, or withdraw consent, by emailing us from the guardian email used for consent. See the <a href="guardian.html">Guardian Consent</a> page.</li>
@@ -198,7 +204,7 @@
 <ol>
 <li>On the same phone, the guardian reads the consent text, confirms with a code sent to the guardian's email, and consents. <b>Nothing about the child is sent to the server before consent.</b></li>
 <li>Within 30 minutes, the child signs up with their own email (different from the guardian's).</li>
-<li>Children under 14 cannot share with "Everyone", only with friends or teams. Adults cannot send a friend request to a child under 14 first.</li>
+<li>Children under 14 cannot share with "Everyone", only with friends or teams. Adults cannot send a friend request to a child under 14 first. Their profile emoji can be shown to "Only me" or "My team only", and their profile photo stays on the device and cannot be uploaded.</li>
 <li>If the guardian withdraws consent by email, we stop the child's sharing right away (even if the child has turned 14 since) and delete the child's account and recordings within 7 days.</li>
 </ol>
 <p>If you entered the wrong age, please email us. If we learn that we have collected data from a child under 14 without consent, we delete it promptly. See the <a href="guardian.html">Guardian Consent</a> page for details.</p>
@@ -206,7 +212,7 @@
 <h2>8. Security</h2>
 <ul>
 <li>All traffic is encrypted with HTTPS. There are no passwords; you log in with one-time email codes.</li>
-<li>Recordings are kept in <b>private storage</b> and played only through <b>temporary links that expire</b> (usually after 30 minutes, up to 1 hour for long recordings), given only to users allowed to hear them. Once a post is hidden, no new links are given out, and links already given out expire on their own (usually within 30 minutes, at most 1 hour). When a post is deleted after review or a guardian withdraws consent, the operator also deletes the file from storage, so links already given out stop working too. We cannot delete copies that a user who already received a recording has made separately.</li>
+<li>Recordings are kept in <b>private storage</b> and played only through <b>temporary links that expire</b> (usually after 30 minutes, up to 1 hour for long recordings), given only to users allowed to hear them. Once a post is hidden, no new links are given out, and links already given out expire on their own (usually within 30 minutes, at most 1 hour). When a post is deleted after review or a guardian withdraws consent, the operator also deletes the file from storage, so links already given out stop working too. We cannot delete copies that a user who already received a recording has made separately. Profile photos are also kept in private storage and shown only through temporary links that expire, given only to users allowed to see them.</li>
 <li>Server access rules (RLS) and server functions only let you create and change your own data, and only the audience you chose can see your shared posts.</li>
 <li>Guardian consent records keep only a hash and a masked form of the guardian's email, never the full address, and guardian consent passes are stored only as hashes.</li>
 </ul>

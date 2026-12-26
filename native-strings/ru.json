@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Микрофон нужен для записи занятий, для тюнера и для игры через Rig (звук усилителя)."
+    "NSMicrophoneUsageDescription": "Микрофон нужен для записи занятий, для тюнера и для игры через Rig (звук усилителя).",
+    "NSPhotoLibraryUsageDescription": "Медиатека используется, когда ты выбираешь фото, которое будет рядом с ником.",
+    "NSCameraUsageDescription": "Приложение не снимает фото. Оно использует только то фото, которое ты выбираешь в медиатеке."
   },
   "android": {
     "app_name": "Practice&P's"

@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "De microfoon wordt gebruikt om je oefening op te nemen, voor de stemmer en voor de Rig (versterkergeluiden)."
+    "NSMicrophoneUsageDescription": "De microfoon wordt gebruikt om je oefening op te nemen, voor de stemmer en voor de Rig (versterkergeluiden).",
+    "NSPhotoLibraryUsageDescription": "De fotobibliotheek wordt gebruikt als je een foto kiest die naast je bijnaam komt.",
+    "NSCameraUsageDescription": "Deze app maakt geen foto's. De app gebruikt alleen de foto die je uit je bibliotheek kiest."
   },
   "android": {
     "app_name": "Practice&P's"

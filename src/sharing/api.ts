@@ -5,6 +5,7 @@
 import { supabase } from '../auth/supabase';
 import type { Reaction, ReactionStats } from '../feedbackRule';
 import type { Goal } from '../goals';
+import { AVATAR_BUCKET } from '../avatar/avatar';
 import { dayKey } from '../practice';
 import { FRIEND_RESULTS, isFileGone, JOIN_STATUSES, noteServerError, withTimeout, type FriendResult, type JoinStatus } from './errors';
 import { createWithCleanup, finishedAnyway, type FoundPost } from './goalPost';
@@ -16,16 +17,16 @@ import {
 } from './rules';
 import { readRecording } from './upload';
 
-function need() {
+export function need() {
   if (!supabase) throw new Error('서버가 연결되지 않았어요');
   return supabase;
 }
 
 /** 서버가 약속과 다른 모양을 돌려줌 (화면에는 "문제가 생겼어요") */
-const badResponse = () => new Error('bad_response');
+export const badResponse = () => new Error('bad_response');
 
 /** 서버 함수 부르기 (15초 제한). 'app_outdated' 를 들으면 기억해 둠 (앱 업데이트 안내) */
-async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown> {
+export async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown> {
   const client = need();
   return withTimeout(RPC_TIMEOUT_MS, async (signal) => {
     const { data, error } = await client.rpc(fn, args).abortSignal(signal);
@@ -38,7 +39,7 @@ async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown>
 }
 
 /** table(...)을 돌려주는 서버 함수의 결과 줄들 */
-async function rpcRows(fn: string, args?: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+export async function rpcRows(fn: string, args?: Record<string, unknown>): Promise<Record<string, unknown>[]> {
   const data = await rpc(fn, args);
   if (!Array.isArray(data)) throw badResponse();
   return data.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null);
@@ -53,7 +54,7 @@ async function rpcFirst(fn: string, args?: Record<string, unknown>): Promise<Rec
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+export const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 const isAlreadyThere = (e: unknown): boolean => {
   const x = (typeof e === 'object' && e !== null ? e : {}) as { status?: unknown; statusCode?: unknown; message?: unknown };
   const m = typeof x.message === 'string' ? x.message : '';
@@ -172,10 +173,10 @@ export async function deletePost(postId: string): Promise<void> {
   await removeFiles([path]).catch(() => {});
 }
 
-async function removeFiles(paths: string[]): Promise<number> {
+async function removeFiles(paths: string[], bucket: string = BUCKET): Promise<number> {
   const client = need();
   if (paths.length === 0) return 0;
-  const { data, error } = await withTimeout(RPC_TIMEOUT_MS, () => client.storage.from(BUCKET).remove(paths));
+  const { data, error } = await withTimeout(RPC_TIMEOUT_MS, () => client.storage.from(bucket).remove(paths));
   if (error) throw error;
   return data?.length ?? 0;
 }
@@ -188,21 +189,29 @@ export async function cleanupMyFiles(): Promise<number> {
   return removeFiles(names);
 }
 
-/** 탈퇴 전에: 내 폴더의 녹음 파일을 전부 지움. 지우면 목록이 줄어서 offset 은 늘 0, 최대 50번 */
-export async function removeAllMyFiles(): Promise<void> {
+/** 저장소의 내 폴더 비우기 (keep 파일만 남김). 지우면 목록이 줄어서 offset 은 늘 0, 최대 50번 */
+export async function emptyMyFolder(bucket: string, userId: string, keep: string | null = null): Promise<void> {
   const client = need();
-  const { data: auth } = await client.auth.getSession();
-  const userId = auth.session?.user.id;
-  if (!userId) return;
   for (let i = 0; i < 50; i++) {
     const { data, error } = await withTimeout(RPC_TIMEOUT_MS, (signal) =>
-      client.storage.from(BUCKET).list(userId, { limit: 100, offset: 0 }, { signal }));
+      client.storage.from(bucket).list(userId, { limit: 100, offset: 0 }, { signal }));
     if (error) throw error;
-    const paths = (data ?? []).map((f) => f.name).filter((n) => typeof n === 'string' && n.length > 0).map((n) => `${userId}/${n}`);
+    const paths = (data ?? []).map((f) => f.name).filter((n) => typeof n === 'string' && n.length > 0).map((n) => `${userId}/${n}`)
+      .filter((path) => path !== keep);
     if (paths.length === 0) return;
     // 하나도 못 지웠으면(권한 등) 같은 목록이 계속 나오니 멈춤
-    if ((await removeFiles(paths)) === 0) return;
+    if ((await removeFiles(paths, bucket)) === 0) return;
   }
+}
+
+/** 탈퇴 전에: 내 녹음 파일과 프로필 사진을 전부 지움 (한쪽이 실패해도 다른 쪽은 지움) */
+export async function removeAllMyFiles(): Promise<void> {
+  const { data: auth } = await need().auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) return;
+  const done = await Promise.allSettled([BUCKET, AVATAR_BUCKET].map((bucket) => emptyMyFolder(bucket, userId)));
+  const failed = done.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 // ── 피드 ──────────────────────────────────────────────────

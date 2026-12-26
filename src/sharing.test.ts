@@ -666,7 +666,7 @@ assert.equal(CONSENT_VERSION, 'guardian-1');
   const a8 = doc.split('\n').find((l) => l.startsWith('`not_signed_in,'));
   assert.ok(a8, 'SHARING.md §A.8 줄을 찾을 수 있어야 해요');
   assert.deepEqual(a8!.slice(1, a8!.indexOf('`', 1)).split(',').map((s) => s.trim()), [...SERVER_ERROR_CODES]);
-  assert.equal(SERVER_ERROR_CODES.length, 29);
+  assert.equal(SERVER_ERROR_CODES.length, 30);
 
   // 씨앗 값과 한도
   const seed = (k: string) => new RegExp(`'${k}'\\s*,\\s*'([^']*)'`).exec(sql)?.[1];

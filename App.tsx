@@ -16,6 +16,7 @@ import { loadSetting, saveSetting, TOOL_KEYS } from './src/storage';
 import { colors, MAX_CONTENT_WIDTH } from './src/theme';
 import { AuthProvider } from './src/auth/AuthProvider';
 import { ShareProvider, useShare } from './src/sharing/ShareProvider';
+import { AvatarProvider } from './src/avatar/AvatarProvider';
 import { SHARING_ENABLED } from './src/features';
 import { LibraryProvider } from './src/library/LibraryProvider';
 import { RigProvider, useRig } from './src/tone/RigProvider';
@@ -75,6 +76,7 @@ function Main() {
     <AuthProvider>
     {/* 1.1 나눔 상태: 항상 붙어 있지만 나눔 스위치가 꺼져 있으면 아무 일도 안 함 */}
     <ShareProvider>
+    <AvatarProvider>
     <LibraryProvider>
     {/* 🎸 Rig 엔진: 창을 닫거나 탭을 바꿔도 소리가 계속 나게 맨 위에 둠 */}
     <RigProvider>
@@ -97,6 +99,7 @@ function Main() {
     </ImageBackground>
     </RigProvider>
     </LibraryProvider>
+    </AvatarProvider>
     </ShareProvider>
     </AuthProvider>
   );

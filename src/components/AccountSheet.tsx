@@ -7,7 +7,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../auth/AuthProvider';
 import { useDialog } from '../dialog';
 import { SHARING_ENABLED } from '../features';
+import { CONTACT_EMAIL } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
+import { useAvatars } from '../avatar/AvatarProvider';
+import { AvatarPic } from './Avatar';
+import { audienceName, AvatarEditor } from './AvatarEditor';
 import { CButton, CrayonBox, CText } from './crayon';
 import { colors } from '../theme';
 import { Sheet } from './Sheet';
@@ -58,12 +62,28 @@ function MyInfo({ notify, onEdit }: { notify: Notify; onEdit: () => void }) {
   const auth = useAuth();
   const share = useShare();
   const { t, tx } = useI18n();
+  const { mine, shownFor } = useAvatars();
+  const [picking, setPicking] = useState(false); // 이모지·사진 고르는 칸을 펼침
   // 만 14세 미만이면 누가 동의했는지(가린 이메일) 보여 줌
   const guardian = SHARING_ENABLED && share.status?.minor ? share.status.guardianEmailMasked : null;
 
   return (
     <View>
-      <CText bold style={s.h2}>🎸 {auth.profile?.nickname}</CText>
+      <View style={s.who}>
+        {SHARING_ENABLED && auth.userId && <AvatarPic shown={shownFor(auth.userId)} size={56} />}
+        <View style={s.whoText}>
+          <CText bold style={s.h2}>{SHARING_ENABLED ? '' : '🎸 '}{auth.profile?.nickname}</CText>
+          {mine && <CText style={s.small}>{t('이모지·사진')}: {audienceName(mine.audience, t)}</CText>}
+        </View>
+      </View>
+      {mine?.hidden && <CText style={s.p}>{t('🙈 내 이모지·사진은 지금 다른 사람에게 숨겨져 있어요. 문의: {email}', { email: CONTACT_EMAIL })}</CText>}
+      {SHARING_ENABLED && (picking
+        ? <AvatarEditor notify={notify} onDone={() => setPicking(false)} />
+        : (
+          <View style={[s.row, s.pick]}>
+            <CButton small label={t('😀 이모지·사진 고르기')} onPress={() => setPicking(true)} color={colors.sky} />
+          </View>
+        ))}
       <CText style={s.p}>{t('주 악기')}: {tx(auth.profile?.instrument ?? '')}{'\n'}{t('이메일')}: {auth.email}</CText>
       {!!guardian && <CText style={s.p}>{t('보호자 동의: {email}', { email: guardian })}</CText>}
       <View style={[s.row, { marginBottom: 10 }]}>
@@ -75,7 +95,11 @@ function MyInfo({ notify, onEdit }: { notify: Notify; onEdit: () => void }) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 23, marginBottom: 6 },
+  h2: { fontSize: 23 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  whoText: { flex: 1 },
+  small: { fontSize: 16, color: colors.inkSoft },
+  pick: { marginTop: 0, marginBottom: 12 },
   p: { fontSize: 18, lineHeight: 23, color: colors.inkSoft, marginBottom: 10 },
   note: { fontSize: 16, lineHeight: 20, color: colors.inkSoft, marginBottom: 14 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

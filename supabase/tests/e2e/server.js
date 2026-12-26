@@ -196,6 +196,15 @@ async function startServer({ db = 'e2e', apiPort = 47800, webPort = 47801, web =
   // ── storage/v1
   async function storage(req, url, raw, w, res) {
     const p = decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length)); const m = req.method; const json = () => (raw.length ? JSON.parse(raw) : {});
+    if (m === 'POST' && /^sign\/[^/]+$/.test(p)) { // 여러 개 한 번에 (createSignedUrls): 못 보는 것은 error 로
+      const bucket = p.slice(5); const { paths, expiresIn } = json(); const out = [];
+      for (const name of paths) {
+        const ok = (await asRole(w, (c) => c.query('select storage_mock.can_sign($1, $2)', [bucket, name]))).rows[0][0] === 't';
+        out.push(ok ? { path: name, error: null, signedURL: `/object/sign/${bucket}/${encodeURI(name)}?token=${signJwt({ url: `${bucket}/${name}`, iat: now(), exp: now() + Number(expiresIn) })}` }
+          : { path: name, error: 'Either the object does not exist or you do not have access to it', signedURL: null });
+      }
+      return out;
+    }
     if (m === 'POST' && p.startsWith('sign/')) {
       const [, bucket, name] = /^sign\/([^/]+)\/(.+)$/.exec(p);
       const ok = await asRole(w, (c) => c.query('select storage_mock.can_sign($1, $2)', [bucket, name]));

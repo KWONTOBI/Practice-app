@@ -27,7 +27,8 @@ export function CrayonBox({ children, color = colors.card, shadow = colors.ink, 
   );
 }
 
-export function CButton({ label, onPress, onPressIn, color = colors.orange, textColor = colors.ink, disabled, small, accessibilityLabel, style, shape = 1 }: {
+export function CButton({ label, onPress, onPressIn, color = colors.orange, textColor = colors.ink, disabled, small, accessibilityLabel, style, shape = 1, icon }: {
+  icon?: ReactNode; // 글자 앞에 놓을 그림 (프로필 사진처럼 글자로 못 쓰는 것)
   label: string; onPress?: () => void; onPressIn?: (e: GestureResponderEvent) => void; color?: string; textColor?: string; disabled?: boolean; small?: boolean;
   accessibilityLabel?: string; style?: StyleProp<ViewStyle>; shape?: number;
 }) {
@@ -37,9 +38,10 @@ export function CButton({ label, onPress, onPressIn, color = colors.orange, text
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         s.btn, wobbly(shape), { backgroundColor: color, opacity: disabled ? 0.4 : 1 },
-        small && s.btnSmall, pressed && s.pressed, style,
+        small && s.btnSmall, !!icon && s.btnIcon, pressed && s.pressed, style,
       ]}>
-      <CText bold style={{ color: textColor, fontSize: small ? 17 : 20, textAlign: 'center' }}>{label}</CText>
+      {icon}
+      <CText bold style={[{ color: textColor, fontSize: small ? 17 : 20, textAlign: 'center' }, !!icon && s.btnIconText]}>{label}</CText>
     </Pressable>
   );
 }
@@ -97,6 +99,8 @@ const s = StyleSheet.create({
   btn: { borderWidth: 2.5, borderColor: colors.ink, paddingHorizontal: 16, paddingVertical: 8, minHeight: 44,
     alignItems: 'center', justifyContent: 'center', maxWidth: '100%' }, // 긴 글자는 잘리지 않고 버튼 안에서 줄바꿈
   btnSmall: { paddingHorizontal: 11, paddingVertical: 5, minHeight: 38 },
+  btnIcon: { flexDirection: 'row', gap: 5 },
+  btnIconText: { flexShrink: 1 },
   pressed: { transform: [{ scale: 0.95 }, { rotate: '-2deg' }] },
   chipRow: { flexGrow: 0, marginBottom: 8 },
   chipRowInner: { alignItems: 'center', paddingVertical: 3, paddingRight: 8 },

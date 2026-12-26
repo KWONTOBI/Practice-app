@@ -9,8 +9,10 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
 import { useAuth } from '../auth/AuthProvider';
+import { useAvatars } from '../avatar/AvatarProvider';
 import { CButton, CText, OptionChips } from '../components/crayon';
 import { renderLockScroll } from '../components/ScrollLock';
+import { useAvatarReport } from '../components/Avatar';
 import { FeedCard } from '../components/FeedCard';
 import { FriendsSheet } from '../components/FriendsSheet';
 import { SharingGate } from '../components/SharingGate';
@@ -65,6 +67,8 @@ export function FeedScreen({ active }: { active: boolean }) {
   const auth = useAuth();
   const { showDialog, dialogView } = useDialog();
   const { refresh, setStats } = share;
+  const { recheck } = useAvatars();
+  const reportAvatar = useAvatarReport(showDialog);
   const ready = share.gate === 'ready';
   const userId = auth.userId;
 
@@ -102,8 +106,10 @@ export function FeedScreen({ active }: { active: boolean }) {
 
   // 탭을 열 때마다: 나눔 상태(통계·팀·받은 친구 요청 수) 새로고침
   useEffect(() => {
-    if (active) void refresh();
-  }, [active, refresh]);
+    if (!active) return;
+    void refresh();
+    recheck(); // 글쓴이들의 이모지·사진 (5분 안에 물어본 사람은 건너뜀)
+  }, [active, refresh, recheck]);
 
   // 탭을 열 때마다(준비가 끝났으면): 올리다 만 내 녹음 파일 정리 (조용히, 실패해도 괜찮음)
   useEffect(() => {
@@ -118,6 +124,7 @@ export function FeedScreen({ active }: { active: boolean }) {
   const reload = async () => {
     if (!ready || !userId) return;
     setRefreshing(true);
+    recheck(true);
     try {
       await Promise.all([loadFirst(key, scope, teamId), refresh()]);
     } finally {
@@ -597,6 +604,7 @@ export function FeedScreen({ active }: { active: boolean }) {
               onPlay={() => playToggle(item)} onSkip={skip} onRate={changeRate}
               onReact={(next) => void react(item, next)}
               onReport={(r) => void report(item, r)}
+              onReportAvatar={(r) => reportAvatar(item.authorId, r)}
               onBlock={() => confirmBlock(item)}
               onAudience={(choice, team) => audience(item, choice, team)}
               onStopSharing={() => stopSharing(item)}

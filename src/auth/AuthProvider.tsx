@@ -2,6 +2,8 @@
 // 함수들은 실패하면 오류를 던지고, 화면이 authErrorMessage 로 한국어 안내를 보여 줌.
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { avatarKey } from '../avatar/avatar';
 import { SHARING_ENABLED } from '../features';
 import { removeAllMyFiles } from '../sharing/api';
 import { isConfigured, supabase } from './supabase';
@@ -93,16 +95,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // 회원 탈퇴: 서버 함수가 계정+프로필을 지우고, 이 기기의 로그인 기록도 지움
-  // 1.1 나눔: 그 전에 내 녹음 파일을 먼저 지움 (서버 SQL은 파일을 못 지움). 실패해도 탈퇴는 진행
+  // 1.1 나눔: 그 전에 내 녹음 파일과 프로필 사진을 먼저 지움 (서버 SQL은 파일을 못 지움). 실패해도 탈퇴는 진행
   const deleteAccount = useCallback(async () => {
     const client = need();
     if (SHARING_ENABLED) await removeAllMyFiles().catch(() => {});
     const { error } = await client.rpc('delete_my_account');
     if (error) throw error;
+    if (userId) await AsyncStorage.removeItem(avatarKey(userId)).catch(() => {}); // 이 기기에 저장한 프로필 이모지·사진
     await client.auth.signOut({ scope: 'local' }).catch(() => {});
     setSession(null);
     setLoaded(null);
-  }, []);
+  }, [userId]);
 
   const value = useMemo<Auth>(() => ({
     configured: isConfigured,

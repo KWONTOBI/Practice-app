@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "Le micro sert à enregistrer ta pratique, pour l'accordeur et pour jouer avec le Rig (sons d'ampli)."
+    "NSMicrophoneUsageDescription": "Le micro sert à enregistrer ta pratique, pour l'accordeur et pour jouer avec le Rig (sons d'ampli).",
+    "NSPhotoLibraryUsageDescription": "La photothèque est utilisée quand tu choisis une photo à afficher à côté de ton pseudo.",
+    "NSCameraUsageDescription": "Cette app ne prend pas de photos. Elle utilise seulement la photo que tu choisis dans ta photothèque."
   },
   "android": {
     "app_name": "Practice&P's"

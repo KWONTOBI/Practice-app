@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "अभ्यास रिकॉर्ड करने, ट्यूनर और Rig (एम्प की आवाज़) के लिए माइक्रोफ़ोन का उपयोग होता है।"
+    "NSMicrophoneUsageDescription": "अभ्यास रिकॉर्ड करने, ट्यूनर और Rig (एम्प की आवाज़) के लिए माइक्रोफ़ोन का उपयोग होता है।",
+    "NSPhotoLibraryUsageDescription": "निकनेम के पास दिखाने के लिए फ़ोटो चुनते समय फ़ोटो लाइब्रेरी का इस्तेमाल होता है।",
+    "NSCameraUsageDescription": "यह ऐप कैमरे से फ़ोटो नहीं खींचता। यह सिर्फ़ वही फ़ोटो इस्तेमाल करता है जो आप लाइब्रेरी से चुनते हैं।"
   },
   "android": {
     "app_name": "Practice&P's"

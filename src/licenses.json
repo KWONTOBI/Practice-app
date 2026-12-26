@@ -313,6 +313,18 @@
    "t": 27
   },
   {
+   "name": "expo-image-manipulator",
+   "license": "MIT",
+   "url": "https://github.com/expo/expo",
+   "t": 27
+  },
+  {
+   "name": "expo-image-picker",
+   "license": "MIT",
+   "url": "https://github.com/expo/expo",
+   "t": 27
+  },
+  {
    "name": "expo-localization",
    "license": "MIT",
    "url": "https://github.com/expo/expo",

@@ -1,7 +1,9 @@
 {
   "ios": {
     "CFBundleDisplayName": "Practice&P's",
-    "NSMicrophoneUsageDescription": "需要使用麦克风来录制练习、进行调音，以及使用 Rig（音箱音色）。"
+    "NSMicrophoneUsageDescription": "需要使用麦克风来录制练习、进行调音，以及使用 Rig（音箱音色）。",
+    "NSPhotoLibraryUsageDescription": "选择显示在昵称旁边的照片时会使用照片图库。",
+    "NSCameraUsageDescription": "本应用不会用相机拍照，只使用你从照片图库中选择的照片。"
   },
   "android": {
     "app_name": "Practice&P's"

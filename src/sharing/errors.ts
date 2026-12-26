@@ -5,13 +5,14 @@ import { authErrorMessage } from '../auth/profile.ts';
 import { msg } from '../i18n/fill.ts';
 import { KO_MESSAGES, type Msg } from '../i18n/messages.ts';
 
-/** 서버 에러 코드 (§A.8과 같은 순서·같은 값, 29개) */
+/** 서버 에러 코드 (§A.8과 같은 순서·같은 값, 30개) */
 export const SERVER_ERROR_CODES = [
   'not_signed_in', 'not_registered', 'already_registered', 'terms_outdated', 'no_profile', 'suspended',
   'consent_withdrawn', 'consent_invalid', 'guardian_same_email', 'guardian_is_minor', 'not_minor', 'invalid_input',
   'text_not_allowed', 'rate_limited', 'not_found', 'own_post', 'dislike_not_allowed', 'dislike_author_limit',
   'already_shared', 'too_many_posts', 'upload_missing', 'upload_invalid', 'minor_public_not_allowed', 'team_required',
   'not_team_member', 'not_team_owner', 'too_many_teams', 'minors_closed', 'app_outdated',
+  'minor_photo_not_allowed',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 
@@ -46,6 +47,7 @@ const SERVER_MESSAGES: Record<ServerErrorCode, Msg> = {
   minors_closed: msg('지금은 만 14세 미만의 응원 기능 가입을 받지 않아요. 연습 기능은 그대로 쓸 수 있어요'),
   // 서버가 이 앱의 약관·보호자 동의 버전을 더 이상 받지 않음
   app_outdated: msg('앱을 최신 버전으로 업데이트해 주세요'),
+  minor_photo_not_allowed: msg('만 14세 미만의 프로필 사진은 "나만"으로만 쓸 수 있어요'),
 };
 
 const TOO_BIG = msg('녹음이 너무 커요 (16MB까지). 조금 짧게 다시 녹음해 주세요');
@@ -133,6 +135,19 @@ export function sharingErrorMessage(err: unknown): Msg {
 /** 사람에 대한 일(친구 요청 답하기·차단·신고)에서 생긴 오류: 'not_found' 는 연습이 아니라 사람·요청이 없다는 뜻 */
 export function personErrorMessage(err: unknown): Msg {
   if (serverErrorCode(err) === 'not_found') return msg('취소된 요청이거나 지금은 찾을 수 없는 사람이에요');
+  return sharingErrorMessage(err);
+}
+
+/** 프로필 이모지·사진을 정하거나 신고할 때 생긴 오류 (위 문구들은 녹음·연습에 맞춰져 있어서 따로) */
+export function avatarErrorMessage(err: unknown, about: 'mine' | 'other' = 'mine'): Msg {
+  const code = serverErrorCode(err);
+  if (about === 'other') return code === 'not_found' ? msg('그사이 바뀌었거나 지워진 이모지·사진이에요') : sharingErrorMessage(err);
+  const e = (typeof err === 'object' && err !== null ? err : {}) as { status?: unknown; statusCode?: unknown };
+  // 400·403: 사진을 고르고 1시간이 지났거나 올릴 수 없는 파일
+  const storage = [400, 403, 413, 415].some((n) => e.status === n || e.statusCode === String(n));
+  if (code === 'not_found' || code === 'upload_missing' || code === 'upload_invalid' || (!code && storage)) return msg('사진을 올리지 못했어요. 사진을 다시 골라 주세요');
+  if (code === 'minor_public_not_allowed') return msg('만 14세 미만은 "모두"를 고를 수 없어요');
+  if (messageOf(err) === 'photo_unreadable') return msg('이 사진은 열 수 없어요. 다른 사진을 골라 주세요');
   return sharingErrorMessage(err);
 }
 

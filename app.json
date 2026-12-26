@@ -44,7 +44,8 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA"
       ],
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -68,6 +69,14 @@
       ],
       "expo-asset",
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "닉네임 옆에 놓을 사진을 고를 때 사진 보관함을 사용해요.",
+          "cameraPermission": "이 앱은 카메라로 사진을 찍지 않아요. 사진 보관함에서 고른 사진만 사용해요.",
+          "microphonePermission": "연습 녹음, 튜너(음 높이 확인), Rig(앰프 소리)에 마이크를 사용해요."
+        }
+      ],
       "expo-localization",
       [
         "expo-notifications",
