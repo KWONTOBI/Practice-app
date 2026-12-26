@@ -9,7 +9,7 @@
 
 namespace ptone {
 
-bool AacWriter::open(const std::string& path, int sampleRate, int channels) {
+bool AacWriter::open(const std::string& path, int sampleRate, int channels, int bitRate) {
   rate_ = sampleRate;
   ch_ = channels > 1 ? 2 : 1;
   fd_ = ::open(path.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0600);
@@ -20,7 +20,7 @@ bool AacWriter::open(const std::string& path, int sampleRate, int channels) {
   AMediaFormat_setString(fmt, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
   AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_SAMPLE_RATE, rate_);
   AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_CHANNEL_COUNT, ch_);
-  AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_BIT_RATE, ch_ > 1 ? 192000 : 128000);
+  AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_BIT_RATE, bitRate > 0 ? bitRate : ch_ > 1 ? 192000 : 128000);
   AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);  // AAC-LC
   AMediaFormat_setInt32(fmt, AMEDIAFORMAT_KEY_MAX_INPUT_SIZE, 16384);
   const bool ok = muxer_ && codec_ &&
@@ -46,6 +46,15 @@ void AacWriter::push(const float* L, const float* R, int n) {
     if (ch_ > 1) ring_[k + 1] = R[i];
   }
   w_.store(wi + m, std::memory_order_release);
+}
+
+bool AacWriter::pushAll(const float* L, const float* R, int n) {
+  while (kFrames - (w_.load(std::memory_order_relaxed) - r_.load(std::memory_order_acquire)) < size_t(n)) {
+    if (lost_.load()) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  push(L, R, n);
+  return !lost_.load();
 }
 
 /** 통에 있는 소리를 압축기에 넣음. end면 마지막 표시까지. 더 넣을 것이 없으면 false */

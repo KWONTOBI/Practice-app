@@ -28,7 +28,7 @@ Pod::Spec.new do |s|
   s.source_files = '*.{h,mm,swift}', 'cpp/*.{hpp,cpp}', 'third_party/NAM/**/*.cpp'
   # NAM·Eigen 헤더는 목록에 넣지 않고(수천 개) 경로로만 찾음
   s.preserve_paths = 'third_party/**/*'
-  # Swift가 보는 헤더는 Objective-C 하나만 (C++ 헤더가 섞이면 Swift 쪽 컴파일이 깨짐)
-  s.public_header_files = 'PTToneEngine.h'
+  # Swift가 보는 헤더는 Objective-C 것만 (C++ 헤더가 섞이면 Swift 쪽 컴파일이 깨짐)
+  s.public_header_files = 'PTToneEngine.h', 'PTBackingMix.h'
   s.private_header_files = 'cpp/*.hpp'
 end

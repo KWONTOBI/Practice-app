@@ -29,6 +29,8 @@ public class PracticeToneModule: Module {
   private var awayInfo: [String: Any]?
   private var backTask = UIBackgroundTaskIdentifier.invalid
   private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
+  /// 노래 섞기 전용 줄: 몇 초 걸려도 그동안 Rig를 켜고 끄거나 다시 녹음할 수 있게 따로 둠. 한 번에 하나씩
+  private let mixQueue = DispatchQueue(label: "practice-tone-mix", qos: .userInitiated)
 
   private static func path(_ uri: String?) -> String? {
     guard let uri, !uri.isEmpty else { return nil }
@@ -211,6 +213,20 @@ public class PracticeToneModule: Module {
     AsyncFunction("finishRecording") { (keep: Bool) -> [String: Any] in
       self.finish(self.current(), keep: keep)
     }.runOnQueue(queue)
+
+    /// 🎧 녹음에 백킹트랙 섞기 (같은 파일을 바꿔치기함. 실패하면 녹음은 그대로)
+    AsyncFunction("mixBacking") { (take: String, songs: [String], parts: [[Double]], gain: Double, endSec: Double) throws -> Void in
+      let songPaths = songs.compactMap { Self.path($0) }
+      guard let takePath = Self.path(take), songPaths.count == songs.count else {
+        throw NSError(domain: "PracticeTone", code: 6, userInfo: [NSLocalizedDescriptionKey: "bad address"])
+      }
+      let hold = StayAwake("practice-tone-mix")
+      defer { hold.end() }
+      let why = PTBackingMix.mixTake(takePath, songs: songPaths, parts: parts.map { $0.map { NSNumber(value: $0) } }, gain: gain, endSec: endSec)
+      if let why {
+        throw NSError(domain: "PracticeTone", code: 6, userInfo: [NSLocalizedDescriptionKey: why])
+      }
+    }.runOnQueue(mixQueue)
 
     /// 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). resume은 앱으로 돌아올 때마다 불러서 끊긴 소리도 살림
     AsyncFunction("pause") { () -> Void in
@@ -399,5 +415,26 @@ public class PracticeToneModule: Module {
     meterTimer = nil
     if let o = routeObserver { NotificationCenter.default.removeObserver(o) }
     routeObserver = nil
+  }
+}
+
+/// 다른 앱으로 넘어가도 하던 일을 마칠 때까지 조금 더 깨어 있기 (아이폰이 주는 시간이 끝나면 잠들었다가, 돌아오면 이어서 함)
+private final class StayAwake {
+  private var id = UIBackgroundTaskIdentifier.invalid
+
+  init(_ name: String) {
+    DispatchQueue.main.async {
+      self.id = UIApplication.shared.beginBackgroundTask(withName: name) { self.finish() }
+    }
+  }
+
+  func end() {
+    DispatchQueue.main.async { self.finish() }
+  }
+
+  private func finish() {
+    guard id != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(id)
+    id = .invalid
   }
 }

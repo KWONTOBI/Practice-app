@@ -44,6 +44,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: 백킹트랙 섞기 (맥에서 진짜로 돌려 보기)
+        run: bash modules/practice-tone/test/apple_mix.sh
       - uses: actions/setup-node@v6
         with:
           node-version: lts/*

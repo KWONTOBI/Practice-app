@@ -36,11 +36,13 @@ struct AudioComponentDescription {
 typedef struct AudioComponentDescription AudioComponentDescription;
 
 enum { kAudioFormatLinearPCM = 'lpcm', kAudioFormatMPEG4AAC = 'aac ' };
-enum { kAudioFormatFlagIsFloat = (1U << 0), kAudioFormatFlagIsPacked = (1U << 3), kAudioFormatFlagIsNonInterleaved = (1U << 5) };
+enum { kAudioFormatFlagIsFloat = (1U << 0), kAudioFormatFlagIsSignedInteger = (1U << 2), kAudioFormatFlagIsPacked = (1U << 3), kAudioFormatFlagIsNonInterleaved = (1U << 5) };
 enum { kAudioFileM4AType = 'm4af' };
 enum { kAudioFileFlags_EraseFile = 1 };
 enum { kAppleSoftwareAudioCodecManufacturer = 'appl' };
-enum { kExtAudioFileProperty_CodecManufacturer = 'cman', kExtAudioFileProperty_ClientDataFormat = 'cfmt' };
+enum { kExtAudioFileProperty_CodecManufacturer = 'cman', kExtAudioFileProperty_ClientDataFormat = 'cfmt',
+       kExtAudioFileProperty_FileDataFormat = 'ffmt', kExtAudioFileProperty_AudioConverter = 'acnv', kExtAudioFileProperty_ConverterConfig = 'accf' };
+enum { kAudioConverterEncodeBitRate = 'brat' };
 enum { kAudioUnitType_Effect = 'aufx', kAudioUnitType_MusicEffect = 'aumf' };
 enum { kAudioUnitManufacturer_Apple = 'appl' };
 extern const CFStringRef kAudioComponentInstanceInvalidationNotification;
@@ -50,7 +52,15 @@ OSStatus ExtAudioFileCreateWithURL(CFURLRef inURL, AudioFileTypeID inFileType, c
                                    const AudioChannelLayout *_Nullable inChannelLayout, UInt32 inFlags, ExtAudioFileRef _Nullable *_Nonnull outExtAudioFile);
 OSStatus ExtAudioFileSetProperty(ExtAudioFileRef inExtAudioFile, ExtAudioFilePropertyID inPropertyID, UInt32 inPropertyDataSize, const void *inPropertyData);
 OSStatus ExtAudioFileWriteAsync(ExtAudioFileRef inExtAudioFile, UInt32 inNumberFrames, const AudioBufferList *_Nullable ioData);
+OSStatus ExtAudioFileOpenURL(CFURLRef inURL, ExtAudioFileRef _Nullable *_Nonnull outExtAudioFile);
+OSStatus ExtAudioFileGetProperty(ExtAudioFileRef inExtAudioFile, ExtAudioFilePropertyID inPropertyID, UInt32 *ioPropertyDataSize, void *outPropertyData);
+OSStatus ExtAudioFileRead(ExtAudioFileRef inExtAudioFile, UInt32 *ioNumberFrames, AudioBufferList *ioData);
+OSStatus ExtAudioFileWrite(ExtAudioFileRef inExtAudioFile, UInt32 inNumberFrames, const AudioBufferList *ioData);
 OSStatus ExtAudioFileDispose(ExtAudioFileRef inExtAudioFile);
+
+typedef struct OpaqueAudioConverter *AudioConverterRef;
+typedef UInt32 AudioConverterPropertyID;
+OSStatus AudioConverterSetProperty(AudioConverterRef inAudioConverter, AudioConverterPropertyID inPropertyID, UInt32 inPropertyDataSize, const void *inPropertyData);
 
 @class AVAudioFormat;
 @class UIViewController;

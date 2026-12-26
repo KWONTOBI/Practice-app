@@ -14,10 +14,12 @@ namespace ptone {
 class AacWriter {
  public:
   ~AacWriter() { close(); }
-  /** 실패하면 false */
-  bool open(const std::string& path, int sampleRate, int channels);
+  /** 실패하면 false. bitRate 0이면 채널 수에 맞춰 고름 */
+  bool open(const std::string& path, int sampleRate, int channels, int bitRate = 0);
   /** 소리 스레드: 좌·우 n개 (모노 파일이면 왼쪽만). 기다리지 않음 */
   void push(const float* L, const float* R, int n);
+  /** 소리 스레드가 아닌 곳에서: 통에 자리가 날 때까지 기다리며 다 넣음. 파일에 못 쓰게 됐으면 false */
+  bool pushAll(const float* L, const float* R, int n);
   /** 남은 소리를 다 쓰고 닫음. 재생할 수 있는 파일이 됐으면 true */
   bool close();
   /** 파일에 못 쓴 소리가 있는지 (저장 공간 부족, 기기가 너무 느림) */

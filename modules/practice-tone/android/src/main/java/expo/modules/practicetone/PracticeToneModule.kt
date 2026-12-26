@@ -56,6 +56,9 @@ class PracticeToneModule : Module() {
   private val executor = Executors.newSingleThreadExecutor { Thread(it, "practice-tone") }
   /** 이 모듈 전용 줄: 불러오기가 오래 걸려도 다른 Expo 모듈을 막지 않고, 켜기·끄기가 겹치지 않음 */
   private val queue = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+  /** 노래 섞기 전용 줄: 몇 초 걸려도 그동안 Rig를 켜고 끄거나 다시 녹음할 수 있게 따로 둠. 한 번에 하나씩 */
+  private val mixer = Executors.newSingleThreadExecutor { Thread(it, "practice-tone-mix") }
+  private val mixQueue = CoroutineScope(SupervisorJob() + mixer.asCoroutineDispatcher())
   private val main = Handler(Looper.getMainLooper())
   private val devices by lazy { AudioDevices(appContext.reactContext ?: throw Exceptions.ReactContextLost()) }
 
@@ -138,6 +141,15 @@ class PracticeToneModule : Module() {
 
     AsyncFunction("finishRecording") { keep: Boolean -> finish(keep) }.runOnQueue(queue)
 
+    // 🎧 녹음에 백킹트랙 섞기 (같은 파일을 바꿔치기함. 실패하면 녹음은 그대로)
+    AsyncFunction("mixBacking") { take: String, songs: List<String>, parts: List<List<Double>>, gain: Double, endSec: Double ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val takePath = path(take) ?: throw ToneException("bad address")
+      val songPaths = songs.map { path(it) ?: throw ToneException("bad address") }
+      val why = RigEngine.mixBacking(takePath, songPaths, parts.map { it.toDoubleArray() }, gain, endSec, context.cacheDir.path)
+      if (why.isNotEmpty()) throw ToneException(why)
+    }.runOnQueue(mixQueue)
+
     AsyncFunction("pause") {
       paused = true
       engine?.pause()
@@ -161,6 +173,7 @@ class PracticeToneModule : Module() {
         close()
         executor.shutdown()
       }
+      mixer.shutdown()  // 섞던 것은 마저 하고 끝남
     }
   }
 

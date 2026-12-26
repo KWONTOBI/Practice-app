@@ -17,9 +17,11 @@ export type MixJob = {
 
 /** 녹음 파일에 노래를 섞음 (주소는 그대로). 실패하면 오류 */
 export async function mixIntoTake(uri: string, job: MixJob): Promise<void> {
-  const take = recordingFileUri(uri);
-  for (const [i, { uri: song, parts }] of job.songs.entries()) {
-    // 두 번째 노래부터는 이미 섞은 파일이라 길이로 끝을 맞추지 않음
-    await Native!.mixBacking!(take, song, flatParts(parts), job.gain, i === 0 ? job.endSec : 0);
-  }
+  await Native!.mixBacking!(
+    recordingFileUri(uri),
+    job.songs.map((s) => s.uri),
+    job.songs.map((s) => flatParts(s.parts)),
+    job.gain,
+    job.endSec,
+  );
 }

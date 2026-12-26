@@ -67,6 +67,8 @@ __attribute__((objc_root_class))
 - (BOOL)hasPrefix:(NSString *)s;
 @end
 
+typedef const struct __CFArray *CFArrayRef;
+NSString *NSTemporaryDirectory(void);
 @interface NSNumber : NSObject
 + (NSNumber *)numberWithBool:(BOOL)v;
 + (NSNumber *)numberWithInt:(int)v;

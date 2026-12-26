@@ -90,6 +90,12 @@ class RigEngine {
       return mapOf("ok" to true, "slimmable" to (r[2] == "1"), "rate" to r[3].toDouble())
     }
 
+    /** 🎧 녹음에 노래 섞기. 잘 되면 빈 글자, 아니면 까닭 */
+    fun mixBacking(take: String, songs: List<String>, parts: List<DoubleArray>, gain: Double, endSec: Double, tmpDir: String): String =
+      nativeMixBacking(
+        take.toByteArray(), songs.map { it.toByteArray() }.toTypedArray(), parts.toTypedArray(), gain, endSec, tmpDir.toByteArray(),
+      )
+
     private fun irResult(r: Array<String>): Map<String, Any> =
       if (r[0].isNotEmpty()) mapOf("ok" to false, "reason" to r[0])
       else mapOf("ok" to true, "ms" to r[1].toInt(), "channels" to r[2].toInt())
@@ -114,6 +120,9 @@ class RigEngine {
     @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean
     @JvmStatic private external fun nativeFinishRecording(h: Long): Boolean
     @JvmStatic private external fun nativeStop(h: Long)
+    @JvmStatic private external fun nativeMixBacking(
+      take: ByteArray, songs: Array<ByteArray>, parts: Array<DoubleArray>, gain: Double, endSec: Double, tmpDir: ByteArray,
+    ): String
     @JvmStatic private external fun nativeTap(h: Long, on: Boolean)
     @JvmStatic private external fun nativeReadTap(h: Long): ByteArray
     @JvmStatic private external fun nativeMeter(h: Long): DoubleArray

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "BackingFiles.hpp"
 #include "RigEngine.hpp"
 
 using namespace ptone;
@@ -119,6 +120,24 @@ JNIEXPORT jboolean FN(nativePrepareRecording)(JNIEnv* env, jclass, jlong h, jbyt
 JNIEXPORT void FN(nativeStartRecording)(JNIEnv*, jclass, jlong h) { eng(h)->startRecording(); }
 JNIEXPORT jboolean FN(nativeFinishRecording)(JNIEnv*, jclass, jlong h) { return eng(h)->finishRecording() ? JNI_TRUE : JNI_FALSE; }
 JNIEXPORT void FN(nativeStop)(JNIEnv*, jclass, jlong h) { eng(h)->stop(); }
+
+/** 🎧 녹음에 노래 섞기 (오래 걸리므로 전용 줄에서). 잘 되면 "", 아니면 까닭 */
+JNIEXPORT jstring FN(nativeMixBacking)(JNIEnv* env, jclass, jbyteArray take, jobjectArray songs, jobjectArray parts, jdouble gain,
+                                       jdouble endSec, jbyteArray tmpDir) {
+  std::vector<SongFile> list;
+  for (jsize i = 0; i < std::min(env->GetArrayLength(songs), env->GetArrayLength(parts)); i++) {
+    auto song = static_cast<jbyteArray>(env->GetObjectArrayElement(songs, i));
+    auto nums = static_cast<jdoubleArray>(env->GetObjectArrayElement(parts, i));
+    std::vector<double> v(size_t(env->GetArrayLength(nums)));
+    env->GetDoubleArrayRegion(nums, 0, jsize(v.size()), v.data());
+    list.push_back({bytes(env, song), readParts(v.data(), v.size())});
+    env->DeleteLocalRef(song);
+    env->DeleteLocalRef(nums);
+  }
+  AndroidAudioFiles files;
+  const std::string why = mixIntoTake(files, bytes(env, take), list, float(gain), endSec, bytes(env, tmpDir));
+  return env->NewStringUTF(why.c_str());
+}
 
 /** [가장 큰 값, 평균 크기, 너무 컸는지, 고른 채널, 채널 수] */
 JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {
