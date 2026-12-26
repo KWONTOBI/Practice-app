@@ -201,7 +201,7 @@ values ('post', test.uid('m4'), :'k2_p', '비밀 제목', test.uid('mkid'), '비
 select test.eq((select body ->> 'content' from net.sent),
                E'📮 **새 신고** · 글 · 폭력·위협\n24시간 안에 확인해 주세요 → SQL Editor: `select * from private.mod_open_reports;`', '알림 본문에 개인정보 없음');
 select test.eq((select url || ' ' || ms from net.sent), 'https://example.invalid/hook 5000', '보내는 곳과 기다리는 시간');
-select test.ok((select h ->> 'Content-Type' = 'application/json' and h ->> 'User-Agent' ~ '^DiscordBot \(https://[^ ]+, [0-9.]+\)$' from net.sent), 'Discord 가 정한 머리글');
+select test.eq((select h::text from net.sent), '{"Content-Type": "application/json"}', '머리글은 pg_net 기본값 그대로');
 truncate net.sent;
 insert into public.reports (kind, reporter_id, post_title, target_user_id, reason) values ('avatar', test.uid('m4'), '🐦', test.uid('ma'), 'child_safety');
 select test.ok((select body ->> 'content' from net.sent) like '🚨 **급한 신고** · 프로필 이모지·사진 · 어린이 안전 위협%지금 바로%', '어린이 안전은 급한 알림');
