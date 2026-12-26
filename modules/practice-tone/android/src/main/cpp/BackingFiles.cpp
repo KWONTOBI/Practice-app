@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <thread>
 
 namespace ptone {
 
@@ -18,6 +19,16 @@ namespace {
 template <class T, class F>
 std::unique_ptr<T, F> hold(T* p, F f) {
   return {p, f};
+}
+
+/** 폰이 아주 바쁘면 안드로이드가 풀개·압축기를 켜다 말 때가 있어(시간 초과) 새로 만들어 두 번 더 해 봄 */
+template <class F>
+bool again(F open) {
+  for (int i = 0; i < 3; i++) {
+    if (i > 0) std::this_thread::sleep_for(std::chrono::milliseconds(300 * i));
+    if (open()) return true;
+  }
+  return false;
 }
 
 /** 압축을 푼 소리를 샘플레이트에 맞춰 PcmStore에 담음 */
@@ -120,11 +131,12 @@ bool AndroidAudioFiles::decode(const std::string& path, const std::string& tmp, 
     const char* mime = nullptr;
     if (!fmt || !AMediaFormat_getString(fmt.get(), AMEDIAFORMAT_KEY_MIME, &mime) || !mime || std::strncmp(mime, "audio/", 6) != 0) continue;
     // 앨범 그림이 든 노래도 소리 줄만 고름. fmt에 든 '앞뒤 빈 소리' 길이는 풀개가 알아서 잘라 줌
-    codec.reset(AMediaCodec_createDecoderByType(mime));
-    if (!codec) return false;
-    if (AMediaExtractor_selectTrack(ex.get(), i) != AMEDIA_OK ||
-        AMediaCodec_configure(codec.get(), fmt.get(), nullptr, nullptr, 0) != AMEDIA_OK || AMediaCodec_start(codec.get()) != AMEDIA_OK)
-      return false;
+    if (AMediaExtractor_selectTrack(ex.get(), i) != AMEDIA_OK) return false;
+    const bool started = again([&] {
+      codec.reset(AMediaCodec_createDecoderByType(mime));
+      return codec && AMediaCodec_configure(codec.get(), fmt.get(), nullptr, nullptr, 0) == AMEDIA_OK && AMediaCodec_start(codec.get()) == AMEDIA_OK;
+    });
+    if (!started) return false;
   }
   if (!codec) return false;
 
@@ -177,6 +189,10 @@ bool AndroidAudioFiles::decode(const std::string& path, const std::string& tmp, 
   return ok;
 }
 
+bool AndroidAudioFiles::create(const std::string& path, int rate, int bitRate) {
+  return again([&] { return aac_.open(path, rate, 2, bitRate); });
+}
+
 /** 같은 압축기로 '딱' 소리를 압축했다 풀어서 얼마나 밀렸는지 잼 (폰마다 다름) */
 double AndroidAudioFiles::leadIn(const std::string& tmp, int rate, int channels) {
   const double usual = 2048.0 / rate;
@@ -185,7 +201,7 @@ double AndroidAudioFiles::leadIn(const std::string& tmp, int rate, int channels)
   std::vector<float> x(size_t(n), 0.f);
   for (int i = 0; i < 24; i++) x[size_t(at + i)] = i < 12 ? 0.8f : -0.8f;
   AacWriter w;
-  if (!w.open(path, rate, channels)) return usual;
+  if (!again([&] { return w.open(path, rate, channels); })) return usual;
   const bool wrote = w.pushAll(x.data(), x.data(), n);
   PcmStore back;
   Decoded info;
