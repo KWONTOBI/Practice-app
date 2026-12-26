@@ -7,7 +7,8 @@ import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
 import { useDialog } from '../dialog';
-import { setBackingSong } from '../player/backingStore';
+import { playFrom } from '../player/backing';
+import { setBackingSong, useBackingSettings } from '../player/backingStore';
 import { MIX_SUPPORTED } from '../player/mix';
 import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
@@ -72,7 +73,9 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   }, [player, song, rate]);
 
   // 🎧 목표 화면에서 녹음할 때 이 노래를 녹음에 같이 넣을 수 있게 알려 둠
-  useEffect(() => { setBackingSong(song ? { player, uri: song.uri, name: song.name, rate } : null); }, [player, song, rate]);
+  const loopA = loop.on ? loop.a : null;
+  const { auto } = useBackingSettings();
+  useEffect(() => { setBackingSong(song ? { player, uri: song.uri, name: song.name, rate, loopA } : null); }, [player, song, rate, loopA]);
   useEffect(() => () => setBackingSong(null), []);
 
   // 노래 음량 노브: 웹은 노래를 바꾸면 음량이 처음으로 돌아가서 노래가 바뀔 때도 다시 맞춤
@@ -124,7 +127,8 @@ export function PlayerScreen({ metro, onMetro, engine }: {
     if (!song) return;
     if (status.playing) return player.pause();
     await setMode(SOUND_MODE).catch(() => {});
-    if (duration > 0 && current >= duration - 0.2) await player.seekTo(loop.on && loop.a !== null ? loop.a : 0);
+    const from = playFrom(current, duration, loopA);
+    if (from !== current) await player.seekTo(from);
     player.play();
   };
 
@@ -151,7 +155,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
           <Knob label={`🎵 ${t('노래 음량')}`} value={volume} onChange={changeVolume} color={colors.green} />
           <Knob label={`🥁 ${t('메트로놈 음량')}`} value={metro.volume} onChange={(v) => onMetro({ ...metro, volume: v })} />
         </View>
-        {song && MIX_SUPPORTED && <CText style={s.tip}>🎙 {t('노래를 틀어 놓고 📒 목표에서 녹음하면 노래도 같이 녹음돼요.')}</CText>}
+        {song && MIX_SUPPORTED && <CText style={s.tip}>🎙 {auto ? t('📒 목표에서 녹음을 시작하면 이 노래도 같이 시작해요.') : t('노래를 틀어 놓고 📒 목표에서 녹음하면 노래도 같이 녹음돼요.')}</CText>}
       </CrayonBox>
 
       <CrayonBox style={gap} shadow={colors.yellow} shape={1}>

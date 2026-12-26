@@ -4,6 +4,8 @@ import { cleanVolume, volumeGain } from '../audio/volume.ts';
 export type BackingSettings = {
   /** 녹음할 때 플레이어에서 나오는 노래도 같이 넣기 */
   on: boolean;
+  /** 녹음을 시작하면 플레이어에 올려 둔 노래도 같이 시작하기 */
+  auto: boolean;
   /** 녹음 속 노래 크기 노브 (0~1). 플레이어에서 듣는 음량과는 따로 */
   level: number;
   /** 노래를 늦추기(+)·당기기(-), 밀리초. 기기마다 소리가 늦게 나오는 정도가 달라서 귀로 맞춤 */
@@ -11,7 +13,7 @@ export type BackingSettings = {
 };
 export const BACKING_KEY = 'practice-app/backing/v1';
 /** 노래는 보통 최대한 크게 만들어져 있어서, 연주와 더해도 넘치지 않게 절반 크기에서 시작 */
-export const DEFAULT_BACKING: BackingSettings = { on: true, level: 0.7, shiftMs: 0 };
+export const DEFAULT_BACKING: BackingSettings = { on: true, auto: true, level: 0.7, shiftMs: 0 };
 export const SHIFT_STEP = 10;
 export const SHIFT_MAX = 300;
 
@@ -24,6 +26,7 @@ export function parseBacking(raw: string | null): BackingSettings {
     if (!v || typeof v !== 'object') return DEFAULT_BACKING;
     return {
       on: v.on !== false,
+      auto: v.auto !== false, // '같이 시작'이 생기기 전에 저장한 설정에는 없음 → 켜기
       level: typeof v.level === 'number' ? cleanVolume(v.level) : DEFAULT_BACKING.level,
       shiftMs: cleanShift(v.shiftMs),
     };
@@ -33,6 +36,12 @@ export function parseBacking(raw: string | null): BackingSettings {
 }
 
 export const backingGain = (s: BackingSettings) => volumeGain(s.level);
+
+/** 노래를 틀 때 시작할 자리(초): 끝까지 간 노래는 처음(구간 반복 중이면 A)부터, 아니면 멈춰 둔 자리 */
+export const playFrom = (now: number, duration: number, loopA: number | null) =>
+  duration > 0 && now >= duration - 0.2 ? loopA ?? 0 : Math.max(0, now || 0);
+/** 녹음과 같이 시작할 자리(초): 구간 반복 중이면 언제나 A부터 (다시 녹음해도 늘 같은 자리) */
+export const recordFrom = (now: number, duration: number, loopA: number | null) => loopA ?? playFrom(now, duration, null);
 
 /** 녹음하는 동안 짧은 간격으로 적어 둔 것: 언제(초) 어느 노래의 몇 초가 들리고 있었나 */
 export type Sample = { t: number; uri: string; pos: number; rate: number; playing: boolean };

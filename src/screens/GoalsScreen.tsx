@@ -43,6 +43,7 @@ import { GoalCard } from '../components/GoalCard';
 import { GoalToneSheet } from '../components/GoalToneSheet';
 import { CountInBar, CountInOverlay } from '../components/CountIn';
 import { BackingBar, NO_MIX } from '../components/BackingBar';
+import { cueSong, startSong, type Together } from '../player/together';
 import { backingSettings } from '../player/backingStore';
 import { mixIntoTake, type MixJob } from '../player/mix';
 import { PeekingAnimals } from '../components/PeekingAnimals';
@@ -108,6 +109,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [preparingId, setPreparingId] = useState<string | null>(null); // 녹음을 준비하는 중 (연결한 톤을 불러오느라 몇 초 걸릴 수 있음)
   const [mixingId, setMixingId] = useState<string | null>(null); // 🎧 녹음에 노래를 섞는 중인 목표
   const metronome = useCountIn(countIn);
+  const together = useRef<Together | null>(null); // 🎧 녹음과 같이 튼 노래
   // 재생기: 하나만 두고 듣고 싶은 녹음으로 바꿔 끼움.
   const player = useAudioPlayer(null, KEEP_ALIVE);
   const status = useAudioPlayerStatus(player);
@@ -262,10 +264,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       stopListening();
       await setMode(RECORD_MODE);
       wakeTone(goal);
+      cueSong(); // 🎧 같이 시작할 노래를 시작할 자리에 갖다 둠
       await recorder.prepare(); // 미리 준비해 둬야 마지막 박 직후 바로 녹음됨
       setCountingId(goal.id);
       metronome.start(countIn, () => {
         recorder.record();
+        together.current = startSong(); // 녹음이 먼저라 노래 앞부분이 잘리지 않음
         setCountingId(null);
         setRecordingId(goal.id);
       });
@@ -305,8 +309,12 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     const id = recordingId;
     setRecordingId(null);
     metronome.stop(); // 녹음 중 메트로놈 끄기
+    const played = together.current;
+    together.current = null;
     try {
-      const { uri, clipped, interrupted, overload, durationMs, song, mixClipped } = await recorder.stop();
+      const stopping = recorder.stop();
+      played?.stop(); // 녹음을 멈춘 다음에 노래도 바로 멈춤 (저장이 끝날 때까지 계속 나오지 않게)
+      const { uri, clipped, interrupted, overload, durationMs, song, mixClipped } = await stopping.finally(() => played?.rewind());
       await setMode(PLAY_MODE);
       let mixFailed = false;
       if (id && uri) {

@@ -4,7 +4,11 @@ import type { AudioPlayer } from 'expo-audio';
 import { loadSetting, saveSetting } from '../storage';
 import { BACKING_KEY, buildParts, DEFAULT_BACKING, parseBacking, type BackingSettings, type Sample, type SongParts } from './backing';
 
-export type BackingSong = { player: AudioPlayer; uri: string; name: string; rate: number };
+export type BackingSong = {
+  player: AudioPlayer; uri: string; name: string; rate: number;
+  /** 구간 반복이 켜져 있으면 A 자리(초) */
+  loopA: number | null;
+};
 
 let song: BackingSong | null = null;
 let settings = DEFAULT_BACKING;
