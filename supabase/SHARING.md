@@ -1712,7 +1712,7 @@ export function useShare(): Sharing;
    - 모든 메일에 한 줄: "자녀의 가입 동의를 위해 받은 번호라면 위 동의 내용을 먼저 읽어 주세요."
    - HANDOFF에 "대시보드 템플릿 2개(Magic Link, Confirm signup) 모두 이 줄 필요" 적기.
 6. **`store/CHECKLIST.md`** 새 절 "1.1(공유)에서 할 일"
-   - **법률 확인**: 만 14세 미만 동의 방식(시행령 제17조의2 "준하는 방법") 확인 전이면 `update private.settings set value='off' where key='minors_enabled';`
+   - **법률 확인**: 만 14세 미만 동의 방식(시행령 제17조의2 제1항 제5호 전자우편 또는 제7호 "준하는 방법") 확인 전이면 `update private.settings set value='off' where key='minors_enabled';`
    - SQL Editor에서 000(고친 것) → 100 → 200 → 300 차례로 실행. (파일마다 혼자서도 권한이 맞아서, 하나만 다시 실행해도 됨. 1.0 서버에 예전에 돌린 000은 낡았으니 고친 000을 다시 실행)
    - `pg_cron` 켜고 300 다시 실행.
    - 선택: `pg_net` + Vault 비밀 `report_webhook_url`(Discord), 시험 신고 1번.
