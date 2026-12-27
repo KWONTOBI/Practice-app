@@ -24,13 +24,14 @@
 #include <vector>
 
 #include "cpp/InputTap.hpp"
+#include "cpp/LiveRing.hpp"
 #include "cpp/RigDsp.hpp"
 #include "cpp/ToneDsp.hpp"
 
 namespace {
 
 constexpr int kChunk = 4096;           // 한 번에 계산하는 최대 개수
-constexpr size_t kRingFrames = 16384;  // 이어폰 쪽으로 넘기는 통 크기 (2의 거듭제곱)
+constexpr size_t kMacSpare = 256;      // 맥은 입력·출력이 따로 돌 수 있어서 처음부터 조금(약 5ms) 모아 두고 냄
 constexpr int kMaxInputs = 16;         // 채널 자동 고르기에서 보는 최대 입력 수
 NSString *const kDomain = @"PracticeTone";
 constexpr NSUInteger kWhySuspended = 1;  // AVAudioSessionInterruptionReasonAppWasSuspended (새 SDK에서 이름이 빠질 수 있어 숫자로)
@@ -48,42 +49,6 @@ NSString *reasonText(ptone::IrError e) {
   }
 }
 
-// 입력 쪽(넣기)에서 출력 쪽(빼기)으로 소리를 넘기는 통. 한 쪽은 넣기만, 한 쪽은 빼기만 해서 잠금이 필요 없음
-struct StereoRing {
-  std::vector<float> data = std::vector<float>(kRingFrames * 2, 0.f);
-  std::atomic<size_t> w{0}, r{0};
-
-  void push(const float *L, const float *R, int n) {
-    const size_t wi = w.load(std::memory_order_relaxed), ri = r.load(std::memory_order_acquire);
-    const size_t m = std::min<size_t>(size_t(n), kRingFrames - (wi - ri));
-    for (size_t i = 0; i < m; i++) {
-      const size_t k = ((wi + i) & (kRingFrames - 1)) * 2;
-      data[k] = L[i];
-      data[k + 1] = R[i];
-    }
-    w.store(wi + m, std::memory_order_release);
-  }
-
-  /// 빼기. 너무 많이 쌓였으면(내 소리가 늦게 들리면) 오래된 것을 버려 지연을 짧게 유지
-  void pop(float *L, float *R, int n) {
-    size_t ri = r.load(std::memory_order_relaxed);
-    size_t avail = w.load(std::memory_order_acquire) - ri;
-    const size_t keep = size_t(n) * 2 + 256;
-    if (avail > keep) {
-      ri += avail - keep;
-      avail = keep;
-    }
-    const size_t m = std::min<size_t>(size_t(n), avail);
-    for (size_t i = 0; i < m; i++) {
-      const size_t k = ((ri + i) & (kRingFrames - 1)) * 2;
-      L[i] = data[k];
-      R[i] = data[k + 1];
-    }
-    for (size_t i = m; i < size_t(n); i++) L[i] = R[i] = 0.f;
-    r.store(ri + m, std::memory_order_release);
-  }
-};
-
 // 소리 스레드 두 개(입력·출력)가 같이 쓰는 것들
 struct State {
   std::unique_ptr<ptone::RigCore> core;
@@ -94,7 +59,7 @@ struct State {
   std::vector<float> L = std::vector<float>(kChunk, 0.f);
   std::vector<float> R = std::vector<float>(kChunk, 0.f);
   std::vector<float> spare = std::vector<float>(kChunk, 0.f);  // 출력 채널이 하나뿐일 때 버릴 곳
-  StereoRing ring;
+  ptone::LiveRing ring;            // 내 소리: 입력 쪽 → 출력 쪽
   ptone::InputTap tap;             // 튜너가 나눠 듣는 생소리
   std::atomic<uint64_t> heard{0};  // 지금까지 받은 소리 개수
   std::atomic<bool> monitor{false};
@@ -354,6 +319,11 @@ bool claimSession(NSError **error) {
   return true;
 }
 
+/// 아이패드 앱을 애플 실리콘 맥에서 돌리는 중인지
+bool onMac() {
+  return NSProcessInfo.processInfo.isiOSAppOnMac;
+}
+
 /// 폰 마이크로 받아 폰 스피커로 내보내는 중인지 (삐- 하고 하울링이 남)
 bool routeLoops() {
   AVAudioSessionRouteDescription *route = AVAudioSession.sharedInstance.currentRoute;
@@ -532,13 +502,18 @@ NSString *toneStatePath(NSString *key) {
                                                                     AVAudioFrameCount frames, AudioBufferList *out) {
     float *L = out->mNumberBuffers > 0 ? static_cast<float *>(out->mBuffers[0].mData) : nullptr;
     float *R = out->mNumberBuffers > 1 ? static_cast<float *>(out->mBuffers[1].mData) : nullptr;
-    if (!L || frames > AVAudioFrameCount(kChunk) || !st->monitor.load(std::memory_order_relaxed)) {
+    if (!L || !st->monitor.load(std::memory_order_relaxed)) {
+      st->ring.drain();  // 다시 켰을 때 옛 소리가 나오지 않게
       for (UInt32 b = 0; b < out->mNumberBuffers; b++)
         if (out->mBuffers[b].mData) std::memset(out->mBuffers[b].mData, 0, out->mBuffers[b].mDataByteSize);
       *isSilence = YES;
       return noErr;
     }
-    st->ring.pop(L, R ? R : st->spare.data(), int(frames));
+    for (UInt32 done = 0; done < frames;) {
+      const int n = int(std::min<UInt32>(frames - done, kChunk));
+      st->ring.pop(L + done, R ? R + done : st->spare.data(), n);
+      done += UInt32(n);
+    }
     return noErr;
   }];
   [_engine attachNode:_sink];
@@ -555,6 +530,7 @@ NSString *toneStatePath(NSString *key) {
   [_engine disconnectNodeOutput:_source];
   [_engine connect:_engine.inputNode to:_sink format:inFmt];
   [_engine connect:_source to:_engine.mainMixerNode format:outFmt];
+  _state->ring.reset(onMac() ? kMacSpare : 0);  // 여기서는 엔진이 늘 멈춰 있음
   [_engine prepare];
 }
 

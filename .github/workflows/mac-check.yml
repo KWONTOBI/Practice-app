@@ -1,0 +1,48 @@
+# 맥에서 돌리는 아이패드 앱 시험: 우리 소리 엔진(Rig)과 파일 고르는 창을 GitHub 클라우드 맥에서 진짜로 돌려 봄
+# - modules/practice-tone/test/mac 이나 엔진 파일이 바뀌면 저절로 돌아감 (비밀값·서명 필요 없음, 공개 저장소라 무료)
+# - 결과는 로그와 사진(Artifacts: mac-probe)으로 남음
+name: 맥 동작 시험
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths:
+      - 'modules/practice-tone/test/mac/**'
+      - 'modules/practice-tone/ios/PTToneEngine.mm'
+      - 'modules/practice-tone/ios/cpp/LiveRing.hpp'
+      - '.github/workflows/mac-check.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: 소리와 파일 고르기
+    runs-on: xcode-27 # ios-app.yml과 같은 맥
+    timeout-minutes: 30
+    env:
+      PROBE_OUT: /tmp/mac-probe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 50 # 고치기 전 엔진과 비교하려고
+      - name: 만들기
+        run: bash modules/practice-tone/test/mac/run.sh build
+      - name: 소리
+        run: bash modules/practice-tone/test/mac/run.sh sound
+      - name: 파일 고르기
+        if: always()
+        run: bash modules/practice-tone/test/mac/run.sh pick
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-probe
+          path: /tmp/mac-probe/*.png
+          if-no-files-found: ignore
+          retention-days: 7

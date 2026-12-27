@@ -160,6 +160,10 @@ typedef NSString *NSNotificationName;
 - (id<NSObject>)addObserverForName:(nullable NSNotificationName)name object:(nullable id)obj queue:(nullable NSOperationQueue *)queue usingBlock:(void (^)(NSNotification *note))block;
 - (void)removeObserver:(id)observer;
 @end
+@interface NSProcessInfo : NSObject
+@property(class, readonly) NSProcessInfo *processInfo;
+@property(readonly) BOOL isiOSAppOnMac;
+@end
 @interface NSThread : NSObject
 @property(class, readonly) BOOL isMainThread;
 @end
