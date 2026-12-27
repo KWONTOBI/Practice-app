@@ -30,24 +30,25 @@ function screenshots(lang) {
 }
 
 const bytes = (s) => Buffer.byteLength(s, 'utf8');
-function info(lang, heading, [subtitle, promo, keywords, description]) {
+function info(lang, heading, [subtitle, promo, keywords, description, whatsNew]) {
   const part = md.split(/^## /m).find((x) => x.startsWith(heading)) ?? '';
   const line = (label) => find(part, new RegExp(`^\\*\\*${label} \\(.+?\\)\\*\\*: (.+)$`, 'm'), `${lang} ${label}`);
+  const block = (label) => find(part, new RegExp(`^\\*\\*${label}\\*\\*:\\n\`\`\`\\n([\\s\\S]+?)\\n\`\`\``, 'm'), `${lang} ${label}`);
   const it = {
     title: common('스토어 이름'), subtitle: line(subtitle), promoText: line(promo), keywords: line(keywords).split(','),
-    description: find(part, new RegExp(`^\\*\\*${description}\\*\\*:\\n\`\`\`\\n([\\s\\S]+?)\\n\`\`\``, 'm'), `${lang} ${description}`),
+    description: block(description), releaseNotes: block(whatsNew),
     supportUrl: common('지원 URL'), privacyPolicyUrl: common('개인정보처리방침 URL'), screenshots: screenshots(lang),
   };
   const words = it.keywords.join(',');
-  for (const [name, now, max] of [['이름', it.title.length, 30], ['부제', it.subtitle.length, 30], ['프로모션 문구', it.promoText.length, 170], ['설명', it.description.length, 4000], ['키워드 바이트', bytes(words), 100]]) {
+  for (const [name, now, max] of [['이름', it.title.length, 30], ['부제', it.subtitle.length, 30], ['프로모션 문구', it.promoText.length, 170], ['설명', it.description.length, 4000], ['새로운 기능', it.releaseNotes.length, 4000], ['키워드 바이트', bytes(words), 100]]) {
     console.log(`${lang} ${name}: ${now} / ${max}`);
     if (!now || now > max) bad.push(`${lang} ${name}: ${now} (최대 ${max})`);
   }
   if (/\s/.test(words) || new Set(it.keywords).size !== it.keywords.length) bad.push(`${lang} 키워드: 띄어쓰기나 겹치는 낱말이 있음`);
   // 애플은 소개 글의 이모지를 받지 않음 → 그 언어의 설명·키워드·지원 URL이 통째로 안 올라감
-  const emoji = `${it.title}${it.subtitle}${it.promoText}${words}${it.description}`.match(/\p{Extended_Pictographic}|\uFE0F/gu);
+  const emoji = `${it.title}${it.subtitle}${it.promoText}${words}${it.description}${it.releaseNotes}`.match(/\p{Extended_Pictographic}|\uFE0F/gu);
   if (emoji) bad.push(`${lang}: 이모지를 빼 주세요 (${[...new Set(emoji)].join(' ')})`);
-  if (/곧 업데이트|coming soon/i.test(it.description + it.promoText)) bad.push(`${lang}: 아직 없는 기능을 소개함`);
+  if (/곧 업데이트|coming soon/i.test(it.description + it.promoText + it.releaseNotes)) bad.push(`${lang}: 아직 없는 기능을 소개함`);
   return it;
 }
 
@@ -59,8 +60,8 @@ const config = {
     categories: ['MUSIC', 'EDUCATION'],
     release: { automaticRelease: false },
     info: {
-      ko: info('ko', '🇰🇷', ['부제', '프로모션 문구', '키워드', '설명']),
-      'en-US': info('en', '🇺🇸', ['Subtitle', 'Promotional text', 'Keywords', 'Description']),
+      ko: info('ko', '🇰🇷', ['부제', '프로모션 문구', '키워드', '설명', '새로운 기능']),
+      'en-US': info('en', '🇺🇸', ['Subtitle', 'Promotional text', 'Keywords', 'Description', "What's New"]),
     },
   },
 };

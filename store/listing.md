@@ -2,6 +2,7 @@
 
 > **고치는 법**: 이 파일을 고친 뒤 `node store/make-config.cjs` → 글자 수를 검사하고 `store.config.json`을 다시 만들어요. 커밋·푸시한 뒤 Claude에게 "소개 글 다시 올려줘"라고 하면 GitHub 작업(`store-text`)이 앱스토어에 올려요 (순서는 CHECKLIST.md 5번).
 > 글자 수 제한: 이름 30자 · 부제 30자 · 프로모션 문구 170자 · 설명 4000자 · **키워드 100바이트** (애플 도움말 기준. 한글은 한 글자가 3바이트라 약 30글자. 쉼표로 구분, 띄어쓰기 없이. 이름·부제에 있는 낱말은 이미 검색되니 빼기)
+> **"새로운 기능"은 업데이트마다 새로 쓰기**: 스토어의 "이 버전의 새로운 기능" 칸에 들어가요 (4000자, 업데이트에는 꼭 있어야 함)
 > **이모지(그림글자) 쓰지 않기**: 애플이 소개 글의 이모지를 받지 않아서 설명·키워드·지원 URL이 통째로 안 채워져요 (2026-12-25에 겪음. `make-config.cjs`가 미리 검사해요)
 > "곧 나올 기능"은 소개 글에 쓰지 않기: 지금 버전에 없는 기능을 적으면 심사에서 걸릴 수 있어요 (심사 지침 2.3)
 > 다른 언어(일본어·스페인어 등)는 출시 국가를 정한 뒤 추가하면 돼요.
@@ -25,6 +26,17 @@
 
 **키워드 (100바이트)**: 튜너,메트로놈,기타,베이스,드럼,피아노,보컬,악기,구간반복,녹음,타이머
 
+**새로운 기능**:
+```
+이제 노래와 같이 녹음할 수 있어요!
+
+- 플레이어에 노래를 올려 두고 목표에서 녹음을 시작하면, 노래도 같이 시작해요. 내 연주와 노래가 한 녹음에 담겨요.
+- 녹음하기 전에 노래 속도를 50~150% 사이에서 고를 수 있어요. 음 높이는 그대로예요.
+- 녹음 속 노래 크기를 조절할 수 있어요. 노래를 듣기만 하고 녹음에는 연주만 담을 수도 있어요.
+
+이어폰을 끼고 녹음하면 가장 깨끗하게 담겨요. 오늘도 즐겁게 연습하세요!
+```
+
 **설명**:
 ```
 Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
@@ -34,6 +46,9 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 [카운트인 후 녹음]
 메트로놈이 1~2마디를 세어 준 뒤 녹음이 시작돼요. 녹음하는 동안 메트로놈을 계속 들을 수도 있어요. 다 하면 "일일연습 완료!" 도장!
+
+[노래와 같이 녹음]
+플레이어에 노래(백킹트랙)를 올려 두면 녹음할 때 노래가 같이 시작하고, 내 연주와 노래가 한 녹음에 담겨요. 어려운 곡은 속도를 미리 늦춰 두고 녹음하세요. 이어폰을 끼면 가장 깨끗하게 녹음돼요.
 
 [도장 앨범]
 받은 도장은 앨범에 차곡차곡 모여요. 도장 색도 고를 수 있어요. 가끔은 평소와 다른 도장이 찍히기도 해요!
@@ -85,6 +100,17 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 **Keywords (100)**: tuner,metronome,guitar,bass,drums,piano,vocal,violin,music,instrument,loop,timer,journal,effects
 
+**What's New**:
+```
+You can now record along with a song!
+
+- Open a song in the player, then start recording from your goal. The song starts with you, and your playing and the song end up in one take.
+- Set the song speed from 50% to 150% before you record. The pitch stays the same.
+- Choose how loud the song is in the recording, or keep it out and record only your playing.
+
+Headphones give the cleanest result. Happy practicing!
+```
+
 **Description**:
 ```
 Practice and peace is a motivation app for musicians.
@@ -94,6 +120,9 @@ Pick what you'll practice today — a method book, an album, a song or a lick �
 
 COUNT-IN, THEN RECORD
 The metronome counts one or two bars, then recording starts. Keep the click playing while you record if you like. Finish your goal and get a "Daily practice done!" stamp.
+
+RECORD WITH A SONG
+Open a song or backing track in the player and it starts together with your recording. Your playing and the song end up in one take. Is it a hard one? Slow the song down before you record. Headphones give the cleanest result.
 
 STAMP ALBUM
 Every stamp you earn is kept in your album. Pick your ink color — and now and then, a different stamp may surprise you!
