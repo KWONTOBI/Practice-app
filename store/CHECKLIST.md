@@ -217,6 +217,20 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
 - **2027년 4월부터**: 아이폰 앱을 Xcode 27로 만들어야 올릴 수 있음 → ✅ 1.0.1부터 GitHub의 `xcode-27` 맥으로 만듦
 - **2027년 4월부터**: 접는 아이폰(iPhone Duo) 스크린샷이 필요함 → ⬜ 그 전에 찍기 (`store/screenshots/make-shots.cjs`)
 
+### 5-3. 맥 앱스토어 (M1 이상 맥)
+✅ **이미 나와 있어요** (2026-12-27 확인): 5-1 ④의 맥 체크 덕분에 1.0.0이 나올 때 같이 등록됐어요. 스토어에는 "iPad용으로 디자인됨"이라고 나와요. 따로 만들 빌드·심사·맥 사진은 없고, 1.0.1이 나오면 맥도 같이 업데이트돼요. 인텔 맥에서는 안 돼요
+
+⚠️ 맥에서 직접 써 본 적은 아직 없어요. 남은 일은 이 순서로:
+
+| 순서 | 할 일 |
+|---|---|
+| ⬜ ① | 맥 앱스토어에서 **TestFlight** 앱 받기 → 아이폰 TestFlight와 같은 애플 계정으로 로그인 → 1.0.1 (14) 설치. 안 보이면 App Store Connect → 앱 → TestFlight → 왼쪽 그룹 → 설정 → "Apple Silicon Mac에서 iPhone 및 iPad 앱 테스트" → **활성화** ([애플 도움말](https://developer.apple.com/kr/help/app-store-connect/test-a-beta-version/test-iphone-and-ipad-apps-on-macs-with-apple-silicon)) |
+| ⬜ ② | 맥에서 확인: 켜지는지 · 창 크기를 바꿔도 화면이 괜찮은지 · 마이크 허용 뒤 튜너 · 오디오 인터페이스로 Rig 소리 · 헤드폰 끼고 노래와 녹음 · 노래/NAM/IR 파일 불러오기 · 외부 이펙트 목록 · 껐다 켜도 기록이 남는지 |
+| ⬜ ③ | App Store Connect → 앱 → **가격 및 사용 가능 여부** → "Apple Silicon Mac에서 iPhone 및 iPad 앱 사용" → 최소 macOS 버전을 **13.3 이상**으로 → **저장**. 지금은 스토어에 "macOS 12.0 이상"이라고 나오는데, 앱은 iOS 16.4(macOS 13.3과 같은 세대)부터라 12에서는 안 열릴 수 있어요. 12.0은 Expo 기본 틀에 적힌 값 |
+| ⬜ ④ | ②가 다 잘되면 같은 화면의 **호환성 확인** → **확인**. 스토어의 "macOS용으로는 확인되지 않음" 문구가 없어져요. ⚠️ 한 번 누르면 이 단추가 사라지니 꼭 ② 뒤에 ([애플 도움말](https://developer.apple.com/kr/help/app-store-connect/manage-your-apps-availability/manage-availability-of-iphone-and-ipad-apps-on-macs-with-apple-silicon)) |
+
+- ②에서 크게 잘못된 것이 나오면: ③ 화면의 **사용 가능한 앱으로 변경** 체크를 잠시 빼면 맥 스토어에서만 내려가요 (아이폰·아이패드는 그대로)
+
 ### 5-3. 처음 한 번만 하는 준비 (1·2·4·5는 끝남, 3은 1.1 때)
 > `npx eas-cli` 는 설치 없이 바로 실행돼요. 처음 실행할 때 내려받을지 물으면 `y`.
 
@@ -243,7 +257,7 @@ Expo 무료 요금제는 아이폰 빌드가 **한 달 15번**이라 2026년 12�
    ```bash
    npx eas-cli submit --platform ios
    ```
-6. **맥 앱스토어에도 올리기**: 따로 빌드하지 않고 5-1 ④의 마지막 줄 체크로 끝
+6. **맥 앱스토어에도 올리기**: ✅ 1.0.0과 함께 이미 나와 있음 → 남은 일은 5-3
 
 ### 자동화: Expo Workflows (`.eas/workflows/release.yml`)
 버전 태그(`v1.0.1` 등)를 올리면 Expo 서버가 **안드로이드 APK**를, GitHub가 **윈도우 설치 파일**을 만들어요. **아이폰 앱은 태그로 만들지 않아요** → 위 "새 빌드 올리기" (2026-12-27 바꿈: 둘 다 만들면 빌드 번호가 하나 더 생겨서 심사에 낼 빌드가 헷갈려요)
