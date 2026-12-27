@@ -40,7 +40,7 @@ make_app() {
   /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.kwontobi.probe.$name" -c "Add :CFBundleExecutable string probe" -c "Add :CFBundleName string probe" \
     -c "Add :CFBundlePackageType string APPL" -c "Add :CFBundleShortVersionString string 1.0" -c "Add :CFBundleVersion string 1" \
     -c "Add :NSMicrophoneUsageDescription string test" -c "Add :UIDeviceFamily array" -c "Add :UIDeviceFamily:0 integer 2" \
-    -c "Add :UILaunchScreen dict" "$plist" > /dev/null
+    -c "Add :UILaunchScreen dict" -c "Add :UIApplicationSceneManifest dict" -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$plist" > /dev/null
   if [ "$kind" = ios ]; then
     /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 16.4" -c "Add :LSRequiresIPhoneOS bool true" -c "Add :CFBundleSupportedPlatforms array" \
       -c "Add :CFBundleSupportedPlatforms:0 string iPhoneOS" -c "Add :DTPlatformName string iphoneos" "$plist" > /dev/null
@@ -59,13 +59,19 @@ run_app() {  # $1 = 이름, 나머지 = 인자. 최대 60초
   wait $p; local code=$?
   kill $w 2>/dev/null
   echo "   (끝난 값 $code)"
+  [ $code = 0 ] && return 0
+  sleep 2 # 꺼진 까닭: 맥이 남기는 기록에서 한두 줄만
+  local ips; ips=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/probe*.ips 2>/dev/null | head -1)
+  [ -n "$ips" ] && grep -oE '"(type|signal|indicator|reason)" ?: ?"[^"]*"|"(libsystem_c.dylib|CoreFoundation|UIKitCore)" ?: ?\[[^]]*\]' "$ips" | head -8 | cut -c1-300
+  return $code
 }
 
 allow() {  # 시험 앱에 마이크 권한 주기 (클라우드 맥에서는 눌러 줄 사람이 없음)
   local db id
-  for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
-    for id in new old real; do
-      sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('kTCCServiceMicrophone','com.kwontobi.probe.$id',0,2,3,1,0,'UNUSED',0);" \
+  for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+    [ -f "$db" ] || { echo "없음: ${db#"$HOME"}"; continue; }
+    for id in new old; do
+      sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('kTCCServiceMicrophone','com.kwontobi.probe.$id',0,2,3,1,0,'UNUSED',0);" \
         || echo "권한 넣기 실패 $id"
     done
   done
@@ -78,47 +84,50 @@ case "${1:-}" in
     git -C "$here" show "$old:modules/practice-tone/ios/PTToneEngine.mm" > "$out/OldEngine.mm" || echo "옛 엔진 없음"
     make_app new cat "$ios/PTToneEngine.mm" || exit 1
     [ -s "$out/OldEngine.mm" ] && { make_app old cat "$out/OldEngine.mm" || true; }
-    make_app real ios "$ios/PTToneEngine.mm" || true
     xcrun clang++ -std=c++20 -O2 -fobjc-arc "$here/loop.mm" -o "$out/loop" -framework Foundation -framework CoreAudio -framework AudioToolbox || exit 1
     allow
     ;;
   sound)
     echo "== 처음 장치"; "$out/loop" list
-    echo "== 아이패드 앱 그대로 (iOS)"; run_app real facts | head -40
-    log show --last 1m --style compact --predicate 'eventMessage CONTAINS "probe" AND (process == "kernel" OR process == "amfid" OR process == "tccd")' 2>/dev/null | tail -8 | cut -c1-300
-    echo "== 카탈리스트"; run_app new facts | head -60
+    # 서명 안 한 진짜 아이패드 앱은 맥이 켜 주지 않음(2026-12-27에 해 봄) → 같은 코드를 맥 카탈리스트로 만든 것으로만 잼
+    bad=0
+    echo "== 카탈리스트"; run_app new facts || bad=1
     brew install --quiet blackhole-2ch blackhole-16ch > "$out/brew.log" 2>&1 || tail -5 "$out/brew.log"
     sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod > /dev/null 2>&1 || sudo killall coreaudiod
     sleep 4
     echo "== 가짜 소리 장치를 넣은 뒤"; "$out/loop" list
     "$out/loop" default-in "BlackHole 2ch" && "$out/loop" default-out "BlackHole 16ch" || exit 0
-    for a in real new; do echo "== $a: 가짜 장치로"; run_app $a facts | head -60; done
+    echo "== new: 가짜 장치로"; run_app new facts || bad=1
     for a in old new; do
       [ -d "$out/$a.app" ] || continue
       echo "== $a 엔진: 소리 켜기 (사인파를 넣고, 나온 소리에서 끊긴 자리를 셈)"
       "$out/loop" run "BlackHole 2ch" "BlackHole 16ch" 14 "$out/$a.f32" > "$out/$a.loop.txt" 2>&1 & l=$!
       sleep 1.5
-      run_app $a rig 9 | head -40
+      run_app $a rig 9 || { [ $a = old ] || bad=1; }
       wait $l; cat "$out/$a.loop.txt"
     done
+    exit $bad
     ;;
   pick)
     mkdir -p "$HOME/pick"; cp "$here/../fixtures/clicks.mp3" "$HOME/pick/시험 노래.mp3"; cp "$here/../fixtures/clicks.mp3" "$HOME/pick/song.mp3"
-    for a in real new; do
+    bad=0
+    for a in new; do
       for sheet in 0 1; do
         echo "== $a 고르는 창 (시트 위=$sheet)"
         run_app $a pick $sheet > "$out/pick-$a-$sheet.txt" 2>&1 & l=$!
         sleep 6; screencapture -x "$out/pick-$a-$sheet-1.png"
-        kill -0 $l 2>/dev/null || { cat "$out/pick-$a-$sheet.txt"; continue; }
+        kill -0 $l 2>/dev/null || { bad=1; cat "$out/pick-$a-$sheet.txt"; continue; }
         osascript -e 'tell application "System Events"' -e 'set frontmost of (first process whose name is "probe") to true' -e 'delay 1' \
           -e 'keystroke "g" using {command down, shift down}' -e 'delay 2' -e "keystroke \"$HOME/pick/song.mp3\"" -e 'delay 2' -e 'key code 36' -e 'delay 2' -e 'end tell' 2>&1 | head -3
         screencapture -x "$out/pick-$a-$sheet-2.png"
         osascript -e 'tell application "System Events" to key code 36' 2>&1 | head -3
         sleep 3; screencapture -x "$out/pick-$a-$sheet-3.png"
-        wait $l; cat "$out/pick-$a-$sheet.txt"
+        wait $l || bad=1
+        cat "$out/pick-$a-$sheet.txt"
       done
     done
     for f in "$out"/pick-*.png; do sips -Z 1000 "$f" > /dev/null 2>&1; done
+    exit $bad
     ;;
   *) echo "build / sound / pick"; exit 1 ;;
 esac

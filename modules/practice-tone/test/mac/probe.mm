@@ -34,7 +34,7 @@ static void sayRoute(NSString *when) {
   for (AVAudioSessionPortDescription *p in s.availableInputs) SAY(@"   may type=%@ name=%@ uid=%@", p.portType, p.portName, p.UID);
 }
 
-@interface Probe : UIResponder <UIApplicationDelegate, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
+@interface Probe : UIResponder <UIApplicationDelegate, UIWindowSceneDelegate, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic, strong) UIWindow *window;
 @end
 
@@ -44,8 +44,16 @@ static void sayRoute(NSString *when) {
   NSDate *_began;
 }
 
-- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)opts {
-  self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+// iOS 27 SDK로 만든 앱은 '장면(Scene)' 방식이 아니면 켜지자마자 꺼짐 → 앱과 장면을 이 클래스 하나로 (Info.plist의 UIApplicationSceneManifest와 짝)
+- (UISceneConfiguration *)application:(UIApplication *)app configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)opts {
+  UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:@"probe" sessionRole:session.role];
+  c.delegateClass = Probe.class;
+  return c;
+}
+
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)opts {
+  static Probe *keep; keep = self;
+  self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
   UIViewController *root = [UIViewController new];
   root.view.backgroundColor = UIColor.systemTealColor;
   self.window.rootViewController = root;
@@ -59,7 +67,6 @@ static void sayRoute(NSString *when) {
     else if ([what isEqualToString:@"pick"]) [self pick];
     else [self facts];
   });
-  return YES;
 }
 
 // ---------- 소리 장치
