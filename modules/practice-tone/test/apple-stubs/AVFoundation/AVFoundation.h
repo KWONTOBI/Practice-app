@@ -94,7 +94,11 @@ extern AVAudioSessionPort const AVAudioSessionPortBuiltInMic, AVAudioSessionPort
     AVAudioSessionPortLineOut, AVAudioSessionPortBluetoothA2DP, AVAudioSessionPortBluetoothHFP, AVAudioSessionPortBluetoothLE;
 extern NSString *const AVAudioSessionInterruptionNotification, *const AVAudioSessionInterruptionTypeKey, *const AVAudioSessionInterruptionReasonKey,
     *const AVAudioSessionRouteChangeNotification, *const AVAudioSessionRouteChangeReasonKey;
+@interface AVAudioSessionChannelDescription : NSObject
+@property(readonly) NSString *channelName;
+@end
 @interface AVAudioSessionPortDescription : NSObject
+@property(readonly, nullable) NSArray<AVAudioSessionChannelDescription *> *channels;
 @property(readonly) AVAudioSessionPort portType;
 @property(readonly) NSString *portName;
 @property(readonly) NSString *UID;

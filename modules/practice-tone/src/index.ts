@@ -23,7 +23,8 @@ export type AuView = { ok: true } | { ok: false; reason: 'stopped' | 'none' | 'n
 /** builtIn = 폰 마이크·스피커, usb = 오디오 인터페이스, wired = 유선 이어폰, receiver = 통화 스피커 */
 export type PortType = 'builtIn' | 'usb' | 'wired' | 'bluetooth' | 'receiver' | 'other' | 'none';
 export type Route = {
-  input: { type: PortType; name: string; channels: number };
+  /** names: 채널마다의 이름 (아이폰·맥만), auto: 자동·모두 섞기가 듣는 채널 (0 = 1번. 아이폰·맥만) */
+  input: { type: PortType; name: string; channels: number; names?: string[]; auto?: number[] };
   output: { type: PortType; name: string };
 };
 
@@ -48,10 +49,11 @@ export type RigParams = {
 };
 
 /** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만)
+ * howl: 내 소리가 되돌아와 끝없이 커져서(또는 너무 커서) 내 소리를 꺼 둠. 다시 켜거나 입력 채널을 바꾸면 풀림 (폰·맥만)
  * auIn·auOut·auError: 효과에 들어간·나온 소리 크기와 마지막 오류 번호 (아이폰만, 소리가 안 나는 까닭 찾기용) */
 export type Meter = {
   peak: number; rms: number; clip: boolean; channel: number; channels: number;
-  auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean;
+  auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean; howl?: boolean;
 };
 
 /** away: 나가 있던 초, heard: 그동안 소리를 받은 초, gap: 앱이 통째로 멈춰 있던 가장 긴 초, problem: 마지막 문제 (영어) */
@@ -88,6 +90,14 @@ declare class PracticeToneModule extends NativeModule<Events> {
   readInput?(): Uint8Array;
   /** 마지막으로 다른 앱을 보고 온 동안의 기록 (아이폰만. 일부러 쉬었으면 null) */
   awayInfo?(): AwayInfo | null;
+  /** 🎵 노래로 쓸 수 있는 파일인지 (애플 기기만). locked = 복사 방지가 걸린 노래 */
+  checkSong?(uri: string): Promise<{ ok: true } | { ok: false; reason: 'locked' | 'notSong'; detail?: string }>;
+  /** 🖥 아이패드 앱이 맥에서 돌고 있는지 */
+  onMac?(): boolean;
+  /** 🖥 파일 고르기 (취소 = 빈 목록) / 폴더 고르기 (취소 = null) / 파일을 어디에 둘지 고르기 → 저장했는지 */
+  pickFiles?(): Promise<{ name: string; uri?: string; problem?: string }[]>;
+  pickFolder?(): Promise<string | null>;
+  saveFile?(uri: string): Promise<boolean>;
   /** 앱 버전 (빌드 번호) */
   appVersion?(): string;
   /** 🔌 설치된 AUv3 효과 목록 */

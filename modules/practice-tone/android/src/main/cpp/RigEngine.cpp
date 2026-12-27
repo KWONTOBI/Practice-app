@@ -75,6 +75,7 @@ void RigEngine::setParams(double inputGainDb, bool namOn, double namMix, bool ir
   core_.setFx(fx, fxCount);
   irOn_.store(irOn);
   monitor_.store(monitor);
+  if (channel_.exchange(channel) != channel) howl_.reset();  // 다른 채널을 골랐으니 다시 들어 봄
   picker_.setMode(channel);
 }
 
@@ -104,7 +105,8 @@ void RigEngine::receive(const float* in, int stride, int frames) {
       uiClip_.store(true);
       if (rec) recClip_.store(true);
     }
-    if (monitor_.load(std::memory_order_relaxed)) ring_.push(L_.data(), R_.data(), n);
+    // 내보낸 소리가 되돌아와 끝없이 커지면 끔 (ChannelRule.hpp)
+    if (monitor_.load(std::memory_order_relaxed) && !howl_.watch(L_.data(), R_.data(), n, kRate)) ring_.push(L_.data(), R_.data(), n);
     inWrite_.store(true);  // 먼저 표시하고 나서 recording_을 봄 → 파일을 닫는 순간과 겹치지 않음
     if (recording_.load() && writer_) {
       // 모노로 시작한 녹음 도중에 스테레오 효과를 켬 → 두 쪽을 합쳐서 (핑퐁 딜레이 한쪽이 사라지지 않게). 같은 소리면 그대로
@@ -138,6 +140,7 @@ oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream*, voi
 bool RigEngine::openStreams(const Devices& d) {
   const auto errors = std::make_shared<Errors>(deadGen_, gen_.fetch_add(1) + 1);
   ring_.reset();
+  howl_.reset();
   silentRun_ = 0;
 
   // 출력 먼저. 출력을 못 열어도 입력 확인·녹음은 할 수 있게 계속함

@@ -7,6 +7,7 @@
 // - 켜져 있는 동안 0.05초마다 onMeter(입력 크기·너무 큰 소리), 장치가 바뀌면 onRoute
 // - 🔌 AUv3: 설치된 효과 목록, 불러오기(엔진이 켜져 있을 때), 효과 화면 띄우기 (노브 설정은 엔진이 파일로 기억)
 // - 🎤 튜너는 Rig를 멈추지 않고 엔진이 받은 생소리를 나눠 들음 (tapInput·readInput)
+// - 🖥 맥(아이패드 앱을 애플 실리콘 맥에서 돌릴 때): 파일·폴더 고르기, 저장하기 창을 여기서 직접 띄움 (FilePicker.swift)
 // - 함수는 모두 이 모듈 전용 줄(queue)에서 차례로: 불러오기가 오래 걸려도 다른 Expo 모듈을 막지 않음
 import AudioToolbox
 import AVFoundation
@@ -31,6 +32,9 @@ public class PracticeToneModule: Module {
   /// 화면을 켜 두는 까닭 둘 (화면 스레드에서만 봄)
   private var awakeForRig = false
   private var awakeForTake = false
+  /// 맥은 위의 설정만으로는 화면이 꺼질 수 있어서 따로 부탁함
+  private var macAwake: NSObjectProtocol?
+  private let picker = FilePicker()
   private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
   /// 노래 섞기 전용 줄: 몇 초 걸려도 그동안 Rig를 켜고 끄거나 다시 녹음할 수 있게 따로 둠. 한 번에 하나씩
   private let mixQueue = DispatchQueue(label: "practice-tone-mix", qos: .userInitiated)
@@ -62,6 +66,51 @@ public class PracticeToneModule: Module {
       guard let p = Self.path(uri) else { return ["ok": false, "reason": "notNam"] }
       return PTToneEngine.checkNam(path: p)
     }.runOnQueue(queue)
+
+    /// 노래로 쓸 수 있는 파일인지 (보관함에 넣기 전에) { ok, reason?: locked(복사 방지) / notSong, detail? }
+    AsyncFunction("checkSong") { (uri: String) async -> [String: Any] in
+      guard let p = Self.path(uri) else { return ["ok": false, "reason": "notSong", "detail": "bad address"] }
+      let asset = AVURLAsset(url: URL(fileURLWithPath: p))
+      do {
+        let (locked, playable) = try await asset.load(.hasProtectedContent, .isPlayable)
+        if locked { return ["ok": false, "reason": "locked"] }
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        if playable && !tracks.isEmpty { return ["ok": true] }
+        return ["ok": false, "reason": "notSong", "detail": tracks.isEmpty ? "no audio track" : "not playable"]
+      } catch {
+        return ["ok": false, "reason": "notSong", "detail": error.localizedDescription]
+      }
+    }
+
+    /// 🖥 아이패드 앱이 맥에서 돌고 있는지
+    Function("onMac") { () -> Bool in
+      ProcessInfo.processInfo.isiOSAppOnMac
+    }
+
+    /// 🖥 파일 고르기 → [{ name, uri?, problem? }] (취소 = 빈 목록)
+    AsyncFunction("pickFiles") { (promise: Promise) in
+      guard let top = self.appContext?.utilities?.currentViewController() else { return Self.noScreen(promise) }
+      self.picker.open(from: top) { files in
+        promise.resolve(files.map { f -> [String: Any] in
+          var r: [String: Any] = ["name": f.name]
+          if let u = f.url { r["uri"] = u.absoluteString }
+          if let why = f.problem { r["problem"] = why }
+          return r
+        })
+      }
+    }.runOnQueue(.main)
+
+    /// 🖥 폴더 고르기 → 폴더 주소 (취소 = null)
+    AsyncFunction("pickFolder") { (promise: Promise) in
+      guard let top = self.appContext?.utilities?.currentViewController() else { return Self.noScreen(promise) }
+      self.picker.folder(from: top) { promise.resolve($0?.absoluteString) }
+    }.runOnQueue(.main)
+
+    /// 🖥 파일을 어디에 저장할지 고르는 창 → 저장했는지
+    AsyncFunction("saveFile") { (uri: String, promise: Promise) in
+      guard let top = self.appContext?.utilities?.currentViewController(), let p = Self.path(uri) else { return Self.noScreen(promise) }
+      self.picker.save(URL(fileURLWithPath: p), from: top) { promise.resolve($0) }
+    }.runOnQueue(.main)
 
     /// 지금 연결된 입력·출력 (폰 마이크 / 오디오 인터페이스 / 이어폰 …)
     Function("route") { () -> [String: Any] in
@@ -266,6 +315,10 @@ public class PracticeToneModule: Module {
     }
   }
 
+  private static func noScreen(_ promise: Promise) {
+    promise.reject("noScreen", "no screen to show the file window")
+  }
+
   private static func apply(_ e: PTToneEngine, _ p: [String: Any]) {
     func num(_ k: String, _ d: Double) -> Double { (p[k] as? NSNumber)?.doubleValue ?? d }
     func flag(_ k: String, _ d: Bool) -> Bool { (p[k] as? NSNumber)?.boolValue ?? d }
@@ -359,7 +412,15 @@ public class PracticeToneModule: Module {
 
   /// 화면 스레드에서만: Rig나 녹음 가운데 하나라도 쓰는 중이면 화면을 켜 둠
   private func applyAwake() {
-    UIApplication.shared.isIdleTimerDisabled = awakeForRig || awakeForTake
+    let on = awakeForRig || awakeForTake
+    UIApplication.shared.isIdleTimerDisabled = on
+    guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+    if on, macAwake == nil {
+      macAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "playing and recording")
+    } else if !on, let a = macAwake {
+      ProcessInfo.processInfo.endActivity(a)
+      macAwake = nil
+    }
   }
 
   /// 화면 스레드: 0.05초마다 입력 크기 → onMeter, 0.5초마다 멈췄으면 다시 켜기, 장치가 바뀌면 → onRoute

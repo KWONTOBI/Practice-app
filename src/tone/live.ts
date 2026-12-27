@@ -39,6 +39,7 @@ export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
+export type SongCheck = { ok: true } | { ok: false; reason: 'locked' | 'notSong'; detail?: string };
 
 function mod() {
   if (!Native) throw new Error('tone module is not in this build');
@@ -55,6 +56,15 @@ export async function checkIrFile(uri: string): Promise<IrCheck> {
 export async function checkNamFile(uri: string): Promise<NamCheck> {
   const r = await mod().checkNam(uri);
   return r.ok ? { ok: true, slimmable: r.slimmable } : { ok: false, reason: r.reason === 'channels' ? 'channels' : 'notNam', detail: r.detail };
+}
+
+/** 보관함에 넣기 전에 노래 파일 검사 (애플 기기만. 다른 곳은 늘 통과). 검사하다 문제가 생기면 막지 않고 통과 */
+export async function checkSongFile(uri: string): Promise<SongCheck> {
+  try {
+    return (await Native?.checkSong?.(uri)) ?? { ok: true };
+  } catch {
+    return { ok: true };
+  }
 }
 
 /** 이 기기에 설치된 AUv3 효과 목록 (이름 순, 여기서는 쓸모없는 앱은 뺌) */

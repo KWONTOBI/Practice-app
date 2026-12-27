@@ -1,5 +1,5 @@
 // 🤖 안드로이드 Rig 엔진의 부품 (기기 기능 없이 순수 계산만 → 컴퓨터에서 테스트: test/run.sh)
-// - ChannelPicker: 여러 입력 채널에서 쓸 채널 고르기 (아이폰 PTToneEngine.mm의 pick과 같은 규칙)
+// - ChannelPicker: 여러 입력 채널에서 쓸 채널 고르기 (규칙은 아이폰과 같이 쓰는 ChannelRule.hpp)
 // - MonitorRing: 입력 쪽 → 출력 쪽으로 '내 소리'를 넘기는 통. 안드로이드는 두 쪽이 따로 돌아서 조금 모아 두고 냄
 // - readWav·resample: IR(.wav) 읽기와 샘플레이트 바꾸기 (아이폰은 애플 기능이 해 주는 일)
 #pragma once
@@ -13,59 +13,28 @@
 #include <string>
 #include <vector>
 
+#include "ChannelRule.hpp"
+
 namespace ptone {
 
 constexpr int kChunk = 4096;    // 한 번에 다루는 가장 큰 개수
-constexpr int kMaxInputs = 16;  // 자동 고르기가 살피는 채널 수
 
-/** 입력 채널 고르기. 입력은 채널이 번갈아 든 float (안드로이드 방식) */
-class ChannelPicker {
+/** 입력 채널 고르기. 입력은 채널이 번갈아 든 float (안드로이드 방식). 안드로이드는 채널 이름을 알려 주지 않아서 자동은 1·2번만 들음 */
+class ChannelPicker : public ChannelRule {
  public:
-  static constexpr int kAuto = -2;  // 소리가 들어오는 쪽
-  static constexpr int kMix = -1;   // 모든 채널 평균
-  void setMode(int m) { mode_.store(m, std::memory_order_relaxed); }
-  int chosen() const { return chosen_.load(std::memory_order_relaxed); }
-  int channels() const { return channels_.load(std::memory_order_relaxed); }
-
   /** in: frames × stride개, mono: frames개 */
   void pick(const float* in, int stride, int frames, float* mono) {
-    const int count = std::min(std::max(stride, 1), kMaxInputs);
-    const int mode = mode_.load(std::memory_order_relaxed);
-    channels_.store(count, std::memory_order_relaxed);
-    if (count == 1) {
-      for (int i = 0; i < frames; i++) mono[i] = in[i * stride];
-      chosen_.store(0, std::memory_order_relaxed);
-      return;
-    }
-    if (mode == kMix) {
-      for (int i = 0; i < frames; i++) {
-        float s = 0;
-        for (int c = 0; c < count; c++) s += in[i * stride + c];
-        mono[i] = s / float(count);
-      }
-      chosen_.store(-1, std::memory_order_relaxed);
-      return;
-    }
-    int c0 = mode >= 0 ? std::min(mode, count - 1) : chosen();
-    if (mode == kAuto && frames > 0) {
-      // 채널별 크기를 부드럽게 따라가다가, 다른 채널이 2배(6dB) 넘게 크면 그쪽으로 (왔다 갔다 방지)
-      for (int c = 0; c < count; c++) {
-        double s = 0;
-        for (int i = 0; i < frames; i++) s += double(in[i * stride + c]) * in[i * stride + c];
-        levels_[c] += (float(std::sqrt(s / frames)) - levels_[c]) * 0.25f;
-      }
-      if (c0 < 0 || c0 >= count) c0 = 0;
-      for (int c = 0; c < count; c++)
-        if (c != c0 && levels_[c] > 0.001f && levels_[c] > levels_[c0] * 2) c0 = c;
-    }
-    c0 = std::max(c0, 0);
-    chosen_.store(c0, std::memory_order_relaxed);
-    for (int i = 0; i < frames; i++) mono[i] = in[i * stride + c0];
+    const uint32_t use = choose(stride, [&](int c) {
+      double s = 0;
+      for (int i = 0; i < frames; i++) s += double(in[i * stride + c]) * in[i * stride + c];
+      return frames > 0 ? float(std::sqrt(s / frames)) : 0.f;
+    });
+    const float gain = 1.f / float(std::max(__builtin_popcount(use), 1));
+    std::fill(mono, mono + frames, 0.f);
+    for (int c = 0; c < stride && c < kMaxInputs; c++)
+      if (use >> c & 1u)
+        for (int i = 0; i < frames; i++) mono[i] += gain * in[i * stride + c];
   }
-
- private:
-  std::atomic<int> mode_{kAuto}, chosen_{0}, channels_{1};
-  float levels_[kMaxInputs] = {};
 };
 
 /**

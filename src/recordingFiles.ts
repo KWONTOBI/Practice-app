@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { pickFolder } from './backupFile';
 import { currentFileUri } from './goals';
+import { ON_MAC, saveMacFile } from './mac';
 import { exportedFolders, importFolders, INDEX_NAME, isRecordingFile, makeIndex, nameMaker, uniqueName, type ExportItem, type ImportFolder, type ImportGoal, type ImportResult, type IndexRow } from './recordingExport';
 
 /** 저장해 둔 녹음 주소 → 지금 주소 (아이폰은 앱을 업데이트하면 앱 폴더 위치가 바뀜). 저장된 값은 고치지 않고 쓸 때만 바꿈 */
@@ -53,12 +54,13 @@ async function namedCopy(temp: Directory, { uri }: ExportItem, name: string): Pr
 }
 
 /**
- * 녹음 하나 내보내기. 아이폰·아이패드·맥: 공유 창(파일에 저장, 에어드롭, 카톡 등) / 안드로이드: 폴더를 골라 저장.
+ * 녹음 하나 내보내기. 아이폰·아이패드: 공유 창(파일에 저장, 에어드롭, 카톡 등) / 맥: 어디에 둘지 고르는 창 / 안드로이드: 폴더를 골라 저장.
  * 저장했다고 알려 줘야 하면 true (아이폰 공유 창은 스스로 알려 줌), 취소했으면 false. 실패하면 오류를 던짐
  */
 export async function exportRecording(item: ExportItem): Promise<boolean> {
   if (Platform.OS !== 'android') {
     const copy = await namedCopy(freshTemp(), item, item.name);
+    if (ON_MAC) return saveMacFile(copy.uri);
     await Share.share({ url: copy.uri });
     return false;
   }

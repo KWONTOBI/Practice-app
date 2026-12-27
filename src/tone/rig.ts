@@ -15,6 +15,15 @@ export const CHANNEL_AUTO = -2;
 export const CHANNEL_MIX = -1;
 export const MAX_CHANNEL = 7;
 
+/** 자동·모두 섞기가 듣는 채널들 (0 = 1번). 엔진이 알려 주면 그대로, 아니면 엔진과 같은 규칙 (3개 이상이면 1·2번만) */
+export const heardChannels = (channels: number, auto?: number[]): number[] =>
+  auto?.length ? auto : Array.from({ length: channels > 2 ? 2 : Math.max(1, channels) }, (_, i) => i);
+/** 채널 단추에 쓸 글자: '3 · MON L'. 장치 이름이나 'Input 3'처럼 번호뿐이면 '3' */
+export function channelLabel(i: number, name?: string, device = ''): string {
+  const own = (name ?? '').replace(device, '').replace(/^[\s\-_:.#]*(input|channel|ch|in|입력|채널)?[\s\-_:.#]*\d+\s*$/i, '').trim();
+  return /\p{L}/u.test(own) ? `${i + 1} · ${own.slice(0, 20)}` : `${i + 1}`;
+}
+
 export type NamSlot = { id: string | null; lite: boolean };
 /** 🔌 외부 이펙트(AUv3). id = 종류-세부-만든 곳, name = 보여 줄 이름, post = 맨 뒤(true) / NAM 앞(false) */
 export type AuSlot = { id: string | null; name: string; on: boolean; post: boolean };

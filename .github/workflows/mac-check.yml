@@ -11,6 +11,7 @@ on:
       - 'modules/practice-tone/test/mac/**'
       - 'modules/practice-tone/ios/PTToneEngine.mm'
       - 'modules/practice-tone/ios/cpp/LiveRing.hpp'
+      - 'modules/practice-tone/ios/cpp/ChannelRule.hpp'
       - '.github/workflows/mac-check.yml'
 
 permissions:

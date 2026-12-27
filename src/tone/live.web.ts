@@ -30,6 +30,9 @@ export function keepAwake(_on: boolean) {}
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
+export type SongCheck = { ok: true } | { ok: false; reason: 'locked' | 'notSong'; detail?: string };
+/** 웹은 재생기가 여는 것에 맡김 */
+export const checkSongFile = async (_uri: string): Promise<SongCheck> => ({ ok: true });
 export type RigFiles = { namA?: string; namB?: string; ir?: string };
 export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad };
 /** onStale: 입력 장치가 빠지거나 더 맞는 장치가 생겨서 다시 켜야 함 */

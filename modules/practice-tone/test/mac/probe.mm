@@ -2,6 +2,7 @@
 //   probe facts            : 소리 장치 이름·종류, 한 번에 오가는 소리 개수
 //   probe rig <초>         : 진짜 Rig 엔진(PTToneEngine)을 켜고 '소리 켜기'
 //   probe pick <시트 0/1>  : 파일 고르는 창을 띄우고, 어떤 순서로 답이 오는지 적음
+#include <mach/mach_time.h>
 #import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -25,7 +26,10 @@ static void sayRoute(NSString *when) {
   AVAudioSession *s = AVAudioSession.sharedInstance;
   SAY(@"[%@] rate=%.0f io=%.5fs(=%.0f) inLat=%.4f outLat=%.4f inCh=%ld outCh=%ld", when, s.sampleRate, s.IOBufferDuration,
       s.IOBufferDuration * s.sampleRate, s.inputLatency, s.outputLatency, long(s.inputNumberOfChannels), long(s.outputNumberOfChannels));
-  for (AVAudioSessionPortDescription *p in s.currentRoute.inputs) SAY(@"   in  type=%@ name=%@ uid=%@", p.portType, p.portName, p.UID);
+  for (AVAudioSessionPortDescription *p in s.currentRoute.inputs) {
+    SAY(@"   in  type=%@ name=%@ uid=%@", p.portType, p.portName, p.UID);
+    for (AVAudioSessionChannelDescription *c in p.channels) SAY(@"       ch %lu name=%@", (unsigned long)c.channelNumber, c.channelName);
+  }
   for (AVAudioSessionPortDescription *p in s.currentRoute.outputs) SAY(@"   out type=%@ name=%@ uid=%@", p.portType, p.portName, p.UID);
   for (AVAudioSessionPortDescription *p in s.availableInputs) SAY(@"   may type=%@ name=%@ uid=%@", p.portType, p.portName, p.UID);
 }

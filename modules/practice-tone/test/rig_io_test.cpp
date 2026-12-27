@@ -29,11 +29,14 @@ static void testPicker() {
   CHECK(p.chosen() == 1, "왔다 갔다 하면 안 됨 → %d", p.chosen());
   fill(0, 0, 0.5f, 0);
   for (int k = 0; k < 50; k++) p.pick(in.data(), 4, n, mono.data());
-  CHECK(p.chosen() == 2, "소리 나는 쪽으로 → %d", p.chosen());
+  CHECK(p.chosen() == 1, "3번부터는 내보낸 소리가 돌아오는 자리일 수 있어서 자동으로 안 감 → %d", p.chosen());
+  fill(0.5f, 0, 0.5f, 0);
+  for (int k = 0; k < 50; k++) p.pick(in.data(), 4, n, mono.data());
+  CHECK(p.chosen() == 0, "소리 나는 쪽으로 → %d", p.chosen());
   p.setMode(ChannelPicker::kMix);
   fill(0.4f, 0.4f, 0, 0);
   p.pick(in.data(), 4, n, mono.data());
-  CHECK(p.chosen() == -1 && std::fabs(mono[1] - 0.2f) < 1e-6, "평균 %f", mono[1]);
+  CHECK(p.chosen() == -1 && std::fabs(mono[1] - 0.4f) < 1e-6, "1·2번 평균 %f", mono[1]);
   p.setMode(ChannelPicker::kAuto);  // 평균 → 자동으로 돌아와도 안전
   p.pick(in.data(), 4, n, mono.data());
   CHECK(p.chosen() >= 0, "자동 %d", p.chosen());

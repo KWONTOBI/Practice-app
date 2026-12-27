@@ -2,7 +2,6 @@
 // pick이 있으면 '고르기' 모드 (플레이어에서 음악 고르기, Rig에서 NAM·IR 고르기)
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
 import { Sheet } from './Sheet';
 import { CButton, CInput, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { useLibrary } from '../library/LibraryProvider';
@@ -15,6 +14,7 @@ import { useRig } from '../tone/RigProvider';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDialog } from '../dialog';
+import { ON_MAC, pickFiles } from '../mac';
 
 export const KIND_ICON: Record<Kind, string> = { mp3: '🎵', nam: '🧠', ir: '🔊' };
 
@@ -84,27 +84,39 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
       : reason === 'notNam' ? t('.nam 파일인지 확인해 주세요.')
       : reason === 'channels' ? t('이 NAM 파일은 쓸 수 없는 모양이에요 (입력이 1개인 모델만 돼요).')
       : reason === 'copy' ? t('저장 공간이 부족한지 확인해 주세요.')
-      : reason === 'zip' ? t('압축 파일(.zip)이에요. 파일 앱에서 눌러 압축을 푼 뒤 안에 있는 파일을 골라 주세요.')
+      : reason === 'zip' ? t(ON_MAC ? '압축 파일(.zip)이에요. Finder에서 두 번 눌러 압축을 푼 뒤 안에 있는 파일을 골라 주세요.' : '압축 파일(.zip)이에요. 파일 앱에서 눌러 압축을 푼 뒤 안에 있는 파일을 골라 주세요.')
+      : reason === 'pick' ? t('파일을 가져오지 못했어요. 다시 해 보고, 그래도 안 되면 파일을 다른 폴더로 옮긴 뒤 골라 주세요.')
+      : reason === 'notSong' ? t('소리 파일이 아니거나 이 기기에서 못 여는 파일이에요. mp3, m4a, wav 파일로 골라 주세요.')
+      : reason === 'locked' ? t('복사 방지가 걸린 노래라서 열 수 없어요. (애플 뮤직에서 받은 노래 등)')
       : kind === 'ir' ? t('WAV 파일인지 확인해 주세요.') : t('소리 파일인지 확인해 주세요.');
 
   const addFiles = async () => {
-    if (!kind) return;
-    const res = await DocumentPicker.getDocumentAsync({ type: PICK_TYPES[kind], copyToCacheDirectory: true, multiple: true });
-    if (res.canceled || !res.assets?.length) return;
-    setBusy(true);
+    if (!kind || busy) return;
     const failed: string[] = [];
     let last: LibItem | null = null;
-    for (const a of res.assets) {
-      // 모델·IR 사이트에서 받으면 .zip으로 묶여 있을 때가 많음
-      const r = /\.zip$/i.test(a.name) ? { ok: false as const, reason: 'zip' }
-        : await importFile(kind, { uri: a.uri, name: a.name }, folderNow === 'all' ? null : folderNow);
-      if (r.ok) last = r.item;
-      else failed.push(`${a.name}: ${why(r.reason)}${'detail' in r && r.detail ? `\n(${t('자세히')}: ${r.detail})` : ''}`);
+    let count = 0;
+    try {
+      const files = await pickFiles(PICK_TYPES[kind]);
+      count = files.length;
+      // 고르는 동안에는 버튼을 잠그지 않음: 창이 답 없이 사라져도 다시 누를 수 있게
+      if (count) setBusy(true);
+      for (const f of files) {
+        // 모델·IR 사이트에서 받으면 .zip으로 묶여 있을 때가 많음
+        const r = f.problem ? { ok: false as const, reason: 'pick', detail: f.problem }
+          : /\.zip$/i.test(f.name) ? { ok: false as const, reason: 'zip' }
+          : await importFile(kind, f, folderNow === 'all' ? null : folderNow);
+        if (r.ok) last = r.item;
+        else failed.push(`${f.name}: ${why(r.reason)}${'detail' in r && r.detail ? `\n(${t('자세히')}: ${r.detail})` : ''}`);
+      }
+    } catch (e) {
+      // 파일 고르는 창이 안 열리거나 고른 파일을 못 받아 옴: 아무 말 없이 끝나면 왜 안 되는지 알 수 없으니 꼭 알려 줌
+      failed.push(`${why('pick')}\n(${t('자세히')}: ${e instanceof Error ? e.message : String(e)})`);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
     if (failed.length) notify(t('파일을 넣지 못했어요'), failed.join('\n'));
     // 고르기 모드에서 하나만 넣었으면 바로 그것을 고름
-    if (pick && last && res.assets.length === 1) pick(last);
+    if (pick && last && count === 1) pick(last);
   };
 
   const submitPrompt = () => {

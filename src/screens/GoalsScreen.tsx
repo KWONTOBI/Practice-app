@@ -50,6 +50,7 @@ import { useKeepRate } from '../player/useKeepRate';
 import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
+import { ON_MAC } from '../mac';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { RigSheet } from '../components/RigSheet';
 import { useToneRecorder } from '../tone/useToneRecorder';
@@ -265,7 +266,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     setPreparingId(goal.id);
     try {
       const perm = await requestRecordingPermissionsAsync();
-      if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
+      if (!perm.granted) return showDialog(t('마이크 권한이 필요해요'), t(ON_MAC ? '시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 이 앱을 허용해 주세요.' : '설정 > 앱 > 마이크에서 허용해 주세요.'));
       stopListening();
       await setMode(RECORD_MODE);
       wakeTone(goal);

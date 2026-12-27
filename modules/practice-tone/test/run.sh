@@ -25,17 +25,19 @@ rm -f "$build/libnam.a"
 ar rcs "$build/libnam.a" "${objs[@]}"
 objs=("$build/libnam.a")
 
-# 일곱 가지를 동시에 컴파일 (하나라도 실패하면 멈춤)
+# 여덟 가지를 동시에 컴파일 (하나라도 실패하면 멈춤)
 dsp=("$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "$ios/cpp/FxDsp.cpp")
 pids=()
 c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "${dsp[@]}" "${objs[@]}" & pids+=($!)
 c++ "${flags[@]}" -Wall -Wextra -o "$out/rig_dsp_test" "$here/rig_dsp_test.cpp" "${dsp[@]}" "${objs[@]}" & pids+=($!)
-c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/rig_io_test" "$here/rig_io_test.cpp" & pids+=($!)  # 안드로이드 부품
+c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -I"$ios/cpp" -o "$out/rig_io_test" "$here/rig_io_test.cpp" & pids+=($!)  # 안드로이드 부품
 c++ "${flags[@]}" -Wall -Wextra -o "$out/web_native" "$here/web_native.cpp" "${dsp[@]}" "${objs[@]}" & pids+=($!)
 c++ -std=c++20 -O2 -Wall -Wextra -o "$out/fx_dsp_test" "$here/fx_dsp_test.cpp" "$ios/cpp/FxDsp.cpp" & pids+=($!)  # 기본 이펙터
 c++ -std=c++20 -O2 -Wall -Wextra -o "$out/backing_test" "$here/backing_test.cpp" "$ios/cpp/BackingMix.cpp" & pids+=($!)  # 백킹트랙 섞기
 c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/live_ring_test" "$here/live_ring_test.cpp" & pids+=($!)  # 아이폰·맥 내 소리 듣기 통
+c++ -std=c++20 -O1 -fsanitize=address,undefined -Wall -Wextra -I"$ios/cpp" -o "$out/channel_rule_test" "$here/channel_rule_test.cpp" & pids+=($!)  # 입력 채널 고르기
 for p in "${pids[@]}"; do wait "$p"; done
+"$out/channel_rule_test"
 "$out/live_ring_test" > "$out/ring.txt" || { cat "$out/ring.txt"; exit 1; }
 tail -1 "$out/ring.txt"
 "$out/rig_io_test"

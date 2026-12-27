@@ -11,7 +11,7 @@ import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { TonePanel } from './TonePanel';
 import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad } from '../tone/live';
 import {
-  CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, INPUT_STEPS, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
+  CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, heardChannels, INPUT_STEPS, MAX_CHANNEL, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
 import { LEVEL_STEPS, MIX_STEPS } from '../tone/tone';
 import { useRig } from '../tone/RigProvider';
@@ -19,9 +19,11 @@ import { findItem, type Kind, type LibItem } from '../library/library';
 import { useLibrary } from '../library/LibraryProvider';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
+import { ON_MAC } from '../mac';
 import { useDialog } from '../dialog';
 
 const WEB = Platform.OS === 'web';
+const DESK = WEB || ON_MAC; // 컴퓨터: '폰'이라고 말하지 않음
 type Slot = 0 | 1;
 type Picking = { kind: Kind; slot?: Slot } | { kind: 'au' } | null;
 
@@ -37,7 +39,7 @@ export function RigSheet({ visible, onClose, busy }: {
   const active = phase === 'on';
   const starting = phase === 'starting';
   const [meterRaw, setMeter] = useState<{
-    now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean; overload: boolean;
+    now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean; overload: boolean; howl: boolean;
   } | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
   /** 설치된 효과 앱 목록 (null = 찾는 중) */
@@ -60,7 +62,7 @@ export function RigSheet({ visible, onClose, busy }: {
       if (m.clip) clipUntil = Date.now() + 1500;
       setMeter({
         now: toDb(m.peak), peak: win.peakDb(), rms: win.rmsDb(),
-        clip: Date.now() < clipUntil, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload,
+        clip: Date.now() < clipUntil, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload, howl: !!m.howl,
       });
     });
   }, [visible, active, host]);
@@ -71,7 +73,7 @@ export function RigSheet({ visible, onClose, busy }: {
 
   const start = async () => {
     const r = await turnOn();
-    if (r === 'denied') notify(t('마이크 권한이 필요해요'), t('설정 > 앱 > 마이크에서 허용해 주세요.'));
+    if (r === 'denied') notify(t('마이크 권한이 필요해요'), t(ON_MAC ? '시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 이 앱을 허용해 주세요.' : '설정 > 앱 > 마이크에서 허용해 주세요.'));
     else if (r === 'error') notify(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
     return r === 'ok';
   };
@@ -123,25 +125,25 @@ export function RigSheet({ visible, onClose, busy }: {
   };
 
   // ---------- 화면 조각
-  const loopText = WEB ? t('내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리를 꺼 뒀어요. 이어폰이나 오디오 인터페이스를 꽂으면 소리가 나요.')
+  const loopText = DESK ? t('내장 마이크와 내장 스피커를 같이 쓰면 삐- 소리(하울링)가 나서 내 소리를 꺼 뒀어요. 이어폰이나 오디오 인터페이스를 꽂으면 소리가 나요.')
     : t('폰 마이크로 받아서 폰 스피커로 내면 삐- 소리(하울링)가 나서 내 소리를 꺼 뒀어요. 이어폰이나 오디오 인터페이스를 꽂으면 바로 소리가 나요.');
   const builtInMic = !route || route.input.type === 'builtIn';
   const advice: MeterAdvice | null = meter ? meterAdvice(meter.peak, meter.rms) : null;
   const adviceText = (a: MeterAdvice) =>
-    a === 'hot' ? (builtInMic ? t('너무 커요! 악기에서 폰을 조금 멀리 두세요.') : t('너무 커요! 인터페이스의 게인(입력 크기)을 낮춰 주세요.'))
-      : a === 'low' ? (builtInMic ? t('조금 작아요. 폰을 악기에 조금 가까이 두세요.') : t('조금 작아요. 인터페이스의 게인을 올려 주세요.'))
+    a === 'hot' ? (builtInMic ? t(DESK ? '너무 커요! 악기를 마이크에서 조금 멀리 두세요.' : '너무 커요! 악기에서 폰을 조금 멀리 두세요.') : t('너무 커요! 인터페이스의 게인(입력 크기)을 낮춰 주세요.'))
+      : a === 'low' ? (builtInMic ? t(DESK ? '조금 작아요. 악기를 마이크에 조금 가까이 두세요.' : '조금 작아요. 폰을 악기에 조금 가까이 두세요.') : t('조금 작아요. 인터페이스의 게인을 올려 주세요.'))
       : a === 'silent' ? t('소리가 들어오지 않아요. 연주해 보세요.')
       : t('좋아요! 이 거리(크기)로 연주하세요.');
   const adviceColor = (a: MeterAdvice) => (a === 'hot' ? colors.red : a === 'ok' ? colors.green : colors.orange);
 
   const inputName = route
-    ? route.input.type === 'builtIn' ? (WEB ? route.input.name || t('브라우저 마이크') : t('폰 내장 마이크'))
+    ? route.input.type === 'builtIn' ? (WEB ? route.input.name || t('브라우저 마이크') : ON_MAC ? route.input.name : t('폰 내장 마이크'))
       : route.input.type === 'usb' ? t('오디오 인터페이스: {name}', { name: route.input.name })
       : route.input.type === 'none' ? t('입력 장치가 없어요')
       : route.input.name
     : WEB ? t('브라우저 마이크') : null;
   const outputName = route
-    ? route.output.type === 'builtIn' || route.output.type === 'receiver' ? (WEB ? route.output.name : t('폰 스피커'))
+    ? route.output.type === 'builtIn' || route.output.type === 'receiver' ? (DESK ? route.output.name : t('폰 스피커'))
       : route.output.type === 'usb' ? t('오디오 인터페이스: {name}', { name: route.output.name })
       : route.output.name || null
     : null;
@@ -150,8 +152,9 @@ export function RigSheet({ visible, onClose, busy }: {
   const channelOptions = [
     { id: CHANNEL_AUTO, label: t('자동') },
     ...(channels > 1 ? [{ id: CHANNEL_MIX, label: t('모두 섞기') }] : []),
-    ...Array.from({ length: Math.min(channels, 8) }, (_, i) => ({ id: i, label: `${i + 1}` })),
+    ...Array.from({ length: Math.min(channels, MAX_CHANNEL + 1) }, (_, i) => ({ id: i, label: channelLabel(i, route?.input.names?.[i], route?.input.name) })),
   ];
+  const heard = heardChannels(channels, route?.input.auto);
 
   const namLine = (slot: Slot) => {
     const sl = slot === 0 ? rig.namA : rig.namB;
@@ -192,7 +195,9 @@ export function RigSheet({ visible, onClose, busy }: {
       {auList === null ? (
         <CText style={s.small}>{t('찾는 중…')}</CText>
       ) : auList.length === 0 ? (
-        <CText style={s.small}>{t('설치된 이펙트 앱이 없어요. AUv3를 지원하는 앱(예: AmpliTube TONEX, TH-U)을 설치하고 한 번 열어 주세요.')}</CText>
+        <CText style={s.small}>{t(ON_MAC
+          ? '맥에서 쓸 수 있는 이펙트 앱을 찾지 못했어요. 맥에서는 App Store에서 맥에 설치할 수 있는 아이패드용 AUv3 이펙트 앱만 여기에 나와요. 설치한 뒤 한 번 열고, 이 목록을 다시 열어 주세요. 로직이나 개러지밴드에서 쓰는 맥용 플러그인(AU·VST)은 여기에 나오지 않아요. 대신 NAM·IR 파일과 기본 이펙터는 맥에서도 쓸 수 있어요.'
+          : '설치된 이펙트 앱이 없어요. AUv3를 지원하는 앱(예: AmpliTube TONEX, TH-U)을 설치하고 한 번 열어 주세요.')}</CText>
       ) : (
         auList.map((a) => (
           <CrayonBox key={a.id} color={colors.card} shadow={a.id === rig.au.id ? colors.green : colors.inkSoft} style={{ marginTop: 10 }}>
@@ -237,6 +242,7 @@ export function RigSheet({ visible, onClose, busy }: {
         </>
       )}
       {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
+      {meter?.howl && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔇 {t('소리가 되돌아와 계속 커지는 것 같아서 내 소리를 껐어요. 음량을 낮추거나, 입력 채널을 1번으로 바꾸거나, 이어폰을 써 보세요. 소리를 껐다가 다시 켜면 다시 들려요.')}</CText>}
 
       {/* ---------- 🎚 내 톤 */}
       <TonePanel busy={busy} notify={notify} onPicked={() => { if (!active && !busy) start(); }} />
@@ -246,7 +252,7 @@ export function RigSheet({ visible, onClose, busy }: {
       <CrayonBox color={colors.card} shadow={colors.inkSoft}>
         {inputName ? <CText bold style={s.file}>{inputName}</CText> : <CText style={s.small}>{t('켜면 입력 장치를 찾아요')}</CText>}
         {outputName && <CText style={s.small}>{`🔈 ${outputName}`}</CText>}
-        <CText style={s.small}>{WEB ? t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.') : t('오디오 인터페이스를 꽂으면 입력·출력이 자동으로 인터페이스로 바뀌어요.')}</CText>
+        <CText style={s.small}>{WEB ? t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.') : t(ON_MAC ? '맥에서는 시스템 설정 > 사운드에서 고른 입력·출력을 써요.' : '오디오 인터페이스를 꽂으면 입력·출력이 자동으로 인터페이스로 바뀌어요.')}</CText>
 
         <View style={s.meterBox} accessibilityRole="progressbar" accessibilityLabel={t('입력 크기')}
           accessibilityValue={meter ? { text: `${Math.round(meter.now)} dB` } : undefined}>
@@ -267,6 +273,12 @@ export function RigSheet({ visible, onClose, busy }: {
         <>
           <Label>{t('입력 채널')}</Label>
           <OptionChips options={channelOptions} value={rig.channel} onChange={(channel) => onChange({ ...rig, channel })} label={t('입력 채널')} />
+          {rig.channel < 0 && heard.length < channels && (
+            <CText style={s.small}>{t('자동은 {n}번 입력만 들어요. 다른 번호에 꽂았으면 그 번호를 골라 주세요.', { n: heard.map((c) => c + 1).join(', ') })}</CText>
+          )}
+          {rig.channel >= 0 && rig.channel < channels && !heard.includes(rig.channel) && (
+            <CText style={s.warn}>⚠️ {t('이 입력으로는 내 소리가 되돌아와서 큰 소리가 날 수 있어요. 소리가 이상하면 1번을 골라 주세요.')}</CText>
+          )}
           {rig.channel === CHANNEL_AUTO && meter && <CText style={s.small}>{t('지금 {n}번 채널을 쓰고 있어요', { n: meter.channel + 1 })}</CText>}
         </>
       )}

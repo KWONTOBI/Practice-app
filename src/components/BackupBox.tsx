@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import { backupName, readBackup, type Records } from '../backup';
 import { pickBackupFile, saveBackupFile } from '../backupFile';
 import { useI18n } from '../i18n/I18nProvider';
+import { ON_MAC } from '../mac';
 import { dayKey } from '../practice';
 import type { ImportResult } from '../recordingExport';
 import { colors } from '../theme';
@@ -26,8 +27,9 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
   const [progress, setProgress] = useState<{ of: 'export' | 'import'; text: string } | null>(null);
 
   // 결과는 알림창 대신 이 상자 안에 보여 줌 (창 위에 창이 겹치면 아이폰에서 안 뜰 수 있음)
+  // 맥은 파일을 고르는 동안에는 잠그지 않음 (창이 답 없이 사라지면 버튼이 계속 잠김). 고른 뒤 일이 시작되면 잠금 (working)
   const run = async (work: () => Promise<Note | null>, show = setNote, lock = true) => {
-    if (lock) setBusy(true);
+    if (lock && !ON_MAC) setBusy(true);
     setNote(null);
     setExportNote(null);
     try {
@@ -38,6 +40,10 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
     if (!lock) return;
     setProgress(null);
     setBusy(false);
+  };
+  const working = (of: 'export' | 'import') => (done: number, total: number) => {
+    setBusy(true);
+    setProgress({ of, text: `⏳ ${done + 1} / ${total}` });
   };
   // 저장은 버튼을 잠그지 않음: 아이폰 공유 창은 앱을 골랐다가 취소하면 끝났다고 알려 주지 않을 때가 있어서, 계속 잠겨 버림
   const save = () => run(async () => ((await saveBackupFile(backupName(dayKey(new Date())), actions.make())) ? { ok: true, text: t('백업 파일을 저장했어요.') } : null), setNote, false);
@@ -51,12 +57,12 @@ export function BackupBox({ actions }: { actions: BackupActions }) {
     return { ok: true, text: n.goals + n.stamps + n.tones ? t('되살렸어요! 더한 목표 {goals}개, 도장 {stamps}개, 톤 {tones}개', n) : t('이 백업의 기록은 이미 모두 있어요.') };
   });
   const exportAll = () => run(async () => {
-    const r = await actions.exportAll((done, total) => setProgress({ of: 'export', text: `⏳ ${done + 1} / ${total}` }));
+    const r = await actions.exportAll(working('export'));
     if (!r) return null;
     return r.failed ? { ok: false, text: t('녹음 {n}개를 저장했고, {m}개는 저장하지 못했어요.', { n: r.saved, m: r.failed }) } : { ok: true, text: t('녹음 {n}개를 모두 저장했어요.', { n: r.saved }) };
   }, setExportNote);
   const importAll = () => run(async () => {
-    const r = await actions.importAll((done, total) => setProgress({ of: 'import', text: `⏳ ${done + 1} / ${total}` }));
+    const r = await actions.importAll(working('import'));
     if (!r) return null;
     const lines = [
       r.added && t('녹음 {n}개를 목표에 다시 넣었어요.', { n: r.added }),

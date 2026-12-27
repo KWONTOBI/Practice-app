@@ -60,6 +60,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const [loop, setLoop] = useState<ABLoop>(EMPTY_LOOP);
   const [found, setFound] = useState<number | null>(null); // 두드려 잰 원래 곡 BPM
   const [libOpen, setLibOpen] = useState(false);
+  const [lost, setLost] = useState(false); // 고른 노래의 파일을 찾지 못함
   const library = useLibrary();
   const restored = useRef(false);
   const { ready, lib } = library;
@@ -103,7 +104,11 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 
   const load = async (it: LibItem, remember = true) => {
     const uri = await library.uriOf(it).catch(() => null);
-    if (!uri) return;
+    if (!uri) {
+      setLost(true);
+      return;
+    }
+    setLost(false);
     player.pause();
     player.replace({ uri });
     setSong({ id: it.id, uri, name: it.name });
@@ -144,6 +149,9 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       <CrayonBox style={gap} shadow={colors.pink}>
         <CButton label={song ? `📚 ${t('다른 노래 불러오기')}` : `📚 ${t('노래 불러오기')}`} color={colors.yellow} onPress={() => setLibOpen(true)} />
         <CText bold style={s.title} numberOfLines={2}>{song ? `🎵 ${song.name}` : t('mp3, m4a, wav 같은 음악 파일을 골라주세요')}</CText>
+        {(lost || (song && !!status.error)) && (
+          <CText bold style={s.error} accessibilityLiveRegion="polite">{`⚠️ ${t('이 노래를 열지 못했어요. 다른 파일로 골라 주세요.')}${status.error ? `\n(${t('자세히')}: ${status.error})` : ''}`}</CText>
+        )}
 
         <Timeline current={current} duration={duration} loop={loop} onSeek={seek} label={t('재생 위치 {now} / {total}', { now: fmtTime(current), total: fmtTime(duration) })} />
         <CText style={s.time}>{fmtTime(current)} / {fmtTime(duration)}</CText>
@@ -250,6 +258,7 @@ const s = StyleSheet.create({
   knobs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', gap: 10, marginTop: 14 },
   time: { fontSize: 15, color: colors.inkSoft, textAlign: 'right', marginTop: 2 },
   tip: { fontSize: 15, color: colors.inkSoft, marginTop: 4 },
+  error: { fontSize: 16, color: colors.red, marginTop: 4 },
   found: { fontSize: 34 },
   track: { height: 22, borderWidth: 2.5, borderColor: colors.ink, borderRadius: 10, backgroundColor: '#fff', overflow: 'hidden', marginTop: 4 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.green, opacity: 0.8 },

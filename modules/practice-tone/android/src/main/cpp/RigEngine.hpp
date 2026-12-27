@@ -63,6 +63,7 @@ class RigEngine {
   bool recordClipped() const { return recClip_.load(); }
   bool takeClip() { return uiClip_.exchange(false); }
   const ChannelPicker& picker() const { return picker_; }
+  bool howling() const { return howl_.tripped(); }
   /** 🎤 튜너가 나눠 듣는 생소리 */
   InputTap& tap() { return tap_; }
   int inputDevice() const { return inputId_.load(); }
@@ -94,6 +95,8 @@ class RigEngine {
 
   RigCore core_{double(kRate)};
   ChannelPicker picker_;
+  HowlGuard howl_;
+  std::atomic<int> channel_{ChannelPicker::kAuto};
   MonitorRing ring_;
   InputTap tap_;
   std::vector<float> mono_ = std::vector<float>(kChunk, 0.f);

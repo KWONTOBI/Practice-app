@@ -2,9 +2,9 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { addItem, EMPTY_LIBRARY, extOf, newId, removeItem, type Kind, type LibItem, type Library } from './library';
 import { deleteFile, fileUri, loadLibrary, saveLibrary, storeFile } from './store';
-import { checkIrFile, checkNamFile, TONE_SUPPORTED } from '../tone/live';
+import { checkIrFile, checkNamFile, checkSongFile, TONE_SUPPORTED } from '../tone/live';
 
-/** 넣지 못한 이유: IR (empty / tooLong / silent / notAudio), NAM (notNam / channels), 복사 실패 (copy) */
+/** 넣지 못한 이유: IR (empty / tooLong / silent / notAudio), NAM (notNam / channels), 노래 (notSong / locked), 복사 실패 (copy) */
 /** detail: 실패한 진짜 이유 (영어, 원인 찾기용) */
 export type ImportResult = { ok: true; item: LibItem } | { ok: false; reason: string; detail?: string };
 
@@ -47,6 +47,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const r = await checkNamFile(asset.uri).catch((e: unknown) => ({ ok: false as const, reason: 'notNam' as const, detail: e instanceof Error ? e.message : String(e) }));
       if (!r.ok) return r;
       extra.slimmable = r.slimmable;
+    } else if (kind === 'mp3') {
+      // 못 여는 파일을 넣어 두면 재생을 눌러도 아무 일이 없어서 까닭을 알 수 없음
+      const r = await checkSongFile(asset.uri);
+      if (!r.ok) return r;
     }
     const id = newId();
     let file: string;

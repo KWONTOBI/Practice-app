@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
 import {
-  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
+  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, heardChannels, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
   type RigSettings,
 } from './tone/rig.ts';
 import { createRigHost } from './tone/rigHost.ts';
@@ -15,6 +15,23 @@ import { snapKnob } from './audio/volume.ts';
 
 const SR = 48000;
 const energy = (c: Float32Array) => c.reduce((s, x) => s + x * x, 0);
+
+// 입력 채널: 자동이 듣는 채널 (엔진이 알려 준 대로, 모르면 3개 이상일 때 1·2번만)
+assert.deepEqual(heardChannels(1), [0]);
+assert.deepEqual(heardChannels(2), [0, 1]);
+assert.deepEqual(heardChannels(16), [0, 1]);
+assert.deepEqual(heardChannels(16, [0, 1, 8]), [0, 1, 8]);
+assert.deepEqual(heardChannels(16, []), [0, 1]);
+// 채널 단추 글자: 이름이 뜻이 있을 때만 붙임
+assert.equal(channelLabel(0), '1');
+assert.equal(channelLabel(2, 'MON L', 'Studio Box'), '3 · MON L');
+assert.equal(channelLabel(0, 'MIC/LINE/HIZ 1', 'Studio Box'), '1 · MIC/LINE/HIZ 1');
+assert.equal(channelLabel(1, 'Input 2'), '2');
+assert.equal(channelLabel(1, '입력 2'), '2');
+assert.equal(channelLabel(1, 'Studio Box 2', 'Studio Box'), '2');
+assert.equal(channelLabel(1, 'Studio Box - 2', 'Studio Box'), '2');
+assert.equal(channelLabel(0, 'iPhone 마이크', 'iPhone 마이크'), '1');
+assert.equal(channelLabel(4, '정말 아주 긴 이름이 붙어 있는 가상 채널 하나'), '5 · 정말 아주 긴 이름이 붙어 있는 가상');
 
 // Rig 설정 읽기: 깨진 값·이상한 값은 기본값
 assert.deepEqual(parseRig(null), DEFAULT_RIG);

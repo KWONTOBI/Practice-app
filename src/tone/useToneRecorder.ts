@@ -7,6 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { currentRoute, keepAwake, PLAIN_BY_ENGINE, TONE_SUPPORTED, type ToneTake } from './live';
 import { speakerLoop } from './rig';
+import { ON_MAC } from '../mac';
 import { useRig } from './RigProvider';
 import { backingGain, pauseSpotter } from '../player/backing';
 import { backingSettings, watchBacking, type BackingWatch } from '../player/backingStore';
@@ -67,6 +68,7 @@ export function useToneRecorder() {
     keepAwake(false);
   }, [host]);
   useEffect(() => {
+    if (ON_MAC) return; // 맥은 창을 숨겨도 녹음이 이어짐 (src/audio/session.ts)
     const sub = AppState.addEventListener('change', (st) => { if (st === 'background') left.current = true; });
     return () => sub.remove();
   }, []);

@@ -19,6 +19,7 @@ import {
 import { useMic, type MicListener } from '../tuner/useMic';
 import { loadSetting, saveSetting, TOOL_KEYS } from '../storage';
 import { useI18n } from '../i18n/I18nProvider';
+import { ON_MAC } from '../mac';
 import { msg, type Translate } from '../i18n/fill';
 import type { Msg } from '../i18n/messages';
 
@@ -167,7 +168,7 @@ export function TunerScreen({ active }: { active: boolean }) {
     cancelResume();
     if (listening || resuming) { stopMic(); giveBack(); return; }
     const r = await beginListening();
-    if (r === 'denied') showDialog(t('마이크 권한이 필요해요'), t('설정에서 이 앱의 마이크를 허용해 주세요.'));
+    if (r === 'denied') showDialog(t('마이크 권한이 필요해요'), t(ON_MAC ? '시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 이 앱을 허용해 주세요.' : '설정에서 이 앱의 마이크를 허용해 주세요.'));
     else if (r === 'error') showDialog(t('마이크를 켜지 못했어요'), t('다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.'));
   };
 

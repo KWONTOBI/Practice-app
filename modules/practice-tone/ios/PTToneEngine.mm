@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "cpp/ChannelRule.hpp"
 #include "cpp/InputTap.hpp"
 #include "cpp/LiveRing.hpp"
 #include "cpp/RigDsp.hpp"
@@ -32,7 +33,7 @@ namespace {
 
 constexpr int kChunk = 4096;           // 한 번에 계산하는 최대 개수
 constexpr size_t kMacSpare = 256;      // 맥은 입력·출력이 따로 돌 수 있어서 처음부터 조금(약 5ms) 모아 두고 냄
-constexpr int kMaxInputs = 16;         // 채널 자동 고르기에서 보는 최대 입력 수
+using ptone::kMaxInputs;
 NSString *const kDomain = @"PracticeTone";
 constexpr NSUInteger kWhySuspended = 1;  // AVAudioSessionInterruptionReasonAppWasSuspended (새 SDK에서 이름이 빠질 수 있어 숫자로)
 
@@ -74,10 +75,9 @@ struct State {
   std::atomic<bool> auOn{true};
   std::atomic<bool> auPost{true};
   std::atomic<bool> auDead{false};
-  std::atomic<int> channelMode{int(PTChannelAuto)};
-  std::atomic<int> chosen{0};
-  std::atomic<int> channels{1};
-  float levels[kMaxInputs] = {};
+  ptone::ChannelRule inputs;  // 어느 입력 채널을 들을지
+  ptone::HowlGuard howl;      // 내보낸 소리가 되돌아와 끝없이 커지면 끔
+  double rate = 48000;
   ExtAudioFileRef file = nullptr;
   AudioBufferList *abl = nullptr;
 
@@ -119,7 +119,7 @@ struct State {
         uiClip.store(true);
         if (recording.load()) recClip.store(true);
       }
-      if (monitor.load(std::memory_order_relaxed)) ring.push(L.data(), R.data(), n);
+      if (monitor.load(std::memory_order_relaxed) && !howl.watch(L.data(), R.data(), n, rate)) ring.push(L.data(), R.data(), n);
       write(n);
       done += UInt32(n);
     }
@@ -149,50 +149,23 @@ struct State {
     return n;
   }
 
-  /// 채널 고르기: 자동(소리가 들어오는 쪽, 튜너와 같은 규칙) / 평균 / 한 채널
+  /// 채널 고르기: 자동(소리가 들어오는 쪽) / 평균 / 한 채널. 규칙은 cpp/ChannelRule.hpp (안드로이드와 같음)
   void pick(const AudioBufferList *in, UInt32 offset, int n) {
-    const int count = std::min(countChannels(in), kMaxInputs);
-    channels.store(count, std::memory_order_relaxed);
-    const int mode = channelMode.load(std::memory_order_relaxed);
-    std::fill(mono.begin(), mono.begin() + n, 0.f);
-    auto add = [&](int c, float gain) {
+    auto each = [&](int c, auto &&use) {
       const float *src = nullptr;
       UInt32 stride = 1, have = 0;
       if (!channelPtr(in, c, src, stride, have)) return;
-      for (int i = 0; i < n && offset + UInt32(i) < have; i++) mono[i] += gain * src[(offset + UInt32(i)) * stride];
+      for (int i = 0; i < n && offset + UInt32(i) < have; i++) use(i, src[(offset + UInt32(i)) * stride]);
     };
-    if (count <= 1) {
-      add(0, 1);
-      chosen.store(0, std::memory_order_relaxed);
-      return;
-    }
-    if (mode == PTChannelMix) {
-      for (int c = 0; c < count; c++) add(c, 1.f / float(count));
-      chosen.store(-1, std::memory_order_relaxed);
-      return;
-    }
-    int c0 = mode >= 0 ? std::min(mode, count - 1) : chosen.load(std::memory_order_relaxed);
-    if (mode == PTChannelAuto) {
-      // 채널별 크기를 부드럽게 따라가다가, 다른 채널이 2배(6dB) 넘게 크면 그쪽으로 (왔다 갔다 방지)
-      for (int c = 0; c < count; c++) {
-        const float *src = nullptr;
-        UInt32 stride = 1, have = 0;
-        if (!channelPtr(in, c, src, stride, have)) continue;
-        double s = 0;
-        int m = 0;
-        for (int i = 0; i < n && offset + UInt32(i) < have; i++, m++) {
-          const float v = src[(offset + UInt32(i)) * stride];
-          s += double(v) * v;
-        }
-        const float level = m > 0 ? float(std::sqrt(s / m)) : 0.f;
-        levels[c] += (level - levels[c]) * 0.25f;
-      }
-      if (c0 < 0 || c0 >= count) c0 = 0;
-      for (int c = 0; c < count; c++)
-        if (c != c0 && levels[c] > 0.001f && levels[c] > levels[c0] * 2) c0 = c;
-    }
-    chosen.store(c0, std::memory_order_relaxed);
-    add(c0, 1);
+    const uint32_t use = inputs.choose(countChannels(in), [&](int c) {
+      double sum = 0;
+      each(c, [&](int, float v) { sum += double(v) * v; });
+      return float(std::sqrt(sum / n));
+    });
+    const float gain = 1.f / float(std::max(__builtin_popcount(use), 1));
+    std::fill(mono.begin(), mono.begin() + n, 0.f);
+    for (int c = 0; c < kMaxInputs; c++)
+      if (use >> c & 1u) each(c, [&](int i, float v) { mono[size_t(i)] += gain * v; });
   }
 
   void write(int n) {
@@ -324,6 +297,14 @@ bool onMac() {
   return NSProcessInfo.processInfo.isiOSAppOnMac;
 }
 
+/// 지금 입력 장치의 채널 이름들 (예: "MIC/LINE 1", "MON L"). 모르면 빈 목록
+std::vector<std::string> inputNames() {
+  std::vector<std::string> out;
+  for (AVAudioSessionChannelDescription *ch in AVAudioSession.sharedInstance.currentRoute.inputs.firstObject.channels)
+    out.push_back(ch.channelName.UTF8String ?: "");
+  return out;
+}
+
 /// 폰 마이크로 받아 폰 스피커로 내보내는 중인지 (삐- 하고 하울링이 남)
 bool routeLoops() {
   AVAudioSessionRouteDescription *route = AVAudioSession.sharedInstance.currentRoute;
@@ -386,6 +367,7 @@ NSString *toneStatePath(NSString *key) {
   std::atomic<bool> _interrupted;  // 전화·다른 앱이 소리를 가져간 동안
   BOOL _cut;                       // 녹음 중에 끊긴 적이 있음
   std::atomic<bool> _wantMonitor;
+  NSInteger _channel;              // 고른 입력 채널
   std::atomic<bool> _loop;         // 폰 마이크 → 폰 스피커: 하울링이 나므로 내 소리를 내보내지 않음
   id _configObserver;
   id _interruptObserver;
@@ -426,8 +408,19 @@ NSString *toneStatePath(NSString *key) {
   AVAudioSession *session = AVAudioSession.sharedInstance;
   AVAudioSessionRouteDescription *route = session.currentRoute;
   AVAudioSessionPortDescription *in = route.inputs.firstObject, *out = route.outputs.firstObject;
+  NSMutableArray<NSString *> *names = [NSMutableArray array];
+  for (AVAudioSessionChannelDescription *ch in in.channels) [names addObject:ch.channelName ?: @""];
+  // auto: 자동·모두 섞기가 듣는 채널들 (0 = 1번)
+  ptone::ChannelRule rule;
+  rule.setNames(inputNames());
+  const int count = int(std::min<NSInteger>(session.inputNumberOfChannels, kMaxInputs));
+  const uint32_t hears = rule.hears(count);
+  NSMutableArray<NSNumber *> *autoList = [NSMutableArray array];
+  for (int c = 0; c < count; c++)
+    if (hears >> c & 1u) [autoList addObject:@(c)];
   return @{
-    @"input" : in ? @{@"type" : portType(in.portType), @"name" : in.portName ?: @"", @"channels" : @(session.inputNumberOfChannels)}
+    @"input" : in ? @{@"type" : portType(in.portType), @"name" : in.portName ?: @"", @"channels" : @(session.inputNumberOfChannels),
+                      @"names" : names, @"auto" : autoList}
                   : @{@"type" : @"none", @"name" : @"", @"channels" : @0},
     @"output" : out ? @{@"type" : portType(out.portType), @"name" : out.portName ?: @""} : @{@"type" : @"none", @"name" : @""},
   };
@@ -531,6 +524,9 @@ NSString *toneStatePath(NSString *key) {
   [_engine connect:_engine.inputNode to:_sink format:inFmt];
   [_engine connect:_source to:_engine.mainMixerNode format:outFmt];
   _state->ring.reset(onMac() ? kMacSpare : 0);  // 여기서는 엔진이 늘 멈춰 있음
+  _state->rate = _rate;
+  _state->inputs.setNames(inputNames());  // 장치가 바뀌었을 수 있음
+  _state->howl.reset();
   [_engine prepare];
 }
 
@@ -768,7 +764,9 @@ NSString *toneStatePath(NSString *key) {
   [self applyParams];
   _wantMonitor.store(monitor);
   [self applyMonitor];
-  _state->channelMode.store(int(channel));
+  if (_channel != channel) _state->howl.reset();  // 다른 채널을 골랐으니 다시 들어 봄
+  _channel = channel;
+  _state->inputs.setMode(int(channel));
 }
 
 - (void)setFx:(NSArray<NSNumber *> *)values {
@@ -1065,8 +1063,9 @@ NSString *toneStatePath(NSString *key) {
     @"peak" : @(peak),
     @"rms" : @(rms),
     @"clip" : @(_state->uiClip.exchange(false)),
-    @"channel" : @(_state->chosen.load()),
-    @"channels" : @(_state->channels.load()),
+    @"channel" : @(_state->inputs.chosen()),
+    @"channels" : @(_state->inputs.channels()),
+    @"howl" : @(_state->howl.tripped()),
     @"auDead" : @(_state->auDead.load()),
     @"auIn" : @(auIn),
     @"auOut" : @(auOut),
