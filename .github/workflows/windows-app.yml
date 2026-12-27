@@ -1,16 +1,21 @@
 # 윈도우 설치 파일 만들기 (GitHub가 클라우드 윈도우 컴퓨터에서 대신 빌드해 줌)
-# - v로 시작하는 태그(예: v1.0.0)를 올리면 → 설치 파일을 만들어 Releases에 "초안"으로 올림
+# - 새 버전 낼 때: "Run workflow"에서 release를 켜고 실행 → 설치 파일을 만들어 Releases에 "초안"으로 올림 (본문은 store/release-notes.md)
+#   초안은 주인만 보이고, 주인이 "Publish release"를 눌러야 공개됨. 그때 버전 태그(v1.0.1 같은)도 같이 생김
 # - 윈도우 앱 파일(src-tauri)만 바뀌었을 때는 → 빌드만 확인하고 결과물을 Actions에 보관
 name: Windows 앱
 
 on:
   push:
-    tags: ['v*']
     branches: ['**']
     paths:
       - 'src-tauri/**'
       - '.github/workflows/windows-app.yml'
   workflow_dispatch:
+    inputs:
+      release:
+        description: Releases 초안에 올리기 (새 버전 낼 때)
+        type: boolean
+        default: false
 
 jobs:
   windows:
@@ -31,32 +36,42 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
+      - name: 이미 공개한 버전이 아닌지 보고, 안내 글 읽기
+        if: ${{ inputs.release }}
+        id: note
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "$(gh release view "v$v" --json isDraft --jq .isDraft 2> /dev/null)" = false ]; then
+            echo "::error::v$v 는 이미 공개했어요. app.json·package.json의 버전을 올려 주세요"; exit 1
+          fi
+          grep -qF "_${v}_x64-setup.exe" store/release-notes.md || { echo "::error::store/release-notes.md가 $v 의 글이 아니에요"; exit 1; }
+          { echo 'body<<NOTE_END'; cat store/release-notes.md; echo; echo NOTE_END; } >> "$GITHUB_OUTPUT"
+
       - name: 앱 부품 설치
         run: npm ci
 
-      - name: 설치 파일 만들어 Releases에 초안으로 올리기 (태그일 때)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: 설치 파일 만들어 Releases에 초안으로 올리기
+        if: ${{ inputs.release }}
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tauriScript: npx --yes @tauri-apps/cli@2
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Practice and peace ${{ github.ref_name }}'
-          releaseBody: |
-            ## 설치 방법
-            - **윈도우**: 아래 `..._x64-setup.exe`를 받아 실행하세요. ("Windows의 PC 보호" 창이 뜨면 "추가 정보" → "실행")
-            - **안드로이드**: 아래 `.apk` 파일을 폰에서 받아 열고, "출처를 알 수 없는 앱 설치"를 허용하세요.
-            - **아이폰·아이패드·맥(M1 이상)**: [App Store](https://apps.apple.com/app/practice-and-peace/id6850186433)에서 받으세요.
+          tagName: v__VERSION__
+          releaseName: Practice and peace v__VERSION__
+          releaseBody: ${{ steps.note.outputs.body }}
           releaseDraft: true
           prerelease: false
 
       - name: 설치 파일 만들기 (확인용)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ !inputs.release }}
         run: npx --yes @tauri-apps/cli@2 build
 
       - name: 확인용 결과물 보관
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
