@@ -69,6 +69,9 @@ class PracticeToneModule : Module() {
   @Volatile private var restarting = false
   /** 튜너를 쓰는 중이거나, 다른 앱을 보는 동안 오래 조용해서 쉬는 중 */
   @Volatile private var paused = false
+  /** 화면을 켜 두는 까닭 둘 (화면 스레드에서만 봄) */
+  private var awakeForRig = false
+  private var awakeForTake = false
   private var recording: File? = null
   private var picked: Picked? = null
   private var nextTry = 0L
@@ -150,6 +153,15 @@ class PracticeToneModule : Module() {
       if (why.isNotEmpty()) throw ToneException(why)
     }.runOnQueue(mixQueue)
 
+    // 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게 (꺼지면 폰 녹음기와 노래가 멈춤). Rig가 켜져 있는지와는 따로
+    Function("keepAwake") { on: Boolean ->
+      main.post {
+        awakeForTake = on
+        applyAwake()
+      }
+      Unit
+    }
+
     AsyncFunction("pause") {
       paused = true
       engine?.pause()
@@ -169,6 +181,10 @@ class PracticeToneModule : Module() {
     AsyncFunction("stop") { close() }.runOnQueue(queue)
 
     OnDestroy {
+      main.post {
+        awakeForTake = false
+        applyAwake()
+      }
       queue.launch {
         close()
         executor.shutdown()
@@ -224,8 +240,8 @@ class PracticeToneModule : Module() {
   private fun finish(keep: Boolean): Map<String, Any> {
     val file = recording
     recording = null
-    val s = engine?.finishRecording() ?: RigEngine.Finished(interrupted = true)
-    val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted)
+    val s = engine?.finishRecording() ?: RigEngine.Finished(interrupted = true, gap = true)
+    val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted, "gap" to s.gap)
     if (file != null) {
       if (keep && s.saved && file.exists()) result["uri"] = Uri.fromFile(file).toString() else file.delete()
     }
@@ -246,8 +262,14 @@ class PracticeToneModule : Module() {
   }
 
   private fun keepScreenOn(on: Boolean) = main.post {
-    val window = appContext.currentActivity?.window ?: return@post
-    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    awakeForRig = on
+    applyAwake()
+  }
+
+  /** 화면 스레드에서만: Rig나 녹음 가운데 하나라도 쓰는 중이면 화면을 켜 둠 */
+  private fun applyAwake() {
+    val window = appContext.currentActivity?.window ?: return
+    if (awakeForRig || awakeForTake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   }
 

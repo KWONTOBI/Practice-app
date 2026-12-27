@@ -33,6 +33,7 @@
 - 플레이어에 노래를 올려 두고 목표에서 녹음을 시작하면, 노래도 같이 시작해요. 내 연주와 노래가 한 녹음에 담겨요.
 - 녹음하기 전에 노래 속도를 50~150% 사이에서 고를 수 있어요. 음 높이는 그대로예요.
 - 녹음 속 노래 크기를 조절할 수 있어요. 노래를 듣기만 하고 녹음에는 연주만 담을 수도 있어요.
+- 노래와 같이 녹음할 때는 메트로놈 없이 바로 시작해요. 메트로놈으로 세고 녹음하고 싶으면 목표 화면에서 "같이 시작"을 끄세요.
 
 이어폰을 끼고 녹음하면 가장 깨끗하게 담겨요. 오늘도 즐겁게 연습하세요!
 ```
@@ -48,7 +49,7 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 메트로놈이 1~2마디를 세어 준 뒤 녹음이 시작돼요. 녹음하는 동안 메트로놈을 계속 들을 수도 있어요. 다 하면 "일일연습 완료!" 도장!
 
 [노래와 같이 녹음]
-플레이어에 노래(백킹트랙)를 올려 두면 녹음할 때 노래가 같이 시작하고, 내 연주와 노래가 한 녹음에 담겨요. 어려운 곡은 속도를 미리 늦춰 두고 녹음하세요. 이어폰을 끼면 가장 깨끗하게 녹음돼요.
+플레이어에 노래(백킹트랙)를 올려 두면 녹음할 때 노래가 같이 시작하고, 내 연주와 노래가 한 녹음에 담겨요. 이때는 메트로놈 없이 바로 시작해요. 어려운 곡은 속도를 미리 늦춰 두고 녹음하세요. 이어폰을 끼면 가장 깨끗하게 녹음돼요.
 
 [도장 앨범]
 받은 도장은 앨범에 차곡차곡 모여요. 도장 색도 고를 수 있어요. 가끔은 평소와 다른 도장이 찍히기도 해요!
@@ -107,6 +108,7 @@ You can now record along with a song!
 - Open a song in the player, then start recording from your goal. The song starts with you, and your playing and the song end up in one take.
 - Set the song speed from 50% to 150% before you record. The pitch stays the same.
 - Choose how loud the song is in the recording, or keep it out and record only your playing.
+- With a song, recording starts right away without the count-in. Want the metronome? Turn off "Start together" on the Goals tab.
 
 Headphones give the cleanest result. Happy practicing!
 ```
@@ -122,7 +124,7 @@ COUNT-IN, THEN RECORD
 The metronome counts one or two bars, then recording starts. Keep the click playing while you record if you like. Finish your goal and get a "Daily practice done!" stamp.
 
 RECORD WITH A SONG
-Open a song or backing track in the player and it starts together with your recording. Your playing and the song end up in one take. Is it a hard one? Slow the song down before you record. Headphones give the cleanest result.
+Open a song or backing track in the player and it starts together with your recording. Your playing and the song end up in one take. With a song, recording starts right away without the count-in. Is it a hard one? Slow the song down before you record. Headphones give the cleanest result.
 
 STAMP ALBUM
 Every stamp you earn is kept in your album. Pick your ink color — and now and then, a different stamp may surprise you!
@@ -176,7 +178,10 @@ We've all promised to practice and then left the instrument snoozing in its case
 - The inter-app-audio entitlement is used only so that iOS lists third-party AUv3 effects (hosting). The app does not publish or connect Inter-App Audio nodes.
 - Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab > Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
 - Notifications are optional (Settings (gear icon) > Practice reminder) and are local only.
+- New in 1.0.1: record along with a song. To try it: Player tab > Load a song > Add files (any audio file), then Goals tab > add a goal > Record. The song starts together with the recording, without the metronome count-in. Please use wired headphones: after Stop, the app then mixes the song into the recording on the device. Without headphones the microphone already hears the song from the speaker, so nothing is mixed in and the song level has no effect. Song speed (50-150%), "Start together" and the song level are in the box about recording with the song on the Goals tab, shown only when a song is loaded.
+- The photo library and camera purpose strings are in this build because it contains an image picker library for the profile picture of the future sharing feature. No screen in this version opens the photo library or the camera, and the app does not ask for either permission.
 ```
+> 다음 업데이트 때는 "New in 1.0.1" 줄을 그 버전에서 새로 생긴 것으로 바꾸기 (심사 지침 2.3.1: 새 기능은 메모에 구체적으로)
 
 1.1(공유 기능)부터는 아래 메모로 바꾸기:
 ```

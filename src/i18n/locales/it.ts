@@ -1047,6 +1047,7 @@ export const it: Dict = {
   '노래를 녹음에 넣는 중…': 'Aggiungo il brano alla registrazione…',
   '노래를 녹음에 넣지 못했어요': 'Non è stato possibile aggiungere il brano',
   '연주만 담긴 녹음은 그대로 저장했어요.': 'La registrazione con solo quello che hai suonato è salva.',
+  '화면이 잠기거나 전화가 오거나 다른 앱을 쓰면 녹음이 잠깐 멈출 수 있어요. 그래서 노래는 넣지 않고, 연주만 담긴 녹음을 저장했어요.': 'Se lo schermo si blocca, arriva una chiamata o usi un’altra app, la registrazione può fermarsi per un attimo. Per questo il brano non è stato aggiunto ed è stato salvato solo quello che hai suonato.',
   '노래는 녹음에 안 들어갔어요': 'Il brano non è in questa registrazione',
   '노래와 연주를 더한 소리가 너무 컸어요': 'Il brano e la tua esecuzione insieme erano troppo forti',
   '찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.': 'Il suono potrebbe essere distorto. Abbassa «Volume del brano nella registrazione» e riprova.',

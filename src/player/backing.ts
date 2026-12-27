@@ -87,5 +87,16 @@ export function buildParts(samples: Sample[], t0: number, end: number, shift = 0
   return [...songs].map(([uri, parts]) => ({ uri, parts }));
 }
 
+/** 폰 녹음기는 화면을 잠그거나 전화가 오면 멈췄다가 이어서 녹음함 → 파일에는 빈 자리 없이 붙어서, 노래를 섞으면 어긋남.
+ *  '지금 시각 - 녹음된 길이'는 늘 같아야 하니까, 가장 작았을 때보다 이만큼 벌어졌으면 멈췄던 것 (밀리초) */
+const MAX_SLIP_MS = 500;
+export function pauseSpotter() {
+  let least = Infinity;
+  return {
+    see: (now: number, recordedMs: number) => { if (recordedMs > 0) least = Math.min(least, now - recordedMs); },
+    paused: (now: number, recordedMs: number) => now - recordedMs - least > MAX_SLIP_MS,
+  };
+}
+
 /** 폰 부품에 넘길 때는 숫자만 한 줄로: at, from, len, rate, at, from … */
 export const flatParts = (parts: Part[]) => parts.flatMap((p) => [p.at, p.from, p.len, p.rate]);

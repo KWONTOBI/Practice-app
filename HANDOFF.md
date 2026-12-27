@@ -382,11 +382,26 @@
     - 시험: `run.sh`에 "알림 켜기" 묶음(가짜 pg_cron·pg_net·Vault로 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅·잠깐 막힘·안 나간 알림). **진짜 서버에서는 아직** → 사용자 할 일은 CHECKLIST 8-2의 4번. 되돌릴 커밋: `44bab9a`
 - [ ] **🎉 1.0.0 (11) 앱스토어 심사 통과 (2026-12-25 제출, 2026-12-27 통과 메일 확인)**
   - 남은 것: 사용자가 App Store Connect에서 **이 버전 출시** → **확인** 누르기(수동 출시). 누른 뒤 최대 24시간 안에 스토어에 보임
-  - 이제 1.0.0은 닫힘 → 다음 빌드는 `app.json`·`package.json` 버전을 **1.0.1**로 올려야 함. 노래와 같이 녹음하기(빌드 12·13)는 스토어의 1.0.0에 없고 1.0.1에 들어갈 것
+  - 이제 1.0.0은 닫힘 → 다음 빌드부터 버전 **1.0.1** (아래). 노래와 같이 녹음하기(빌드 12·13)는 스토어의 1.0.0에 없음
   - 출시 전에는 `store-text` 작업(소개 글 올리기)을 돌리지 않기
+- [ ] **🚀 1.0.1 준비 (2026-12-27, 사용자 "1.0.1 준비하기")** — 노래와 같이 녹음하기를 넣은 첫 업데이트. 내는 순서는 `store/CHECKLIST.md` **5-2**
+  - 버전 1.0.1 (`app.json`·`package.json`). `src-tauri/Cargo.toml`은 일부러 1.0.0 그대로 (윈도우 버전은 `package.json`에서 읽음)
+  - 아이폰 빌드를 `xcode-27` 맥으로 바꿈 (2027년 4월 조건)
+  - 점검에서 찾아 고친 것 (`src/tone/useToneRecorder.ts`, `modules/practice-tone`):
+    - Rig를 끄고 녹음하면 폰이 저절로 잠기면서 녹음과 노래가 멈추던 것 → 녹음하는 동안 화면을 켜 둠 (모듈의 `keepAwake`, Rig가 켜 두는 것과 따로 셈)
+    - 녹음이 중간에 멈췄다 이어지면(잠금·전화·다른 앱) 노래가 어긋난 자리에 섞이고 연주만 담긴 녹음을 덮던 것 → 멈춘 적이 있으면 섞지 않고 연주만 남기고 알려 줌 (`how: 'cut'`, `pauseSpotter`)
+    - 안드로이드 Rig 녹음: '파일에 빠진 자리가 있음'(`gap`)을 '끊겼을 수 있음'(`interrupted`, 조용하기만 해도 켜짐)과 나눔. 노래를 빼는 것은 `gap`일 때만
+    - 안드로이드 Rig 녹음 중 앱을 나갔다 오면 나오지 않은 노래까지 섞이던 것 → 나가고 돌아오는 순간에도 노래 위치를 잼 (`watchBacking`의 AppState)
+    - 아이폰: 느리게 튼 노래·녹음이 잠금·전화 뒤에 100% 속도로 돌아오던 것 → 고른 속도로 다시 맞춤 (`src/player/useKeepRate.ts`: 플레이어·목표·응원 화면)
+    - 정지를 두 번 누르면 새 녹음이 시작돼 앞 녹음을 덮을 수 있던 것 → 저장이 끝날 때까지 막음 (`saving`)
+    - 접은 iPhone Duo에서 창의 '닫기'가 카메라 줄에 가릴 수 있던 것 → 아이폰 창과 처음 안내도 옆 안전 영역을 비킴 (`Sheet.tsx`의 `SideSafe`)
+  - 시험: 전체 검사, 화면 시험 전부, 노래 녹음 브라우저 시험, 안드로이드 컴파일(Kotlin·C++), Xcode 27 컴파일(`32a3eaf`). **폰에서는 아직** → `store/CHECKLIST.md` "1.0.1 (14) 확인 목록"
+  - 스토어 글: '새로운 기능'(한국어·영어), 설명, 심사 메모(새 기능 시험법, 사진·카메라 문구가 있는 까닭). **아직 App Store Connect에 안 올림** (1.0.0 출시 뒤에)
+  - 태그 `v*`는 이제 안드로이드·윈도우만 만듦 (`.eas/workflows/release.yml`에서 아이폰 빌드·제출을 뺌: GitHub 빌드와 겹쳐 빌드 번호가 헷갈림)
+  - 되돌릴 커밋: 녹음 고치기 전 `83cc318`, 1.0.1 준비 전 `80a97ae`, 폰에서 마지막으로 확인한 빌드 13 `1043748`
 - [ ] **🍎 2027년 4월부터 아이폰 앱은 Xcode 27(iOS 27 SDK)로 빌드해야 올릴 수 있음** ([애플 안내](https://developer.apple.com/news?id=k1mtkt1k), 빌드 13 메일의 ITMS-90725). 지금 빌드는 그대로 써도 됨
   - 준비 상태: GitHub 맥 이름표 `xcode-27`이 정식으로 열렸고([안내](https://github.blog/changelog/2026-10-15-xcode-27-runner-image-generally-available)), 2026-12-25에 그 맥에서 컴파일까지 확인함. iOS 27 SDK가 요구하는 "장면(Scene)" 방식은 Expo SDK 58 기본 틀에 이미 들어 있음(`SceneDelegate.swift`)
-  - 할 일: 다음 버전 때 `ios-app.yml`의 `macos-26` 두 곳을 `xcode-27`로 바꾸고, TestFlight에서 켜지는지·Rig 소리·외부 이펙트·녹음을 폰으로 확인
+  - ✅ 2026-12-27 `ios-app.yml`의 맥을 `xcode-27`로 바꿈 (1.0.1부터). 남은 것: TestFlight에서 켜지는지·Rig 소리·외부 이펙트·녹음을 폰으로 확인
 - [x] **🍎 아이폰 빌드를 GitHub의 맥에서 무료로 (2026-12-25, 사용자 선택 "GitHub 무료 빌드 만들기")** — Expo 무료 빌드(한 달 15번)를 다 써서. `.github/workflows/ios-app.yml`
   - `testflight` 작업: 수동 실행(workflow_dispatch) 또는 `ios-*` 태그 → `eas build --local`(횟수를 안 씀) → `eas submit --path`. 서명 인증서·App Store Connect 열쇠는 Expo 서버에서 받아 씀. 저장소 비밀값 `EXPO_TOKEN`(Expo 로봇 사용자, Developer 역할) 필요. 넣는 방법은 `store/CHECKLIST.md` "새 빌드 올리기"
   - Claude가 시작하는 법: `gh api -X POST repos/KWONTOBI/Practice-app/actions/workflows/ios-app.yml/dispatches -f ref=claude/magical-bardeen-0cxqer` (사용자가 빌드해 달라고 할 때만)
@@ -400,7 +415,7 @@
 - [ ] **다음에 이어서 할 일** (2026-12-21 기준)
   1. ✅ app.json(EAS projectId) 커밋, v1.0.0 공개 완료 → https://github.com/KWONTOBI/Practice-app/releases/tag/v1.0.0 (맥 git 이메일은 GitHub 가림 주소로 바꿈)
   2. ✅ 스토어 스크린샷 42장 (2026-12-25 새로 찍음, 위 "1.0 심사 제출 준비" 참고)
-  3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK + 아이폰 빌드 + TestFlight 제출). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
+  3. Expo Workflows 준비 (`.eas/workflows/release.yml` 만들어 둠, 태그 v*.*.* → APK. 아이폰은 2026-12-27에 뺌). ✅ 아이폰 첫 빌드 1.0.0(1) → TestFlight 제출 완료(2026-12-21), ascAppId 6850186433을 eas.json에 넣음. App Store Connect 앱 이름이 "Practice&P's"로 만들어져서 "Practice and peace"로 바꿔야 함. expo.dev ↔ GitHub 연결 완료(2026-12-21, 사용자 확인)
   4. ✅ GitHub Pages 켜짐(2026-12-25 확인. Settings → Pages → 브랜치 claude/magical-bardeen-0cxqer, /docs. 나중에 main에 합치면 main으로 바꿈), 실제 기기 확인(아이패드·맥·윈도우·안드로이드), Apple 개발자 가입 → App Store Connect에 앱 만들기 → `eas build -p ios` → TestFlight
 - [x] **🌏 1.1 나눔(공유) 구현 (2026-12-22, 사용자 "진도 쭉쭉, 어려운 것부터")** — ⚠️ 실제 Supabase·아이폰 확인 전. 스위치 `EXPO_PUBLIC_SHARING=on`일 때만 켜짐 (꺼지면 1.0과 같음)
   - 설계서(약속): `supabase/SHARING.md` — 표·함수·에러 코드·화면 흐름·문장·문서·주인 대신 정한 것(§E)이 다 여기 있음. 바꿀 땐 설계서부터

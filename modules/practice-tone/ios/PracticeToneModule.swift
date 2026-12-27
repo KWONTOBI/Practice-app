@@ -28,6 +28,9 @@ public class PracticeToneModule: Module {
   private var lastTick = Date()
   private var awayInfo: [String: Any]?
   private var backTask = UIBackgroundTaskIdentifier.invalid
+  /// 화면을 켜 두는 까닭 둘 (화면 스레드에서만 봄)
+  private var awakeForRig = false
+  private var awakeForTake = false
   private let queue = DispatchQueue(label: "practice-tone", qos: .userInitiated)
   /// 노래 섞기 전용 줄: 몇 초 걸려도 그동안 Rig를 켜고 끄거나 다시 녹음할 수 있게 따로 둠. 한 번에 하나씩
   private let mixQueue = DispatchQueue(label: "practice-tone-mix", qos: .userInitiated)
@@ -228,6 +231,14 @@ public class PracticeToneModule: Module {
       }
     }.runOnQueue(mixQueue)
 
+    /// 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게 (꺼지면 폰 녹음기와 노래가 멈춤). Rig가 켜져 있는지와는 따로
+    Function("keepAwake") { (on: Bool) in
+      DispatchQueue.main.async {
+        self.awakeForTake = on
+        self.applyAwake()
+      }
+    }
+
     /// 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). resume은 앱으로 돌아올 때마다 불러서 끊긴 소리도 살림
     AsyncFunction("pause") { () -> Void in
       guard let e = self.current() else { return }
@@ -247,6 +258,10 @@ public class PracticeToneModule: Module {
     }.runOnQueue(queue)
 
     OnDestroy {
+      DispatchQueue.main.async {
+        self.awakeForTake = false
+        self.applyAwake()
+      }
       self.close()
     }
   }
@@ -336,14 +351,23 @@ public class PracticeToneModule: Module {
   }
 
   private func keepScreenOn(_ on: Bool) {
-    DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
+    DispatchQueue.main.async {
+      self.awakeForRig = on
+      self.applyAwake()
+    }
+  }
+
+  /// 화면 스레드에서만: Rig나 녹음 가운데 하나라도 쓰는 중이면 화면을 켜 둠
+  private func applyAwake() {
+    UIApplication.shared.isIdleTimerDisabled = awakeForRig || awakeForTake
   }
 
   /// 화면 스레드: 0.05초마다 입력 크기 → onMeter, 0.5초마다 멈췄으면 다시 켜기, 장치가 바뀌면 → onRoute
   private func watch() {
     unwatch()
     guard current() != nil else { return }
-    UIApplication.shared.isIdleTimerDisabled = true
+    awakeForRig = true
+    applyAwake()
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(deadline: .now() + .milliseconds(50), repeating: .milliseconds(50))
     timer.setEventHandler { [weak self] in

@@ -86,6 +86,8 @@ export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) 
  *  overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (웹·윈도우만 알려 줌)
  *  interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
 export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean;
+  /** 녹음 파일에 빠진 자리가 있음 → 그 뒤는 시각이 어긋나서 노래를 섞으면 안 됨 */
+  gap?: boolean;
   /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 (웹·윈도우만 알려 줌) */
   backing?: 'mixed' | 'mic'; mixClipped?: boolean };
 
@@ -95,6 +97,15 @@ export function appVersion(): string | null {
     return Native?.appVersion?.() ?? null;
   } catch {
     return null;
+  }
+}
+
+/** 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게: 꺼지면 폰 녹음기와 노래가 멈춤 */
+export function keepAwake(on: boolean) {
+  try {
+    Native?.keepAwake?.(on);
+  } catch {
+    // 못 켜 둬도 녹음은 그대로
   }
 }
 
@@ -154,7 +165,7 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     startRecording: () => m.startRecording(),
     finishRecording: async (keep) => {
       const r = await m.finishRecording(keep);
-      return { uri: r.uri ?? null, clipped: r.clipped, interrupted: !!r.interrupted };
+      return { uri: r.uri ?? null, clipped: r.clipped, interrupted: !!r.interrupted, gap: r.gap ?? (Platform.OS === 'ios' && !!r.interrupted) };
     },
     pause: () => m.pause(),
     resume: () => m.resume(),

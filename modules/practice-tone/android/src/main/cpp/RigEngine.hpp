@@ -58,6 +58,8 @@ class RigEngine {
   /** 장치가 빠져서 입력이나 출력이 멈춤 → restart 해야 함 */
   bool dead() const { return deadGen_->load() == gen_.load(); }
   bool interrupted() const { return interrupted_.load(); }
+  /// 녹음 파일에 빠진 자리가 있음 (그 뒤는 시각이 앞당겨짐 → 노래를 섞으면 어긋남). 조용하기만 했던 녹음은 아님
+  bool gap() const { return gap_.load(); }
   bool recordClipped() const { return recClip_.load(); }
   bool takeClip() { return uiClip_.exchange(false); }
   const ChannelPicker& picker() const { return picker_; }
@@ -109,7 +111,7 @@ class RigEngine {
   bool recDry_ = false, recStereo_ = false;
 
   std::atomic<bool> monitor_{false}, recording_{false}, inWrite_{false}, irOn_{true}, irStereo_{false};
-  std::atomic<bool> interrupted_{false}, uiClip_{false}, recClip_{false};
+  std::atomic<bool> interrupted_{false}, gap_{false}, uiClip_{false}, recClip_{false};
   std::atomic<int> inputId_{0}, outputId_{0};
   std::atomic<int64_t> lastInputMs_{0};
   bool started_ = false;

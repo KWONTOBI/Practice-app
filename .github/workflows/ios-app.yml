@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: 할 일 (build = TestFlight에 올리기, store-text = 소개 글·사진 채우기)
+        description: 할 일 (build = TestFlight에 올리기, store-text = 소개 글·사진 채우기. 앞 버전을 출시한 뒤, 새 버전을 심사에 내기 전에만)
         type: choice
         options: [build, store-text]
         default: build

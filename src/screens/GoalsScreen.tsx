@@ -46,6 +46,7 @@ import { BackingBar, NO_MIX } from '../components/BackingBar';
 import { cueSong, songPlays, startSong, useSongJoins, type Together } from '../player/together';
 import { backingSettings } from '../player/backingStore';
 import { mixIntoTake, type MixJob } from '../player/mix';
+import { useKeepRate } from '../player/useKeepRate';
 import { PeekingAnimals } from '../components/PeekingAnimals';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
@@ -110,6 +111,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [countingId, setCountingId] = useState<string | null>(null);
   const [preparingId, setPreparingId] = useState<string | null>(null); // 녹음을 준비하는 중 (연결한 톤을 불러오느라 몇 초 걸릴 수 있음)
   const [mixingId, setMixingId] = useState<string | null>(null); // 🎧 녹음에 노래를 섞는 중인 목표
+  const [saving, setSaving] = useState(false); // 녹음을 멈추고 저장하는 중 (정지를 두 번 눌러도 새 녹음이 시작되지 않게)
   const metronome = useCountIn(countIn);
   const together = useRef<Together | null>(null); // 🎧 녹음과 같이 튼 노래
   const songJoins = useSongJoins();
@@ -254,7 +256,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   };
 
   const stopListening = () => { player.pause(); setSelectedId(null); };
-  const busy = !!recordingId || !!countingId || !!preparingId || !!mixingId;
+  const busy = !!recordingId || !!countingId || !!preparingId || !!mixingId || saving;
   const { celebrate, shakeStyle, partyView } = useStampParty(reduceMotion, busy, stopListening); // 숨은 도장 등장 효과
 
   // 녹음: 마이크 준비 → 카운트인(1·2마디) → 녹음 시작. 🎧 노래가 나오는 녹음은 메트로놈 없이 노래와 함께 바로 시작
@@ -316,6 +318,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const stopRecording = async () => {
     const id = recordingId;
+    setSaving(true);
     setRecordingId(null);
     metronome.stop(); // 녹음 중 메트로놈 끄기
     const played = together.current;
@@ -336,13 +339,17 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         }
       }
       if (mixFailed) showDialog(t('노래를 녹음에 넣지 못했어요'), t('연주만 담긴 녹음은 그대로 저장했어요.'));
+      else if (song?.how === 'cut' && (!song.rig || !interrupted)) showDialog(t('녹음이 중간에 끊겼어요'), t('화면이 잠기거나 전화가 오거나 다른 앱을 쓰면 녹음이 잠깐 멈출 수 있어요. 그래서 노래는 넣지 않고, 연주만 담긴 녹음을 저장했어요.'));
       else if (song?.how === 'unsupported' && backingSettings().on) showDialog(t('노래는 녹음에 안 들어갔어요'), t(NO_MIX));
-      else if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.'));
+      else if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.')
+        + (song?.how === 'cut' ? `\n\n${t('연주만 담긴 녹음은 그대로 저장했어요.')}` : ''));
       else if (overload) showDialog(t('녹음이 끊겼을 수 있어요'), t('계산이 벅차서 소리가 끊길 수 있어요. NAM을 Lite로 바꾸거나 하나만 써 보세요.'));
       else if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
       else if (mixClipped) showDialog(t('노래와 연주를 더한 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.'));
     } catch {
       showDialog(t('녹음을 저장하지 못했어요'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -388,6 +395,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     player.seekTo(Math.max(0, Math.min(max, status.currentTime + sec)));
   };
   const changeRate = (r: number) => { setRate(r); player.setPlaybackRate(r, 'high'); };
+  useKeepRate(player, status, rate);
 
   // 📦 이 목표의 녹음 하나 내보내기. 빠르게 두 번 누르면 한 번만
   // (끝날 때까지 잠그지 않음: 아이폰 공유 창은 앱을 골랐다가 취소하면 끝났다고 알려 주지 않을 때가 있음)

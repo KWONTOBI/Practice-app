@@ -1047,6 +1047,7 @@ export const nl: Dict = {
   '노래를 녹음에 넣는 중…': 'Nummer wordt aan je opname toegevoegd…',
   '노래를 녹음에 넣지 못했어요': 'Het nummer kon niet worden toegevoegd',
   '연주만 담긴 녹음은 그대로 저장했어요.': 'De opname met alleen jouw spel is bewaard.',
+  '화면이 잠기거나 전화가 오거나 다른 앱을 쓰면 녹음이 잠깐 멈출 수 있어요. 그래서 노래는 넣지 않고, 연주만 담긴 녹음을 저장했어요.': 'Als het scherm vergrendelt, je gebeld wordt of je een andere app gebruikt, kan de opname even stoppen. Daarom is het nummer niet toegevoegd en is alleen jouw spel bewaard.',
   '노래는 녹음에 안 들어갔어요': 'Het nummer staat niet in deze opname',
   '노래와 연주를 더한 소리가 너무 컸어요': 'Het nummer en je spel waren samen te hard',
   '찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.': 'Het geluid kan vervormd zijn. Zet ‘Volume van het nummer in de opname’ lager en neem opnieuw op.',

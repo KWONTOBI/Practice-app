@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
+import { SideSafe } from './Sheet';
 import { colors, crayonPalette } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { ONBOARDING_CARDS } from '../onboarding';
@@ -16,7 +17,7 @@ export function Onboarding({ visible, onDone }: { visible: boolean; onDone: () =
   const last = page === ONBOARDING_CARDS.length - 1;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={done} statusBarTranslucent>
-      <View style={s.backdrop}>
+      <SideSafe style={s.backdrop}>
         <View style={s.wrap}>
           <View style={s.top}>
             <CText style={s.count} accessibilityLabel={t('{n}/{total}쪽', { n: page + 1, total: ONBOARDING_CARDS.length })}>
@@ -41,7 +42,7 @@ export function Onboarding({ visible, onDone }: { visible: boolean; onDone: () =
               color={last ? colors.green : colors.orange} style={{ flex: 1.4 }} />
           </View>
         </View>
-      </View>
+      </SideSafe>
     </Modal>
   );
 }

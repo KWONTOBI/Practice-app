@@ -106,11 +106,14 @@ declare class PracticeToneModule extends NativeModule<Events> {
   prepareRecording(dry: boolean): Promise<void>;
   startRecording(): void;
   /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
-   * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지 */
-  finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean }>;
+   * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지
+   * gap: 파일에 빠진 자리가 있는지 (안드로이드만 따로 알려 줌. 아이폰은 interrupted와 같음, 예전 빌드에는 없음) */
+  finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean; gap?: boolean }>;
   /** 🎧 녹음(take)에 노래들(songs)을 섞어 같은 주소에 다시 저장 (예전 빌드에는 없음). 실패하면 녹음은 그대로 두고 오류.
    *  parts: 노래마다 [녹음의 몇 초에, 노래의 몇 초부터, 몇 초 동안, 빠르기] × n. endSec > 0 이면 parts의 시계에서 녹음이 끝난 시각 */
   mixBacking?(take: string, songs: string[], parts: number[][], gain: number, endSec: number): Promise<void>;
+  /** 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게 (예전 빌드에는 없음) */
+  keepAwake?(on: boolean): void;
   /** 잠깐 멈춤 / 다시 이어 감 (다른 앱을 보는 동안 오래 조용할 때). 불러온 것은 그대로 */
   pause(): Promise<void>;
   resume(): Promise<void>;

@@ -235,6 +235,7 @@ std::string RigEngine::start(const Devices& d) {
 
 bool RigEngine::restart(const Devices& d) {
   if (!started_) return false;
+  if (recording_.load()) gap_.store(true);  // 다시 켜는 동안은 짧아도 파일에 안 담김
   closeStreams();
   const bool ok = openStreams(d);
   if (!ok) {
@@ -247,7 +248,10 @@ bool RigEngine::restart(const Devices& d) {
 }
 
 void RigEngine::pause() {
-  if (recording_.load()) interrupted_.store(true);
+  if (recording_.load()) {
+    interrupted_.store(true);
+    gap_.store(true);
+  }
   closeStreams();
 }
 
@@ -264,17 +268,24 @@ bool RigEngine::prepareRecording(const std::string& path, bool dry) {
 
 void RigEngine::startRecording() {
   interrupted_.store(false);
+  gap_.store(false);
   recClip_.store(false);
   recording_.store(true);
 }
 
 bool RigEngine::finishRecording() {
-  if (recording_.load() && (!in_ || dead())) interrupted_.store(true);  // 멈춘 채로 다시 켜지지 못했음
+  if (recording_.load() && (!in_ || dead())) {  // 멈춘 채로 다시 켜지지 못했음
+    interrupted_.store(true);
+    gap_.store(true);
+  }
   recording_.store(false);
   while (inWrite_.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
   if (!writer_) return false;
   const bool ok = writer_->close();
-  if (writer_->lost()) interrupted_.store(true);
+  if (writer_->lost()) {
+    interrupted_.store(true);
+    gap_.store(true);
+  }
   writer_.reset();
   return ok;
 }

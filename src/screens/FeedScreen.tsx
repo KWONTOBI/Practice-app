@@ -8,6 +8,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
+import { useKeepRate } from '../player/useKeepRate';
 import { useAuth } from '../auth/AuthProvider';
 import { useAvatars } from '../avatar/AvatarProvider';
 import { CButton, CText, OptionChips } from '../components/crayon';
@@ -325,6 +326,7 @@ export function FeedScreen({ active }: { active: boolean }) {
     rateRef.current = r;
     player.setPlaybackRate(r, 'high');
   };
+  useKeepRate(player, status, rate);
 
   // ── 좋아요·싫어요 ──
   // 내 통계(누른 좋아요 수·쓸 수 있는 싫어요)는 먼저 화면에 반영하고, 겹쳐 보낸 요청이 다 끝난 뒤 한 번만 서버 값으로 맞춤

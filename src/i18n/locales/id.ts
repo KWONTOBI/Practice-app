@@ -1047,6 +1047,7 @@ export const id: Dict = {
   '노래를 녹음에 넣는 중…': 'Memasukkan lagu ke rekaman…',
   '노래를 녹음에 넣지 못했어요': 'Lagu tidak bisa dimasukkan ke rekaman',
   '연주만 담긴 녹음은 그대로 저장했어요.': 'Rekaman berisi permainanmu saja sudah tersimpan.',
+  '화면이 잠기거나 전화가 오거나 다른 앱을 쓰면 녹음이 잠깐 멈출 수 있어요. 그래서 노래는 넣지 않고, 연주만 담긴 녹음을 저장했어요.': 'Rekaman bisa terhenti sebentar kalau layar terkunci, ada telepon masuk, atau kamu memakai aplikasi lain. Jadi lagunya tidak dimasukkan, dan hanya permainanmu yang disimpan.',
   '노래는 녹음에 안 들어갔어요': 'Lagu tidak masuk ke rekaman ini',
   '노래와 연주를 더한 소리가 너무 컸어요': 'Lagu dan permainanmu terlalu keras kalau digabung',
   '찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.': 'Suaranya mungkin pecah. Kecilkan “Volume lagu di rekaman” lalu rekam lagi.',

@@ -1,4 +1,4 @@
-// store/listing.md의 문구와 스크린샷으로 store.config.json 만들기 (npx eas-cli@latest metadata:push가 앱스토어에 올리는 파일)
+// store/listing.md의 문구와 스크린샷으로 store.config.json 만들기 (GitHub의 '아이폰 앱' 작업 → store-text가 앱스토어에 올리는 파일. 언제 해도 되는지는 CHECKLIST.md 5-2)
 // 사용법: node store/make-config.cjs   → 글자 수·주소·사진 크기를 검사하고, 문제가 있으면 만들지 않음
 // 연락처·심사 메모·나이 등급은 일부러 넣지 않음: 저장소가 공개라서 App Store Connect 화면에 직접 적기 (CHECKLIST.md 5번)
 const fs = require('fs'), path = require('path');

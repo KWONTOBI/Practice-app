@@ -11,6 +11,7 @@ import { useDialog } from '../dialog';
 import { playFrom } from '../player/backing';
 import { setBackingSong, useBackingSettings } from '../player/backingStore';
 import { MIX_SUPPORTED } from '../player/mix';
+import { useKeepRate } from '../player/useKeepRate';
 import { colors } from '../theme';
 import { clampMetroBpm, MetronomeSettings } from '../metronome/metronome';
 import type { MetronomeEngine } from '../metronome/useMetronome';
@@ -72,6 +73,7 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   useEffect(() => {
     if (song) player.setPlaybackRate(rate / 100, 'high');
   }, [player, song, rate]);
+  useKeepRate(player, status, rate / 100);
 
   // 🎧 목표 화면에서 녹음할 때 이 노래를 녹음에 같이 넣을 수 있게 알려 둠
   const loopA = loop.on ? loop.a : null;

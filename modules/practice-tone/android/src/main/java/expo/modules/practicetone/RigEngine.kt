@@ -39,7 +39,7 @@ class RigEngine {
   fun finishRecording(): Finished {
     val saved = nativeFinishRecording(handle)
     val s = status()
-    return Finished(saved, s.clipped, s.interrupted)
+    return Finished(saved, s.clipped, s.interrupted, s.gap)
   }
 
   fun startRecording() = use(Unit) { nativeStartRecording(it) }
@@ -56,7 +56,7 @@ class RigEngine {
 
   fun status(): Status = use(Status()) {
     val v = nativeStatus(it)
-    Status(v[0] != 0, v[1] != 0, v[2] != 0, v[3], v[4])
+    Status(v[0] != 0, v[1] != 0, v[2] != 0, v[3], v[4], v[5] != 0)
   }
 
   /** 끄고 정리. 두 번 불러도 됨 */
@@ -71,11 +71,13 @@ class RigEngine {
 
   data class Status(
     val dead: Boolean = false, val interrupted: Boolean = false, val clipped: Boolean = false,
-    val inputId: Int = 0, val outputId: Int = 0,
+    val inputId: Int = 0, val outputId: Int = 0, val gap: Boolean = false,
   )
 
-  /** saved: 재생할 수 있는 녹음 파일이 만들어졌는지 */
-  data class Finished(val saved: Boolean = false, val clipped: Boolean = false, val interrupted: Boolean = false)
+  /** saved: 재생할 수 있는 녹음 파일이 만들어졌는지, gap: 파일에 빠진 자리가 있는지 (interrupted는 소리가 오래 0이기만 해도 켜짐) */
+  data class Finished(
+    val saved: Boolean = false, val clipped: Boolean = false, val interrupted: Boolean = false, val gap: Boolean = false,
+  )
 
   companion object {
     init {

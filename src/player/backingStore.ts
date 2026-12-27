@@ -1,5 +1,6 @@
 // 🎧 플레이어(노래)와 목표 화면의 녹음을 이어 주는 곳: 지금 플레이어에 올려 둔 노래 + '녹음에 같이 넣기' 설정
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import type { AudioPlayer } from 'expo-audio';
 import { loadSetting, saveSetting } from '../storage';
 import { BACKING_KEY, buildParts, DEFAULT_BACKING, parseBacking, type BackingSettings, type Sample, type SongParts } from './backing';
@@ -78,7 +79,12 @@ export function watchBacking(onHeard: (name: string) => void): BackingWatch {
   };
   look();
   const id = setInterval(look, EVERY_MS);
-  const stop = () => clearInterval(id);
+  // 안드로이드는 앱을 나가면 위의 시계가 멈춤 → 나가고 돌아오는 순간에도 재서, 노래가 멈춘 동안을 '나온 것'으로 세지 않게
+  const sub = AppState.addEventListener('change', look);
+  const stop = () => {
+    clearInterval(id);
+    sub.remove();
+  };
   return {
     heard: () => name,
     stop,

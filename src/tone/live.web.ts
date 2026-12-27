@@ -25,6 +25,8 @@ export const fxSupported = () => NAM_SUPPORTED;
 export async function auTone(): Promise<void> {}
 export async function dropAuTone(): Promise<void> {}
 export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
+/** 컴퓨터는 화면이 꺼져도 녹음이 이어져서 할 일이 없음 */
+export function keepAwake(_on: boolean) {}
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
@@ -33,7 +35,7 @@ export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad
 /** onStale: 입력 장치가 빠지거나 더 맞는 장치가 생겨서 다시 켜야 함 */
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void; onStale?: () => void };
 /** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지, overload: NAM 계산이 벅차서 끊겼을 수 있음, interrupted: 녹음 중에 장치가 빠짐 */
-export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean;
+export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean; gap?: boolean;
   /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 */
   backing?: 'mixed' | 'mic'; mixClipped?: boolean };
 export type RigLive = {

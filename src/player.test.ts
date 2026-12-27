@@ -4,7 +4,7 @@ import {
   bpmAtOriginal, bpmAtRate, clampRate, EMPTY_LOOP, fmtTime, fmtTimeFine,
   loopJumpTarget, nudgeLoop, setLoopA, setLoopB,
 } from './player/practice.ts';
-import { buildParts, DEFAULT_BACKING, flatParts, parseBacking, playFrom, recordFrom, type Part, type Sample } from './player/backing.ts';
+import { buildParts, DEFAULT_BACKING, flatParts, parseBacking, pauseSpotter, playFrom, recordFrom, type Part, type Sample } from './player/backing.ts';
 
 // 속도: 50~150%, 1단위
 assert.equal(clampRate(49), 50);
@@ -97,8 +97,26 @@ assert.deepEqual(two.map((x) => x.uri), ['a', 'b']);
 near(two[0].parts, [{ at: 0, from: 0, len: 3, rate: 1 }, { at: 3, from: 3, len: 3, rate: 0.5 }], 0.06);
 near(two[1].parts, [{ at: 6, from: 0, len: 3, rate: 1 }], 0.06);
 // 안 틀었음 / 안 올려 둠
+// 안드로이드: 20초에 앱을 나가면 재는 시계가 멈춤. 나가는 순간 한 번 더 재면(멈춤) 60초에 돌아올 때까지는 노래가 안 들어감
+const away = [...record(0, 20, (t) => ({ pos: t })), { t: 20.03, uri: 'a', pos: 20, rate: 1, playing: false }, ...record(60, 80, (t) => ({ pos: t - 40 }))];
+near(buildParts(away, 0, 80)[0].parts, [{ at: 0, from: 0, len: 20, rate: 1 }, { at: 60, from: 20, len: 20, rate: 1 }], 0.06);
 assert.deepEqual(buildParts(record(0, 5, () => ({ pos: 7, playing: false })), 0, 5), []);
 assert.deepEqual(buildParts([], 0, 5), []);
 assert.deepEqual(flatParts([{ at: 1, from: 2, len: 3, rate: 1 }, { at: 4, from: 5, len: 6, rate: 0.5 }]), [1, 2, 3, 1, 4, 5, 6, 0.5]);
+
+// 녹음이 중간에 멈췄는지 (아이폰): 녹음된 길이가 시각을 따라가면 괜찮고, 한 번이라도 벌어지면 멈췄던 것
+const spot = (stops: [number, number][], late = 180, end = 60000) => {
+  const s = pauseSpotter();
+  const rec = (t: number) => Math.max(0, t - late - stops.reduce((n, [at, len]) => n + Math.max(0, Math.min(len, t - at)), 0));
+  for (let t = 500; t < end; t += 500) if (!stops.some(([at, len]) => t >= at && t < at + len)) s.see(1e12 + t, rec(t));
+  return s.paused(1e12 + end, rec(end));
+};
+assert.equal(spot([]), false);
+assert.equal(spot([], 1500), false, '늦게 시작한 것은 멈춘 게 아님');
+assert.equal(spot([[30000, 200]]), false, '잠깐 버벅임');
+assert.equal(spot([[30000, 1000]]), true, '1초 멈춤');
+assert.equal(spot([[59000, 5000]]), true, '멈춘 채로 끝남');
+assert.equal(spot([[10000, 400], [20000, 400]]), true, '조금씩 두 번');
+assert.equal(pauseSpotter().paused(1e12, 300), false, '너무 짧아서 한 번도 못 봄');
 
 console.log('플레이어 테스트 통과 ✅');

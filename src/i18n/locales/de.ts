@@ -1047,6 +1047,7 @@ export const de: Dict = {
   '노래를 녹음에 넣는 중…': 'Song wird in die Aufnahme gemischt…',
   '노래를 녹음에 넣지 못했어요': 'Der Song konnte nicht hinzugefügt werden',
   '연주만 담긴 녹음은 그대로 저장했어요.': 'Die Aufnahme mit nur deinem Spiel ist gespeichert.',
+  '화면이 잠기거나 전화가 오거나 다른 앱을 쓰면 녹음이 잠깐 멈출 수 있어요. 그래서 노래는 넣지 않고, 연주만 담긴 녹음을 저장했어요.': 'Wenn der Bildschirm gesperrt wird, ein Anruf kommt oder du eine andere App benutzt, kann die Aufnahme kurz stoppen. Deshalb wurde der Song nicht hinzugefügt und nur dein Spiel gespeichert.',
   '노래는 녹음에 안 들어갔어요': 'Der Song ist nicht in dieser Aufnahme',
   '노래와 연주를 더한 소리가 너무 컸어요': 'Song und Spiel waren zusammen zu laut',
   '찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.': 'Der Ton könnte verzerrt sein. Stell „Song-Lautstärke in der Aufnahme“ leiser und nimm noch einmal auf.',
