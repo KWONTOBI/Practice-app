@@ -380,9 +380,13 @@
     - **처음 켤 때 시험 알림이 서버 안에 남던 것**: `create extension pg_net`과 첫 보내기를 같이 끝내면(commit) 일꾼이 잠긴 표를 만나 그냥 잠듦 → `enable-alerts.sql`에 `commit;`을 사이에 넣음. 진짜 pg_net 0.20.4(Postgres 16, CPU 1개)에서 고치기 전 6번 중 5번 멈춤, 고친 뒤 6번 모두 나감
     - 1.1 영어 문서(개인정보·약관·보호자)에 남아 있던 "Friends only"를 앱·한국어와 맞춤
     - 시험: `run.sh`에 "알림 켜기" 묶음(가짜 pg_cron·pg_net·Vault로 켜기 전·주소 없음·틀린 주소·맞는 주소·지워진 웹훅·잠깐 막힘·안 나간 알림). **진짜 서버에서는 아직** → 사용자 할 일은 CHECKLIST 8-2의 4번. 되돌릴 커밋: `44bab9a`
-- [ ] **⏳ 1.0.0 앱스토어 심사 중 (2026-12-25 사용자가 제출, "1개의 항목 제출됨" 화면 확인)** — 결과는 사용자 이메일로 옴
-  - 통과 → 사용자가 App Store Connect에서 **이 버전 출시** 누르기(수동 출시) · 거절 → 이유 글을 받아 같이 고치기 (버전 1.0.0 그대로, 빌드만 새로)
-  - 심사 중에는 `store-text` 작업(소개 글 올리기)을 돌리지 않기
+- [ ] **🎉 1.0.0 (11) 앱스토어 심사 통과 (2026-12-25 제출, 2026-12-27 통과 메일 확인)**
+  - 남은 것: 사용자가 App Store Connect에서 **이 버전 출시** → **확인** 누르기(수동 출시). 누른 뒤 최대 24시간 안에 스토어에 보임
+  - 이제 1.0.0은 닫힘 → 다음 빌드는 `app.json`·`package.json` 버전을 **1.0.1**로 올려야 함. 노래와 같이 녹음하기(빌드 12·13)는 스토어의 1.0.0에 없고 1.0.1에 들어갈 것
+  - 출시 전에는 `store-text` 작업(소개 글 올리기)을 돌리지 않기
+- [ ] **🍎 2027년 4월부터 아이폰 앱은 Xcode 27(iOS 27 SDK)로 빌드해야 올릴 수 있음** ([애플 안내](https://developer.apple.com/news?id=k1mtkt1k), 빌드 13 메일의 ITMS-90725). 지금 빌드는 그대로 써도 됨
+  - 준비 상태: GitHub 맥 이름표 `xcode-27`이 정식으로 열렸고([안내](https://github.blog/changelog/2026-10-15-xcode-27-runner-image-generally-available)), 2026-12-25에 그 맥에서 컴파일까지 확인함. iOS 27 SDK가 요구하는 "장면(Scene)" 방식은 Expo SDK 58 기본 틀에 이미 들어 있음(`SceneDelegate.swift`)
+  - 할 일: 다음 버전 때 `ios-app.yml`의 `macos-26` 두 곳을 `xcode-27`로 바꾸고, TestFlight에서 켜지는지·Rig 소리·외부 이펙트·녹음을 폰으로 확인
 - [x] **🍎 아이폰 빌드를 GitHub의 맥에서 무료로 (2026-12-25, 사용자 선택 "GitHub 무료 빌드 만들기")** — Expo 무료 빌드(한 달 15번)를 다 써서. `.github/workflows/ios-app.yml`
   - `testflight` 작업: 수동 실행(workflow_dispatch) 또는 `ios-*` 태그 → `eas build --local`(횟수를 안 씀) → `eas submit --path`. 서명 인증서·App Store Connect 열쇠는 Expo 서버에서 받아 씀. 저장소 비밀값 `EXPO_TOKEN`(Expo 로봇 사용자, Developer 역할) 필요. 넣는 방법은 `store/CHECKLIST.md` "새 빌드 올리기"
   - Claude가 시작하는 법: `gh api -X POST repos/KWONTOBI/Practice-app/actions/workflows/ios-app.yml/dispatches -f ref=claude/magical-bardeen-0cxqer` (사용자가 빌드해 달라고 할 때만)
