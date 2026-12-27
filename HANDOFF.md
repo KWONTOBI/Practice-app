@@ -168,7 +168,7 @@
 - 플랫폼 (2026-12-20 결정)
   - iPhone·iPad: App Store. iPad는 가로·세로·화면 나누기 모두 지원, 넓은 화면은 가운데 760px 기둥(theme.ts MAX_CONTENT_WIDTH)
   - Mac: 아이패드 앱을 그대로 Mac App Store에 (App Store Connect → 가격 및 사용 가능 여부 → "Apple Silicon Mac" 체크). M1 이상만, 인텔 맥 X
-  - Android: Play 스토어 X. EAS로 APK 빌드(`npm run android:apk`) → GitHub Releases에 올림
+  - Android: Play 스토어 X. v태그 → GitHub Actions(.github/workflows/android-app.yml)가 Expo에 보관한 열쇠로 서명한 APK를 만들어 Releases 초안에 올림 (예비: `npm run android:apk`로 Expo 서버에서)
   - Windows: 스토어 X. 웹 빌드를 Tauri(src-tauri)로 포장 → GitHub Actions(.github/workflows/windows-app.yml)가 v태그에서 .exe/.msi를 Releases 초안에 올림
 - 기술: Expo(React Native, TypeScript), 서버는 Supabase
 - 로그인: 이메일 6자리 인증번호(비밀번호 없음, 처음이면 자동 가입). 로그인은 공유할 때만 필요 (목표·튜너·메트로놈·플레이어는 로그인 없이 사용)
@@ -398,17 +398,18 @@
     - 접은 iPhone Duo에서 창의 '닫기'가 카메라 줄에 가릴 수 있던 것 → 아이폰 창과 처음 안내도 옆 안전 영역을 비킴 (`Sheet.tsx`의 `SideSafe`)
   - 시험: 전체 검사, 화면 시험 전부, 노래 녹음 브라우저 시험, 안드로이드 컴파일(Kotlin·C++), Xcode 27 컴파일(`797e657`). **폰에서는 아직** → `store/CHECKLIST.md` "1.0.1 (14) 확인 목록"
   - 스토어 글: '새로운 기능'(한국어·영어), 설명, 심사 메모(새 기능 시험법, 사진·카메라 문구가 있는 까닭). **아직 App Store Connect에 안 올림** (1.0.0 출시 뒤에)
-  - 태그 `v*`는 이제 안드로이드·윈도우만 만듦 (`.eas/workflows/release.yml`에서 아이폰 빌드·제출을 뺌: GitHub 빌드와 겹쳐 빌드 번호가 헷갈림)
+  - 태그 `v*`는 이제 안드로이드·윈도우만 만듦 (`.eas/workflows/release.yml`에서 아이폰 빌드·제출을 뺌: GitHub 빌드와 겹쳐 빌드 번호가 헷갈림). 2026-12-28부터는 안드로이드도 GitHub가 만들고 이 파일은 직접 부를 때만 돌아감
   - 되돌릴 커밋: 녹음 고치기 전 `83cc318`, 1.0.1 준비 전 `80a97ae`, 폰에서 마지막으로 확인한 빌드 13 `1043748`
 - [ ] **🖥 맥에서 찾은 문제 고치기 (2026-12-27, 사용자가 스토어의 1.0.0을 맥에서 써 보고 알려 줌)** — 1.0.1에 넣음. 확인 목록은 `store/CHECKLIST.md` 5-3 ②
   - 맥에서는 **아이패드 앱이 그대로** 돎. 맥인지는 `src/mac.ts`의 `ON_MAC`으로만 앎 (`Platform.isMacCatalyst`는 맥에서도 false). 맥에서만 다른 코드는 되도록 이 파일을 거치기
   - 🔊 **소리 켜기 → 아주 큰 잡음**: 입력이 16개인 오디오 인터페이스에서 났음. 이런 인터페이스는 '내가 내보낸 소리'를 입력 채널로 되돌려 줌(이름이 MON·Loopback·Virtual…). '자동'이 가장 큰 채널을 따라가다가 되돌아온 내 소리를 골라 끝없이 커진 것으로 봄 (장치의 채널 이름을 보고 내린 결론이고, 소리로 재서 확인한 것은 아님). 녹음은 내 소리를 밖으로 안 내보내서 괜찮았음
-    - 고침 (`modules/practice-tone/ios/cpp/ChannelRule.hpp`, 아이폰·맥·안드로이드가 같이 씀): 입력이 3개 이상이면 자동·모두 섞기는 1·2번과 이름이 분명히 마이크·악기 단자인 채널만 들음. 번호를 직접 고르면 어느 채널이든 됨. 그래도 소리가 끝없이 커지면 `HowlGuard`가 내 소리를 끄고 알려 줌(녹음은 계속)
+    - 고침 (`modules/practice-tone/ios/cpp/ChannelRule.hpp`, 아이폰·맥·안드로이드가 같이 씀): 입력이 3개 이상이면 '자동'은 1·2번과 이름이 분명히 마이크·악기 단자인 채널만 들음. '모두 섞기'는 이름이 '되돌아온 소리'인 채널만 빼고 다 섞음. 번호를 직접 고르면 어느 채널이든 됨. 그래도 소리가 끝없이 커지면 `HowlGuard`가 내 소리를 끄고 알려 줌(녹음은 계속). 악기 소리는 친 다음부터 줄어들고 되돌아온 소리는 그대로 이어지는 것으로 구별해서, 세게 치거나 길게 끌어도 안 꺼짐 (0.5초~몇 초 안에 막음)
+    - '자동'이 안 듣는 채널(3번부터)에 악기를 꽂으면 조용히 빈 녹음이 될 수 있어서, 듣는 채널은 조용하고 다른 채널에서만 소리가 나면 몇 번인지 Rig 화면과 녹음이 끝난 뒤에 알려 줌 (`src/tone/rig.ts`의 `createElsewhereCheck`)
     - Rig 화면의 채널 단추에 이름이 붙음 (아이폰·맥. 안드로이드는 이름을 알 수 없음)
   - 📂 **노래 불러오기 안 됨**: 까닭은 아직 모름 (같은 맥에서 다른 파일은 들어왔음). 그래서 맥에서는 Expo의 파일 창 대신 직접 만든 창(`ios/FilePicker.swift`)을 쓰고, 실패하면 어디서 왜 안 됐는지 화면에 보여 줌. 노래는 넣기 전에 검사함(`checkSong`: 복사 방지·소리 파일 아님, 아이폰도 같음). 백업·녹음 저장과 폴더 고르기도 맥에서는 같은 창
   - 🔌 **외부 이펙트 목록이 비어 있음**: 맥에서 아이패드 앱은 '맥에 설치할 수 있는 아이패드용 AUv3 앱'만 볼 수 있음. 로직에서 쓰는 맥용 플러그인(AU·VST)은 안 보임 → 고장이 아니라서 맥용 안내 문장을 넣음
   - 창을 숨겨도(⌘H) 노래와 녹음이 이어짐 (`src/audio/session.ts`의 `HIDDEN`). 폰은 예전 그대로
-  - `.github/workflows/mac-check.yml` ("맥 동작 시험"): 맥 엔진 코드가 바뀐 채 푸시되면 GitHub의 맥에서 작은 앱으로 입력·출력 이름과 소리를 재 봄
+  - `.github/workflows/mac-check.yml` ("맥 동작 시험"): 맥 엔진 코드가 바뀐 채 푸시되면 GitHub의 맥에서 작은 앱으로 입력·출력 이름과 소리를 재 봄. 진짜 아이패드 앱은 서명 없이는 맥이 안 켜 줘서, 같은 코드를 '맥 카탈리스트'로 만든 것으로 잼 (비슷하지만 똑같지는 않음). 2026-12-27 결과: 새 엔진 끊김 0번(예전 엔진은 9초에 4번), 파일 고르는 창에서 노래 받아 오기 됨
 - [ ] **🍎 2027년 4월부터 아이폰 앱은 Xcode 27(iOS 27 SDK)로 빌드해야 올릴 수 있음** ([애플 안내](https://developer.apple.com/news?id=k1mtkt1k), 빌드 13 메일의 ITMS-90725). 지금 빌드는 그대로 써도 됨
   - 준비 상태: GitHub 맥 이름표 `xcode-27`이 정식으로 열렸고([안내](https://github.blog/changelog/2026-10-15-xcode-27-runner-image-generally-available)), 2026-12-25에 그 맥에서 컴파일까지 확인함. iOS 27 SDK가 요구하는 "장면(Scene)" 방식은 Expo SDK 58 기본 틀에 이미 들어 있음(`SceneDelegate.swift`)
   - ✅ 2026-12-27 `ios-app.yml`의 맥을 `xcode-27`로 바꿈 (1.0.1부터). 남은 것: TestFlight에서 켜지는지·Rig 소리·외부 이펙트·녹음을 폰으로 확인

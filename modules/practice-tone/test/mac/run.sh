@@ -106,6 +106,16 @@ case "${1:-}" in
       run_app $a rig 9 || { [ $a = old ] || bad=1; }
       wait $l; cat "$out/$a.loop.txt"
     done
+    # 내보낸 소리가 그대로 입력으로 돌아오는 장치 (입력·출력이 같은 BlackHole) + 입력 크기 +6dB → 끝없이 커짐. 새 엔진은 스스로 꺼야 함
+    "$out/loop" default-in "BlackHole 16ch"; "$out/loop" default-out "BlackHole 16ch"
+    for a in old new; do
+      [ -d "$out/$a.app" ] || continue
+      echo "== $a 엔진: 되돌아오는 소리 (3초쯤에 짧게 소리를 넣음)"
+      ( sleep 3; "$out/loop" run "BlackHole 16ch" "BlackHole 16ch" 0.5 > /dev/null 2>&1 ) & l=$!
+      run_app $a rig 9 6 | tee "$out/$a.howl.txt"
+      wait $l
+    done
+    tail -5 "$out/new.howl.txt" | grep -q "막음 1" || { echo "❌ 새 엔진이 되돌아온 소리를 안 막음"; bad=1; }
     exit $bad
     ;;
   pick)

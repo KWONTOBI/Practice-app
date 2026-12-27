@@ -1,12 +1,11 @@
-# 버전 태그(v1.0.1 같은)를 올리면 Expo 서버가 자동으로 안드로이드 APK를 만듦 (GitHub Releases에 올릴 파일)
-# 윈도우 설치 파일은 같은 태그로 GitHub Actions(.github/workflows/windows-app.yml)가 만듦.
-# 아이폰·아이패드 앱은 여기서 만들지 않음: GitHub의 맥에서 따로 만듦 (.github/workflows/ios-app.yml).
-#   둘 다 만들면 빌드 번호가 하나 더 생겨서 심사에 낼 빌드가 헷갈리고, Expo의 한 달 빌드 횟수도 씀
+# 예비용: Expo 서버에서 안드로이드 APK 만들기 (직접 부를 때만: npx eas-cli workflow:run .eas/workflows/release.yml)
+# 평소에는 버전 태그(v1.0.1 같은)를 올리면 GitHub가 APK(.github/workflows/android-app.yml)와 윈도우 설치 파일(windows-app.yml)을 만들어 Releases 초안에 올림
+#   여기서도 태그로 만들면 같은 앱이 두 번 만들어지고 Expo의 한 달 빌드 횟수도 씀 (2026-12-28 바꿈)
+# 아이폰·아이패드 앱은 GitHub의 맥에서 따로 만듦 (.github/workflows/ios-app.yml)
 name: Release
 
 on:
-  push:
-    tags: ['v*.*.*']
+  workflow_dispatch: {}
 
 jobs:
   build_android:

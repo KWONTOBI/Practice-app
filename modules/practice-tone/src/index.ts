@@ -54,6 +54,8 @@ export type RigParams = {
 export type Meter = {
   peak: number; rms: number; clip: boolean; channel: number; channels: number;
   auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean; howl?: boolean;
+  /** 자동이 듣는 채널은 조용한데 이 채널(0 = 1번)에서 소리가 남. 없으면 -1 */
+  other?: number;
 };
 
 /** away: 나가 있던 초, heard: 그동안 소리를 받은 초, gap: 앱이 통째로 멈춰 있던 가장 긴 초, problem: 마지막 문제 (영어) */

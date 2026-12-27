@@ -19,7 +19,7 @@ namespace ptone {
 
 constexpr int kChunk = 4096;    // 한 번에 다루는 가장 큰 개수
 
-/** 입력 채널 고르기. 입력은 채널이 번갈아 든 float (안드로이드 방식). 안드로이드는 채널 이름을 알려 주지 않아서 자동은 1·2번만 들음 */
+/** 입력 채널 고르기. 입력은 채널이 번갈아 든 float (안드로이드 방식). 안드로이드는 채널 이름을 알려 주지 않아서 자동은 1·2번만 듣고, 다른 번호에서만 소리가 나면 화면에 알려 줌 */
 class ChannelPicker : public ChannelRule {
  public:
   /** in: frames × stride개, mono: frames개 */

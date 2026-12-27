@@ -1,6 +1,6 @@
 // 📚 보관함 창: 음악·NAM·IR 파일을 종류별 폴더로 정리하고, 태그(여러 개)로 '어떤 곡 연습에 썼는지' 묶어 봄
 // pick이 있으면 '고르기' 모드 (플레이어에서 음악 고르기, Rig에서 NAM·IR 고르기)
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CInput, CrayonBox, CText, Label, OptionChips } from './crayon';
@@ -90,8 +90,11 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
       : reason === 'locked' ? t('복사 방지가 걸린 노래라서 열 수 없어요. (애플 뮤직에서 받은 노래 등)')
       : kind === 'ir' ? t('WAV 파일인지 확인해 주세요.') : t('소리 파일인지 확인해 주세요.');
 
+  const pressedAt = useRef(0); // '파일 넣기'를 마지막으로 누른 때
   const addFiles = async () => {
     if (!kind || busy) return;
+    const twice = Date.now() - pressedAt.current < 1500;
+    pressedAt.current = Date.now();
     const failed: string[] = [];
     let last: LibItem | null = null;
     let count = 0;
@@ -109,6 +112,8 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
         else failed.push(`${f.name}: ${why(r.reason)}${'detail' in r && r.detail ? `\n(${t('자세히')}: ${r.detail})` : ''}`);
       }
     } catch (e) {
+      // 버튼을 빨리 두 번 눌렀을 때: 창은 이미 열리는 중이니 실패가 아님 (한참 뒤에도 이 오류면 창이 막힌 것이라 알려 줌)
+      if (twice && (e as { code?: string })?.code === 'ERR_PICKING_IN_PROGRESS') return;
       // 파일 고르는 창이 안 열리거나 고른 파일을 못 받아 옴: 아무 말 없이 끝나면 왜 안 되는지 알 수 없으니 꼭 알려 줌
       failed.push(`${why('pick')}\n(${t('자세히')}: ${e instanceof Error ? e.message : String(e)})`);
     } finally {

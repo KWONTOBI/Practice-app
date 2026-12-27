@@ -181,6 +181,24 @@ export function createSilentCheck() {
   };
 }
 
+/** 🎚 자동이 듣는 채널은 내내 조용하고 다른 번호에서만 소리가 나는 시간이 이만큼(미터 40번 = 2초) 쌓이면 알려 줌 */
+export const ELSEWHERE_TICKS = 40;
+export function createElsewhereCheck() {
+  let ticks = 0;
+  let heard = false; // 듣는 채널에 연주가 들어온 적이 있으면 제대로 꽂은 것 → 다시 알리지 않음
+  return {
+    /** 미터 값 하나 넣기 → 소리가 나는 채널(0 = 1번). 없으면 null */
+    push(m: { peak: number; other?: number }): number | null {
+      if (m.peak > 0.003) heard = true;
+      const at = m.other ?? -1;
+      if (heard || at > MAX_CHANNEL) ticks = 0; // 고를 수 없는 번호는 알려 줘도 소용없음
+      else if (at >= 0) ticks++;
+      return ticks >= ELSEWHERE_TICKS && at >= 0 ? at : null;
+    },
+    reset() { ticks = 0; heard = false; },
+  };
+}
+
 /** 내장 마이크로 받아 내장 스피커로 내보내는 중인지 (삐- 하울링이 나서 엔진이 소리를 막아 둠) */
 export function speakerLoop(r: { input: { type: string }; output: { type: string } } | null): boolean {
   return !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');

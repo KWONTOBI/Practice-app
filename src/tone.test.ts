@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
 import {
-  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, heardChannels, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
+  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createElsewhereCheck, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, ELSEWHERE_TICKS, heardChannels, MAX_CHANNEL, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
   type RigSettings,
 } from './tone/rig.ts';
 import { createRigHost } from './tone/rigHost.ts';
@@ -230,6 +230,15 @@ assert.ok(bandGain([new Float32Array([0.5, 0.5])], SR) > 0.95);
 
 // 🔇 이펙트 무음 찾기: 소리가 들어가는데 3초 동안 하나도 안 나오면 알림, 나오면 바로 풀림
 {
+  const p = createElsewhereCheck();
+  const ticks = (n: number, m: { peak: number; other?: number }) => { let at = null; for (let i = 0; i < n; i++) at = p.push(m); return at; };
+  assert.equal(ticks(500, { peak: 0 }), null, '알려 주지 않는 기기(웹·옛 빌드)');
+  assert.equal(ticks(ELSEWHERE_TICKS - 1, { peak: 0, other: 2 }), null);
+  assert.equal(ticks(1, { peak: 0, other: 2 }), 2);
+  p.reset();
+  assert.equal(ticks(500, { peak: 0, other: MAX_CHANNEL + 1 }), null, '고를 수 없는 번호');
+  assert.equal(ticks(1, { peak: 0.1, other: -1 }), null);
+  assert.equal(ticks(500, { peak: 0, other: 2 }), null, '제대로 꽂은 것을 이미 앎');
   const c = createSilentCheck();
   for (let i = 0; i < AU_SILENT_TICKS * 2; i++) assert.equal(c.push({ auIn: 0.001, auOut: 0 }), false, '연주를 안 하면 알리지 않음');
   let hit = false;
@@ -364,6 +373,7 @@ async function hostTests() {
     };
     const host = createRigHost({ start, uri: async (id) => `file:${id}`, nam: true, claim: async (own) => { owned = own; }, wait: async () => {}, now: () => clock });
     return { host, log, take: () => log.splice(0), stale: () => h.onStale?.(), meter: (auIn: number, auOut: number) => h.onMeter?.({ auIn, auOut } as never),
+      plug: (peak: number, other: number) => h.onMeter?.({ peak, other } as never),
       later: (min: number, peak: number) => { clock += min * 60_000; h.onMeter?.({ peak } as never); },
       route: (input: string, output: string) => h.onRoute?.({ input: { type: input }, output: { type: output } } as never), owned: () => owned };
   };
@@ -553,6 +563,38 @@ async function hostTests() {
     assert.equal(await x.host.ready(), true, '노브 저장이 실패해도 톤은 켜짐');
     await x.host.prepareTake(false);
     assert.deepEqual(x.take(), ['start file:a true', 'prep wet']);
+  }
+  { // 🎚 악기를 다른 번호에 꽂았을 때: 켜 둔 동안 화면에 알려 주고, 녹음이 끝나면 녹음 결과에도 알려 줌
+    const x = setup();
+    const quiet = (n = ELSEWHERE_TICKS, other = 2) => { for (let i = 0; i < n; i++) x.plug(0.0005, other); };
+    await x.host.set(A);
+    await x.host.turnOn();
+    quiet();
+    assert.equal(x.host.getState().elsewhere, 2);
+    quiet(1, -1);
+    assert.equal(x.host.getState().elsewhere, 2, '연주를 잠깐 쉬어도 안내는 그대로');
+    await x.host.prepareTake(false);
+    x.host.startTake();
+    quiet();
+    assert.equal((await x.host.finishTake(true)).elsewhere, 2);
+    await x.host.set({ ...A, channel: 2 });
+    assert.equal(x.host.getState().elsewhere, null, '채널을 바꾸면 사라짐');
+    await x.host.set(A);
+    await x.host.prepareTake(false);
+    x.host.startTake();
+    quiet();
+    x.plug(0.2, -1);
+    quiet();
+    const r = await x.host.finishTake(true);
+    assert.equal('elsewhere' in r, false, '듣는 채널에 연주가 들어왔으면 말하지 않음');
+    assert.equal(x.host.getState().elsewhere, null);
+    await x.host.turnOff();
+    // 소리를 꺼 두고 하는 녹음도
+    await x.host.prepareTake(false);
+    x.host.startTake();
+    quiet();
+    assert.equal((await x.host.finishTake(true)).elsewhere, 2);
+    assert.equal(x.host.getState().elsewhere, null);
   }
   { // 이펙트 무음 알림
     const x = setup();

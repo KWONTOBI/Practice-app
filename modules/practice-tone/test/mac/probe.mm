@@ -1,6 +1,6 @@
 // 맥에서 우리 아이패드 앱이 어떻게 움직이는지 재 보는 작은 시험 앱 (run.sh가 만들고 돌림. 진짜 앱에는 안 들어감)
 //   probe facts            : 소리 장치 이름·종류, 한 번에 오가는 소리 개수
-//   probe rig <초>         : 진짜 Rig 엔진(PTToneEngine)을 켜고 '소리 켜기'
+//   probe rig <초> [dB]    : 진짜 Rig 엔진(PTToneEngine)을 켜고 '소리 켜기' (dB = 입력 크기)
 //   probe pick <시트 0/1>  : 파일 고르는 창을 띄우고, 어떤 순서로 답이 오는지 적음
 #include <mach/mach_time.h>
 #import <AVFoundation/AVFoundation.h>
@@ -147,13 +147,16 @@ static void sayRoute(NSString *when) {
   NSError *err = nil;
   _rig = [[PTToneEngine alloc] initAndReturnError:&err];
   if (!_rig) { SAY(@"rig 실패 %@", err); exit(4); }
-  [_rig setInputGainDb:0 namOn:YES namMix:0 irOn:YES irMix:1 levelDb:0 monitor:YES channel:PTChannelAuto];
+  [_rig setInputGainDb:gArgs.count > 3 ? gArgs[3].doubleValue : 0 namOn:YES namMix:0 irOn:YES irMix:1 levelDb:0 monitor:YES channel:PTChannelAuto];
   const BOOL ok = [_rig startAndReturnError:&err];
   SAY(@"rig start=%d %@", ok, err);
   sayRoute(@"rig");
   SAY(@"route: %@", [PTToneEngine currentRoute]);
   const double sec = gArgs.count > 2 ? gArgs[2].doubleValue : 6;
-  for (int i = 1; i <= int(sec); i++) after(i, ^{ SAY(@"meter %@", [self->_rig takeMeter]); });
+  for (int i = 1; i <= int(sec); i++) after(i, ^{
+    NSDictionary *m = [self->_rig takeMeter];
+    SAY(@"%2d초  입력 %d번  가장 큰 값 %.3f  막음 %@", i, [m[@"channel"] intValue] + 1, [m[@"peak"] doubleValue], m[@"howl"] ?: @"-");
+  });
   after(sec + 0.5, ^{ [self->_rig stop]; SAY(@"끝"); exit(0); });
 }
 

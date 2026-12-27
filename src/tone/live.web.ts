@@ -40,7 +40,9 @@ export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) 
 /** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지, overload: NAM 계산이 벅차서 끊겼을 수 있음, interrupted: 녹음 중에 장치가 빠짐 */
 export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean; gap?: boolean;
   /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 */
-  backing?: 'mixed' | 'mic'; mixClipped?: boolean };
+  backing?: 'mixed' | 'mic'; mixClipped?: boolean;
+  /** 자동이 듣는 입력은 내내 조용했고 이 채널(0 = 1번)에서 소리가 났음 */
+  elsewhere?: number };
 export type RigLive = {
   set: (rig: RigSettings, monitor: boolean) => void;
   loadNam: (slot: 0 | 1, uri: string | undefined, lite: boolean) => Promise<NamLoad>;

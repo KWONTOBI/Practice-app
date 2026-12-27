@@ -2,7 +2,7 @@
 // 화면(RigSheet)이 닫혀도 엔진은 여기 있어서 소리가 계속 남.
 // 켜기·끄기·불러오기·녹음 준비가 겹치지 않게 모두 한 줄(queue)로 차례대로 함.
 // 화면·소리 장치와 상관없는 순수 로직 (엔진은 밖에서 넣어 줌). 테스트: node src/tone.test.ts
-import { awayCut, AWAY_QUIET_MS, createSilentCheck, DEFAULT_RIG, MicDenied, QUIET_PEAK, speakerLoop, type RigSettings } from './rig.ts';
+import { awayCut, AWAY_QUIET_MS, createElsewhereCheck, createSilentCheck, DEFAULT_RIG, MicDenied, QUIET_PEAK, speakerLoop, type RigSettings } from './rig.ts';
 import type { LoadReport, LiveHandlers, RigFiles, RigLive, Route, Meter, ToneTake, AuView, AwayInfo, NamLoad, AuLoad } from './live';
 
 export type StartResult = 'ok' | 'denied' | 'error';
@@ -16,6 +16,8 @@ export type HostState = {
   auSilent: { input: number; error: number } | null;
   /** 다른 앱을 보고 온 동안 소리가 끊겼음 (까닭 찾기용 숫자와 함께) */
   cut: AwayInfo | null;
+  /** 자동이 듣는 입력은 조용한데 이 채널(0 = 1번)에서 소리가 남 */
+  elsewhere: number | null;
 };
 export type HostDeps = {
   start: (rig: RigSettings, files: RigFiles, monitor: boolean, h: LiveHandlers) => Promise<{ live: RigLive; report: LoadReport }>;
@@ -29,7 +31,7 @@ export type HostDeps = {
   now?: () => number;
 };
 
-const OFF: HostState = { phase: 'off', route: null, report: {}, auBusy: false, auSilent: null, cut: null };
+const OFF: HostState = { phase: 'off', route: null, report: {}, auBusy: false, auSilent: null, cut: null, elsewhere: null };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Loaded = { a: string; b: string; ir: string; au: string };
 const wants = (r: RigSettings): Loaded => ({
@@ -55,6 +57,8 @@ export function createRigHost(d: HostDeps) {
   const subs = new Set<() => void>();
   const meters = new Set<(m: Meter) => void>();
   const silent = createSilentCheck();
+  const plug = createElsewhereCheck();
+  let takeElsewhere: number | null = null; // 이번 녹음에서 본 것
 
   const patch = (p: Partial<HostState>) => {
     state = { ...state, ...p };
@@ -72,7 +76,21 @@ export function createRigHost(d: HostDeps) {
     namA: d.nam ? await uriOf(r.namA.id) : undefined, namB: d.nam ? await uriOf(r.namB.id) : undefined, ir: await uriOf(r.irId),
   });
 
+  const checkPlug = (m: Meter) => {
+    const at = plug.push(m);
+    if (at !== null) takeElsewhere = at;
+    else if (m.peak > 0.003) takeElsewhere = null;
+    // 소리가 잠깐 멈춰도 안내가 깜빡이지 않게, 듣는 채널에 연주가 들어올 때까지 그대로 둠
+    const next = at ?? (m.peak > 0.003 ? null : state.elsewhere);
+    if (next !== state.elsewhere) patch({ elsewhere: next });
+  };
+  const resetPlug = () => {
+    plug.reset();
+    takeElsewhere = null;
+    if (state.elsewhere !== null) patch({ elsewhere: null });
+  };
   const onMeter = (m: Meter) => {
+    checkPlug(m);
     const bad = rig.au.on && !!rig.au.id && !m.auDead && silent.push(m);
     if (bad && !state.auSilent) patch({ auSilent: { input: m.auIn ?? 0, error: m.auError ?? 0 } });
     if (!bad && state.auSilent) patch({ auSilent: null });
@@ -80,7 +98,10 @@ export function createRigHost(d: HostDeps) {
     if (taking || (m.peak > QUIET_PEAK && !speakerLoop(state.route))) heardAt = now();
     else if (now() - heardAt > AWAY_QUIET_MS && !holds.has('away')) hold('away');
   };
-  const onRoute = (route: Route) => patch({ route });
+  const onRoute = (route: Route) => {
+    resetPlug();
+    patch({ route });
+  };
 
   const setPaused = async () => {
     if (!live || paused === holds.size > 0) return;
@@ -111,6 +132,7 @@ export function createRigHost(d: HostDeps) {
       loaded = wants(r);
       paused = false;
       silent.reset();
+      resetPlug();
       patch({ phase: 'on', report: res.report, auSilent: null });
       live.set(rig, true); // 켜는 동안 바꾼 값
       await setPaused();
@@ -181,6 +203,7 @@ export function createRigHost(d: HostDeps) {
     },
     /** 설정 바꾸기: 켜져 있으면 바로 반영 */
     set: (next: RigSettings) => {
+      if (next.channel !== rig.channel) resetPlug();
       rig = next;
       if (live) live.set(next, true);
       else if (temp && !tempDry) temp.set(next, next.monitor);
@@ -248,7 +271,7 @@ export function createRigHost(d: HostDeps) {
           await d.claim(true);
           tempDry = dry;
           const r = dry ? { ...DEFAULT_RIG, channel: rig.channel } : rig;
-          temp = (await d.start(r, dry ? {} : await filesOf(r), !dry && r.monitor, {})).live;
+          temp = (await d.start(r, dry ? {} : await filesOf(r), !dry && r.monitor, { onMeter: checkPlug })).live;
         }
         const e = live ?? temp!;
         await e.prepareRecording(dry);
@@ -259,7 +282,10 @@ export function createRigHost(d: HostDeps) {
         throw e;
       }
     }),
-    startTake: () => (live ?? temp)?.startRecording(),
+    startTake: () => {
+      resetPlug();
+      return (live ?? temp)?.startRecording();
+    },
     finishTake: (keep: boolean) => run(() => endTake(keep)),
   };
 
@@ -267,11 +293,14 @@ export function createRigHost(d: HostDeps) {
     const e = live ?? temp;
     taking = false;
     try {
-      return e ? await e.finishRecording(keep) : { uri: null, clipped: false, interrupted: true };
+      const at = takeElsewhere;
+      const r: ToneTake = e ? await e.finishRecording(keep) : { uri: null, clipped: false, interrupted: true };
+      return at === null ? r : { ...r, elsewhere: at };
     } finally {
       if (temp) {
         const x = temp;
         temp = null;
+        resetPlug();
         await x.stop().catch(() => {});
         await d.claim(false, true);
       }

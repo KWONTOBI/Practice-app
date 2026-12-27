@@ -47,7 +47,7 @@ class RigEngine {
   fun meter(): Map<String, Any>? = use(null) {
     val v = nativeMeter(it)
     mapOf("peak" to v[0], "rms" to v[1], "clip" to (v[2] != 0.0), "channel" to v[3].toInt(), "channels" to v[4].toInt(),
-      "howl" to (v[5] != 0.0))
+      "howl" to (v[5] != 0.0), "other" to v[6].toInt())
   }
 
   /** 🎤 튜너가 생소리를 나눠 듣기 */

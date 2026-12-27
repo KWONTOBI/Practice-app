@@ -35,7 +35,7 @@ export function RigSheet({ visible, onClose, busy }: {
   const { t } = useI18n();
   const { showDialog: notify, dialogView } = useDialog();
   const { lib } = useLibrary();
-  const { rig, setRig: onChange, phase, route, report, auBusy, auSilent, cut, turnOn, turnOff, host } = useRig();
+  const { rig, setRig: onChange, phase, route, report, auBusy, auSilent, cut, elsewhere, turnOn, turnOff, host } = useRig();
   const active = phase === 'on';
   const starting = phase === 'starting';
   const [meterRaw, setMeter] = useState<{
@@ -242,7 +242,7 @@ export function RigSheet({ visible, onClose, busy }: {
         </>
       )}
       {muted && <CText bold style={s.warn} accessibilityLiveRegion="polite">🎧 {loopText}</CText>}
-      {meter?.howl && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔇 {t('소리가 되돌아와 계속 커지는 것 같아서 내 소리를 껐어요. 음량을 낮추거나, 입력 채널을 1번으로 바꾸거나, 이어폰을 써 보세요. 소리를 껐다가 다시 켜면 다시 들려요.')}</CText>}
+      {meter?.howl && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔇 {t('소리가 되돌아와 계속 커지는 것 같아서 내 소리를 껐어요. 음량을 낮추거나, 입력 채널을 {n}번으로 바꾸거나, 이어폰을 써 보세요. 소리를 껐다가 다시 켜면 다시 들려요.', { n: heard[0] + 1 })}</CText>}
 
       {/* ---------- 🎚 내 톤 */}
       <TonePanel busy={busy} notify={notify} onPicked={() => { if (!active && !busy) start(); }} />
@@ -273,11 +273,14 @@ export function RigSheet({ visible, onClose, busy }: {
         <>
           <Label>{t('입력 채널')}</Label>
           <OptionChips options={channelOptions} value={rig.channel} onChange={(channel) => onChange({ ...rig, channel })} label={t('입력 채널')} />
-          {rig.channel < 0 && heard.length < channels && (
+          {rig.channel === CHANNEL_AUTO && elsewhere !== null && (
+            <CText bold style={s.warn} accessibilityLiveRegion="polite">👉 {t('{n}번 입력에서 소리가 나요. 악기를 거기에 꽂았으면 입력 채널을 {n}번으로 바꿔 주세요.', { n: elsewhere + 1 })}</CText>
+          )}
+          {rig.channel === CHANNEL_AUTO && heard.length < channels && (
             <CText style={s.small}>{t('자동은 {n}번 입력만 들어요. 다른 번호에 꽂았으면 그 번호를 골라 주세요.', { n: heard.map((c) => c + 1).join(', ') })}</CText>
           )}
-          {rig.channel >= 0 && rig.channel < channels && !heard.includes(rig.channel) && (
-            <CText style={s.warn}>⚠️ {t('이 입력으로는 내 소리가 되돌아와서 큰 소리가 날 수 있어요. 소리가 이상하면 1번을 골라 주세요.')}</CText>
+          {((rig.channel === CHANNEL_MIX && channels > 2) || (rig.channel >= 0 && rig.channel < channels && !heard.includes(rig.channel))) && (
+            <CText style={s.warn}>⚠️ {t('이 입력으로는 내 소리가 되돌아와서 큰 소리가 날 수 있어요. 소리가 이상하면 {n}번을 골라 주세요.', { n: heard[0] + 1 })}</CText>
           )}
           {rig.channel === CHANNEL_AUTO && meter && <CText style={s.small}>{t('지금 {n}번 채널을 쓰고 있어요', { n: meter.channel + 1 })}</CText>}
         </>

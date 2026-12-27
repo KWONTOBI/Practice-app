@@ -327,7 +327,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
     try {
       const stopping = recorder.stop();
       played?.stop(); // 녹음을 멈춘 다음에 노래도 바로 멈춤 (저장이 끝날 때까지 계속 나오지 않게)
-      const { uri, clipped, interrupted, overload, durationMs, song, mixClipped } = await stopping.finally(() => played?.rewind());
+      const { uri, clipped, interrupted, overload, durationMs, song, mixClipped, elsewhere } = await stopping.finally(() => played?.rewind());
       await setMode(PLAY_MODE);
       let mixFailed = false;
       if (id && uri) {
@@ -345,6 +345,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
       else if (interrupted) showDialog(t('녹음이 중간에 끊겼어요'), t('다른 앱(예: 다른 앰프·음악 앱)이 마이크나 소리를 가져가면 녹음이 멈춰요. 다른 앱을 완전히 끄고 다시 녹음해 주세요.')
         + (song?.how === 'cut' ? `\n\n${t('연주만 담긴 녹음은 그대로 저장했어요.')}` : ''));
       else if (overload) showDialog(t('녹음이 끊겼을 수 있어요'), t('계산이 벅차서 소리가 끊길 수 있어요. NAM을 Lite로 바꾸거나 하나만 써 보세요.'));
+      else if (elsewhere !== undefined) showDialog(t('녹음에 연주 소리가 거의 없어요'), `${t('{n}번 입력에서 소리가 나요. 악기를 거기에 꽂았으면 입력 채널을 {n}번으로 바꿔 주세요.', { n: elsewhere + 1 })}\n(🎸 Rig > ${rigPhase === 'on' ? '' : `▶ ${t('소리 켜기')} > `}${t('입력 채널')})`);
       else if (clipped) showDialog(t('녹음 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. 🎸 Rig에서 입력 크기나 음량을 낮춰 주세요.'));
       else if (mixClipped) showDialog(t('노래와 연주를 더한 소리가 너무 컸어요'), t('찢어진 소리가 섞였을 수 있어요. "녹음 속 노래 크기"를 줄이고 다시 녹음해 보세요.'));
     } catch {

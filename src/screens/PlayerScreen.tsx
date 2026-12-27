@@ -60,7 +60,8 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const [loop, setLoop] = useState<ABLoop>(EMPTY_LOOP);
   const [found, setFound] = useState<number | null>(null); // 두드려 잰 원래 곡 BPM
   const [libOpen, setLibOpen] = useState(false);
-  const [lost, setLost] = useState(false); // 고른 노래의 파일을 찾지 못함
+  const [lost, setLost] = useState<LibItem | null>(null); // 파일을 찾지 못한 노래
+  const [broken, setBroken] = useState<string | null>(null); // 지금 노래를 못 여는 까닭
   const library = useLibrary();
   const restored = useRef(false);
   const { ready, lib } = library;
@@ -69,6 +70,15 @@ export function PlayerScreen({ metro, onMetro, engine }: {
 
   const duration = status.duration || 0;
   const current = status.currentTime || 0;
+
+  // 안드로이드는 못 연 까닭을 알린 바로 다음 소식에서 지워 버려서, 노래가 열리거나 바뀔 때까지 따로 기억해 둠
+  useEffect(() => {
+    const sub = player.addListener('playbackStatusUpdate', (s) => {
+      if (s.error) setBroken(s.error);
+      else if (s.isLoaded) setBroken(null);
+    });
+    return () => sub.remove();
+  }, [player]);
 
   // 속도: 노래를 바꾸거나 속도를 바꿀 때마다 적용 (음 높이는 그대로 유지)
   useEffect(() => {
@@ -105,10 +115,11 @@ export function PlayerScreen({ metro, onMetro, engine }: {
   const load = async (it: LibItem, remember = true) => {
     const uri = await library.uriOf(it).catch(() => null);
     if (!uri) {
-      setLost(true);
+      setLost(it);
       return;
     }
-    setLost(false);
+    setLost(null);
+    setBroken(null);
     player.pause();
     player.replace({ uri });
     setSong({ id: it.id, uri, name: it.name });
@@ -149,8 +160,11 @@ export function PlayerScreen({ metro, onMetro, engine }: {
       <CrayonBox style={gap} shadow={colors.pink}>
         <CButton label={song ? `📚 ${t('다른 노래 불러오기')}` : `📚 ${t('노래 불러오기')}`} color={colors.yellow} onPress={() => setLibOpen(true)} />
         <CText bold style={s.title} numberOfLines={2}>{song ? `🎵 ${song.name}` : t('mp3, m4a, wav 같은 음악 파일을 골라주세요')}</CText>
-        {(lost || (song && !!status.error)) && (
-          <CText bold style={s.error} accessibilityLiveRegion="polite">{`⚠️ ${t('이 노래를 열지 못했어요. 다른 파일로 골라 주세요.')}${status.error ? `\n(${t('자세히')}: ${status.error})` : ''}`}</CText>
+        {lost && findItem(lib, lost.id) && (
+          <CText bold style={s.error} accessibilityLiveRegion="polite">{`⚠️ ${lost.name}\n${t('이 노래를 열지 못했어요. 다른 파일로 골라 주세요.')}`}</CText>
+        )}
+        {song && broken && (
+          <CText bold style={s.error} accessibilityLiveRegion="polite">{`⚠️ ${t('이 노래를 열지 못했어요. 다른 파일로 골라 주세요.')}\n(${t('자세히')}: ${broken})`}</CText>
         )}
 
         <Timeline current={current} duration={duration} loop={loop} onSeek={seek} label={t('재생 위치 {now} / {total}', { now: fmtTime(current), total: fmtTime(duration) })} />

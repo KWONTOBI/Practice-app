@@ -144,9 +144,9 @@ JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {
   float peak = 0, rms = 0;
   eng(h)->core().takeInputLevel(peak, rms);
   const jdouble v[] = {peak, rms, eng(h)->takeClip() ? 1.0 : 0.0, double(eng(h)->picker().chosen()), double(eng(h)->picker().channels()),
-                       eng(h)->howling() ? 1.0 : 0.0};
-  jdoubleArray arr = env->NewDoubleArray(6);
-  env->SetDoubleArrayRegion(arr, 0, 6, v);
+                       eng(h)->howling() ? 1.0 : 0.0, double(eng(h)->picker().elsewhere())};
+  jdoubleArray arr = env->NewDoubleArray(7);
+  env->SetDoubleArrayRegion(arr, 0, 7, v);
   return arr;
 }
 

@@ -99,7 +99,9 @@ export type ToneTake = { uri: string | null; clipped: boolean; interrupted: bool
   /** 녹음 파일에 빠진 자리가 있음 → 그 뒤는 시각이 어긋나서 노래를 섞으면 안 됨 */
   gap?: boolean;
   /** 🎧 플레이어의 노래: 녹음하면서 바로 섞음 / 스피커 소리를 마이크가 들음, 더한 소리가 너무 컸는지 (웹·윈도우만 알려 줌) */
-  backing?: 'mixed' | 'mic'; mixClipped?: boolean };
+  backing?: 'mixed' | 'mic'; mixClipped?: boolean;
+  /** 자동이 듣는 입력은 내내 조용했고 이 채널(0 = 1번)에서 소리가 났음 */
+  elsewhere?: number };
 
 /** 앱 버전 (빌드 번호). 모르면 null */
 export function appVersion(): string | null {

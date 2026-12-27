@@ -1,0 +1,114 @@
+# 안드로이드 앱(APK) 만들기 (GitHub가 클라우드 컴퓨터에서 대신 빌드해 줌. 공개 저장소라 무료, Expo의 한 달 빌드 횟수를 안 씀)
+# - v로 시작하는 태그(예: v1.0.1)를 올리면 → APK를 만들어, 윈도우 설치 파일(windows-app.yml)이 만든 Releases "초안"에 같이 올림
+# - 이 파일이 바뀌거나 "Run workflow"를 누르면 → 만들어서 확인만 하고 결과물을 Actions에 보관
+# 서명 열쇠는 Expo 서버에 있고 빌드할 때만 잠깐 받아 씀 (1.0.0과 같은 열쇠여야 쓰던 앱 위에 그대로 업데이트됨 → 아래에서 확인)
+# 필요한 비밀값: EXPO_TOKEN (아이폰 빌드와 같은 것)
+name: 안드로이드 앱
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['**']
+    paths:
+      - '.github/workflows/android-app.yml'
+
+permissions:
+  contents: read
+
+env:
+  EAS: eas-cli@28.5.0
+  # 1.0.0 APK의 서명 지문 (공개 정보: 누구나 APK에서 볼 수 있음)
+  SIGNER: 5ee6f992ee5772a4c3e671db63f88f0a6bba4b6a0f203413c7a46d87c5986b81
+
+defaults:
+  run:
+    shell: bash # 중간에 실패하면 바로 멈추게 (pipefail)
+
+jobs:
+  apk:
+    name: APK 만들기
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency: android-apk # 한 번에 하나씩 (빌드 번호가 엉키지 않게)
+    steps:
+      - name: 열쇠가 있는지 먼저 확인
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN이 없어요. 저장소 Settings → Secrets and variables → Actions → New repository secret 에 넣어 주세요."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: 태그와 앱 버전이 같은지
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(node -p "require('./app.json').expo.version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::태그는 $GITHUB_REF_NAME 인데 app.json은 $v 예요"; exit 1; }
+      - run: npm ci
+      - name: 앱 만들기 (서명까지)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          df -h / | tail -1
+          npx --yes "$EAS" build --platform android --profile apk --local --non-interactive \
+            --output "$RUNNER_TEMP/app.apk" 2>&1 \
+            | node .github/scripts/ci-log.mjs stream "$RUNNER_TEMP/build.log"
+          test -s "$RUNNER_TEMP/app.apk"
+      - name: 버전·서명·부품 확인
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging "$RUNNER_TEMP/app.apk" | grep '^package' | cut -c1-120
+          v=$("$tools/aapt2" dump badging "$RUNNER_TEMP/app.apk" | sed -n "s/^package.*versionName='\([^']*\)'.*/\1/p")
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/app.apk" | grep -q "SHA-256 digest: $SIGNER" \
+            || { echo "::error::서명이 1.0.0과 달라요. 이대로면 쓰던 사람이 업데이트할 수 없어요"; exit 1; }
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            for so in libpractice_tone.so liboboe.so libc++_shared.so; do
+              unzip -l "$RUNNER_TEMP/app.apk" | grep -q "lib/$abi/$so" || { echo "::error::$abi/$so 가 없어요"; exit 1; }
+            done
+          done
+          mkdir out && mv "$RUNNER_TEMP/app.apk" "out/Practice.and.peace_$v.apk" && ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: out/*.apk
+          compression-level: 0
+      - name: 오류 보기
+        if: failure()
+        run: test -f "$RUNNER_TEMP/build.log" && node .github/scripts/ci-log.mjs errors "$RUNNER_TEMP/build.log" || true
+
+  attach:
+    name: Releases 초안에 올리기
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # Releases에 파일을 올리려면 필요 (이 일에는 EXPO_TOKEN을 주지 않음)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-apk
+      - name: 윈도우 쪽이 초안을 만들 때까지 기다렸다가 올리기
+        run: |
+          for i in $(seq 1 80); do
+            gh release view "$GITHUB_REF_NAME" --json isDraft > /dev/null 2>&1 && break
+            [ "$i" = 80 ] && { echo "::error::Releases 초안이 없어요. 윈도우 빌드를 먼저 확인해 주세요"; exit 1; }
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" ./*.apk --clobber
+          gh release view "$GITHUB_REF_NAME" --json isDraft,assets --jq '{isDraft, files: [.assets[].name]}'

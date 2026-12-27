@@ -1065,6 +1065,7 @@ NSString *toneStatePath(NSString *key) {
     @"clip" : @(_state->uiClip.exchange(false)),
     @"channel" : @(_state->inputs.chosen()),
     @"channels" : @(_state->inputs.channels()),
+    @"other" : @(_state->inputs.elsewhere()),
     @"howl" : @(_state->howl.tripped()),
     @"auDead" : @(_state->auDead.load()),
     @"auIn" : @(auIn),
