@@ -32,6 +32,10 @@ export type AnimalId = (typeof ANIMALS)[number]['id'];
 export type Hatched = { id: AnimalId; day: string }; // day: 태어난 날
 export const isAnimal = (v: unknown): v is AnimalId => ANIMALS.some((x) => x.id === v);
 export const animalOf = (id: AnimalId) => ANIMALS.find((x) => x.id === id)!;
+/** 축하 공연에서 서는 자리 (뒷줄 → 앞줄). 10마리가 한 번씩 나옴 */
+export const STAGE: readonly (readonly AnimalId[])[] = [
+  ['hoot', 'ostrich', 'pelican'], ['centaur', 'penguin', 'phoenix', 'dodo'], ['raptor', 'cerberus', 'monster'],
+];
 
 /** 알을 데운 정도(0~1). days: 알이 온 뒤의 연습한 날들 (10일까지만 셈) */
 export function warmthOf(days: readonly string[], log: PracticeLog, goals: readonly { date: string; doneAt?: string; recordingUri?: string }[]): number {
