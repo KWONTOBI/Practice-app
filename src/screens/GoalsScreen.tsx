@@ -9,7 +9,9 @@ import {
   STAMP_ALBUM_KEY, STAMP_BOOK_KEY, stick, unstick, type InkChoice, type StampAlbum, type StampBook,
 } from '../stamps';
 import { makeBackup, mergeRecords, type Records } from '../backup';
-import { parsePet, PET_KEY, visitPet, type Pet } from '../pet';
+import { chooseFriend, parsePet, PET_KEY, seePet, visitPet, type Pet } from '../pet';
+import { eggOf, rollAnimal, warmthOf, type AnimalId } from '../hatch';
+import { HatchShow } from '../components/Friends';
 import { PetRow } from '../components/PetRow';
 import { UserAvatar } from '../components/Avatar';
 import { AlbumSheet } from '../components/AlbumSheet';
@@ -73,7 +75,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const [album, setAlbum] = useState<StampAlbum>(EMPTY_ALBUM); // 받은 도장 전부
   const [ink, setInk] = useState<InkChoice>('red'); // 설정에서 고른 도장 색
   const [albumOpen, setAlbumOpen] = useState(false);
-  const [pet, setPet] = useState<Pet>({ seen: 0 }); // 내 비둘기
+  const [pet, setPet] = useState<Pet>({ seen: 0 }); // 내 비둘기와 알에서 태어난 친구들
+  const [hatching, setHatching] = useState(false); // 🥚 알 깨우는 창
   const { showDialog, dialogView } = useDialog();
   const auth = useAuth();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -180,7 +183,11 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
   const days = useMemo(() => practiceDays(goals, log), [goals, log]);
   const streak = currentStreak(days, today);
   // 내 비둘기가 자라는 날 수: 목표를 지워도 앨범에 남은 도장 날짜로 셈
-  const petDays = useMemo(() => new Set([...days, ...album.items.map((x) => x.day)]).size, [days, album]);
+  const petDayList = useMemo(() => [...new Set([...days, ...album.items.map((x) => x.day)])].sort(), [days, album]);
+  const petDays = petDayList.length;
+  const egg = useMemo(() => eggOf(pet.hatched ?? [], petDayList, stampBook), [pet.hatched, petDayList, stampBook]);
+  const warmth = useMemo(() => warmthOf(egg.since, log, goals), [egg, log, goals]);
+  const choosePal = (id: AnimalId | null) => setPet((p) => chooseFriend(p, id));
   const practicedToday = days.has(today);
   const openToday = goals.filter((g) => g.date === today && !g.done).length;
   // ⏰ 알림 다시 예약: 목표·기록·알림 설정·언어가 바뀌면 (잠깐 기다렸다가 한 번만)
@@ -414,6 +421,14 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
 
   const addGoal = (g: Goal) => setGoals((prev) => [g, ...prev]);
   const rename = (id: string, title: string) => setGoals((prev) => renameGoal(prev, id, title));
+  /** 🥚 알에서 누가 태어날지 뽑고 바로 저장 */
+  const hatch = () => {
+    const id = rollAnimal(warmth, pet.hatched ?? [], stampBook);
+    if (!id) return null;
+    setPet((p) => ({ ...p, hatched: [...(p.hatched ?? []), { id, day: dayKey(new Date()) }] }));
+    celebrate(id, 'red', false); // 그림이 흩날리는 효과만
+    return id;
+  };
   const changeInk = (next: InkChoice) => { setInk(next); saveSetting(INK_KEY, next).catch(() => {}); };
   const toggle = (id: string) => {
     const g = goals.find((x) => x.id === id);
@@ -569,8 +584,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
                 <CText style={s.sub}>
                   {goals.length > 0 ? t('도장 {done}개 / 목표 {total}개 · 오늘도 한 걸음씩!', { done: doneCount, total: goals.length }) : t('작은 목표 하나부터 시작해 봐요!')}
                 </CText>
-                {loaded && <PetRow pet={pet} days={petDays} today={today} reduceMotion={reduceMotion}
-                  onSeen={(stage) => setPet((p) => ({ seen: stage, visit: p.visit }))} />}
+                {loaded && <PetRow pet={pet} days={petDays} today={today} egg={egg} reduceMotion={reduceMotion}
+                  onSeen={(stage) => setPet((p) => seePet(p, stage))} onHatch={busy ? undefined : () => setHatching(true)} />}
                 <GoalForm onAdd={addGoal} notify={(t) => showDialog(t)} />
                 {/* 노래와 같이 시작하는 녹음에는 메트로놈을 안 쓰니까 숨김 (🎧 칸에서 '같이 시작'을 끄면 다시 나옴) */}
                 {!songJoins && <CountInBar value={countIn} onChange={setCountIn} onPreview={previewCountIn} previewing={metronome.counting && !countingId} />}
@@ -599,6 +614,7 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
             )}
           />
         </Animated.View>
+        {hatching && !busy && <HatchShow reduceMotion={reduceMotion} onHatch={hatch} onChoose={choosePal} onClose={() => setHatching(false)} />}
         {partyView}
         <PeekingAnimals enabled={active && !reduceMotion && !busy} />
         {metronome.counting && <CountInOverlay beat={metronome.beat} total={countInBeats(countIn)} preview={!countingId} onCancel={cancelCountIn} />}
@@ -609,7 +625,8 @@ export function GoalsScreen({ active, onShowOnboarding }: { active: boolean; onS
         )}
         <RecordSheet visible={recordOpen} onClose={() => setRecordOpen(false)} days={days} log={log} today={today} />
         <AlbumSheet visible={albumOpen} onClose={() => setAlbumOpen(false)} album={album} book={stampBook} ink={ink} titleOf={(id) => goals.find((g) => g.id === id)?.title}
-          reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening} />
+          reduceMotion={reduceMotion} canPlay={!busy} onPlay={stopListening}
+          friends={{ pet, days: petDays, egg, warmth, onChoose: choosePal }} />
         <CompareSheet pair={comparePair} onClose={() => setComparePair(null)} />
         {TONE_SUPPORTED && <RigSheet visible={rigOpen} onClose={() => setRigOpen(false)} busy={busy} />}
         {TONE_SUPPORTED && <GoalToneSheet goal={goals.find((g) => g.id === toneGoalId) ?? null} onClose={() => setToneGoalId(null)} onLink={linkTone} busy={busy} />}

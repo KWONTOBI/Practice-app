@@ -2,14 +2,15 @@ import { currentFileUri, parseGoals, validateDetails, cleanDetails, describeGoal
 import {
   inkInfo, INKS, parseInk, pickInk, rollInk, SECRET_INKS,
   addToBook, champAt, champDue, CHUSEOK, EMPTY_ALBUM, fillAlbum, fillBook, parseStampAlbum, parseStampBook, pickStamp, sectionDone, SEOLLAL, STAMP_SECTIONS,
-  stick, toNextChamp, unstick, type StampAlbum,
+  ANIMAL_STAMPS, stick, toNextChamp, unstick, type StampAlbum, type StampBook,
 } from './stamps.ts';
 import { DEFAULT_RIG } from './tone/rig.ts';
 import { makeTone } from './tone/tones.ts';
 import { EMPTY_LIBRARY } from './library/library.ts';
 import { backupName, makeBackup, mergeRecords, readBackup, type Records } from './backup.ts';
 import { exportedFolders, exportFolder, exportName, importFolders, makeIndex, matchRecordings, nameMaker, uniqueName } from './recordingExport.ts';
-import { daysToGrow, parsePet, petStage, visitPet } from './pet.ts';
+import { ANIMALS, eggOf, isAnimal, mergeHatched, pickAnimal, tierWeights, toHatched, warmthOf, type AnimalId, type Hatched } from './hatch.ts';
+import { chooseFriend, daysToGrow, parsePet, petStage, seePet, visitPet } from './pet.ts';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 
@@ -114,9 +115,9 @@ assert.equal(DETAIL_MAX, 100);
 {
   const noon = new Date(2026, 5, 10, 12), N = 600_000;
   const count: Record<string, number> = {};
-  for (let i = 0; i < N; i++) { const k = pickStamp([(i + 0.5) / N, 0, 0.9], noon, '드럼', null); count[k] = (count[k] ?? 0) + 1; }
+  for (let i = 0; i < N; i++) { const k = pickStamp([(i + 0.5) / N, 0, 0.9, 0.99], noon, '드럼', null); count[k] = (count[k] ?? 0) + 1; }
   assert.deepEqual(count, { rocker: N / 30, monster: N / 50, badger: N / 80, golden: N / 300, dove: N - N / 30 - N / 50 - N / 80 - N / 300 });
-  const at = (m: number, d: number, h: number, owl = 0.1, r = 0.9, champ: 'wolf' | null = null) => pickStamp([r, owl, 0.9], new Date(2026, m - 1, d, h, 30), '드럼', champ);
+  const at = (m: number, d: number, h: number, owl = 0.1, r = 0.9, champ: 'wolf' | null = null) => pickStamp([r, owl, 0.9, 0.99], new Date(2026, m - 1, d, h, 30), '드럼', champ);
   assert.equal(at(12, 25, 12), 'santa');
   assert.equal(at(12, 24, 12), 'dove');
   assert.equal(at(10, 31, 23), 'halloween');
@@ -128,7 +129,15 @@ assert.equal(DETAIL_MAX, 100);
   assert.equal(at(12, 25, 12, 0, 0.001), 'rocker', '기념일에도 뜻밖의 도장이 나올 수 있음');
   assert.equal(at(12, 25, 12, 0, 0.001, 'wolf'), 'wolf', '왕관 동물이 먼저');
   // 악기 비둘기: 목표의 악기 그대로, 6번에 1번. 직접 입력한 악기는 비둘기
-  const band = (name: string, r = 0.16) => pickStamp([0.9, 0.9, r], noon, name, null);
+  const band = (name: string, r = 0.16, animal = 0.99) => pickStamp([0.9, 0.9, r, animal], noon, name, null);
+  // 알에서 태어나는 동물: 저마다 정한 확률대로. 뜻밖의 도장·기념일·올빼미 다음, 악기 비둘기보다 먼저
+  const pals: Record<string, number> = {}, P = 300_000;
+  for (let i = 0; i < P; i++) { const k = pickStamp([0.9, 0.9, 0, (i + 0.5) / P], noon, '드럼', null); pals[k] = (pals[k] ?? 0) + 1; }
+  let restOf = P;
+  for (const { kind, odds } of ANIMAL_STAMPS) { assert.equal(pals[kind], P / odds, kind); restOf -= P / odds; }
+  assert.equal(pals.drums, restOf);
+  assert.equal(pickStamp([0.9, 0.9, 0, 0], new Date(2026, 11, 25, 12), '드럼', null), 'santa');
+  assert.deepEqual(ANIMALS.map((a) => a.id).sort(), ANIMAL_STAMPS.map((a) => a.kind).sort(), '알에서 태어나는 동물은 모두 도장으로도 만날 수 있음');
   assert.deepEqual(INSTRUMENTS.map((n) => band(n)), ['bass', 'acoustic', 'electric', 'drums', 'piano', 'vocal', 'violin', 'wind', 'dove']);
   assert.equal(band('드럼', 0.17), 'dove');
   assert.equal(band('constructor'), 'dove');
@@ -198,6 +207,57 @@ assert.equal(DETAIL_MAX, 100);
   assert.deepEqual(parsePet(JSON.stringify(w)), w);
   assert.deepEqual(parsePet('{"seen":99,"visit":3}'), { seen: 5 });
   for (const bad of [null, 'null', '{', '[]']) assert.deepEqual(parsePet(bad), { seen: 0 });
+}
+// 🥚 새 알: 연습한 날 30일마다 하나, 10일 더 연습하면 깨어남
+{
+  const D = (n: number) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  const met = (...ids: AnimalId[]): StampBook => Object.fromEntries(ids.map((id) => [id, { first: '2026-01-01', last: '2026-01-01', n: 1 }]));
+  const all = met(...ANIMALS.map((a) => a.id));
+  const born = (n: number): Hatched[] => ANIMALS.slice(0, n).map((a) => ({ id: a.id, day: '2026-02-01' }));
+  const at = (days: number, had = 0, book = all) => { const e = eggOf(born(had), D(days), book); return `${e.state}:${e.left}:${e.fresh}:${e.since.length}`; };
+  assert.deepEqual([0, 29, 30, 31, 39, 40, 95].map((n) => at(n)), ['none:30:false:0', 'none:1:false:0', 'warm:10:true:0', 'warm:9:false:1', 'warm:1:false:9', 'ready:0:false:10', 'ready:0:false:10']);
+  assert.deepEqual([40, 59, 60, 70, 95].map((n) => at(n, 1)), ['none:20:false:0', 'none:1:false:0', 'warm:10:true:0', 'ready:0:false:10', 'ready:0:false:10'], '밀린 알은 하나씩 차례로');
+  assert.equal(at(40, 0, {}), 'wait:0:false:10', '도장에서 만난 동물이 없으면 기다림');
+  assert.equal(at(70, 1, met(ANIMALS[0].id)), 'wait:0:false:10', '이미 태어난 동물뿐이어도 기다림');
+  assert.equal(at(500, ANIMALS.length), 'all:0:false:0');
+  assert.deepEqual(eggOf([], D(45), all).since, D(45).slice(30, 40), '알이 온 뒤의 10일만 셈');
+
+  // 따뜻함: 하루 최대 6 (연습한 날 1, 30분까지 3, 녹음 2개까지 2)
+  const ten = D(10), rec = (day: string, more = {}) => ({ date: day, recordingUri: 'file:///x', ...more });
+  assert.equal(warmthOf([], {}, []), 0);
+  assert.equal(warmthOf(ten, {}, []), 10 / 60, '도장만 받은 날도 조금은 따뜻해짐');
+  assert.equal(warmthOf([ten[0]], { [ten[0]]: 599 }, []), 1 / 60); assert.equal(warmthOf([ten[0]], { [ten[0]]: 1200 }, []), 3 / 60);
+  assert.equal(warmthOf([ten[0]], { [ten[0]]: 36_000 }, [1, 2, 3, 4].map(() => rec(ten[0]))), 6 / 60, '10시간 연습하고 4개 녹음해도 하루 몫까지만');
+  assert.equal(warmthOf([ten[1]], {}, [rec(ten[0], { doneAt: ten[1] }), { date: ten[1] }]), 2 / 60, '완료한 날의 녹음으로 셈, 녹음이 없으면 안 셈');
+  assert.equal(warmthOf(D(20), Object.fromEntries(D(20).map((d) => [d, 1800])), D(20).flatMap((d) => [rec(d), rec(d)])), 1);
+
+  // 뽑기: 따뜻할수록 귀한 동물 쪽으로. 만난 동물만, 이미 태어난 동물은 빼고
+  const N = 20_000, share = (warmth: number, had: Hatched[] = [], book = all) => {
+    const c: Record<string, number> = {};
+    for (let i = 0; i < N; i++) { const k = pickAnimal([(i + 0.5) / N, 0.5], warmth, had, book)!; c[k] = (c[k] ?? 0) + 1; }
+    return c;
+  };
+  for (const w of [0, 0.5, 1, 9, -9]) assert.equal(tierWeights(w).reduce((a, b) => a + b, 0), 100);
+  const cold = share(0), hot = share(1);
+  assert.ok(hot.cerberus > cold.cerberus * 5 && hot.penguin < cold.penguin / 2, `${JSON.stringify(cold)} → ${JSON.stringify(hot)}`);
+  assert.ok(cold.cerberus > 0, '덜 따뜻해도 전설이 나올 수 있음');
+  assert.deepEqual(share(1, [], met('ostrich')), { ostrich: N }); assert.deepEqual(share(0, [{ id: 'penguin', day: '2026-02-01' }], met('penguin', 'cerberus')), { cerberus: N });
+  assert.equal(pickAnimal([0, 0], 1, [], {}), null); assert.equal(pickAnimal([0, 0], 1, born(ANIMALS.length), all), null);
+  for (const d of [0, 0.999999999]) for (const w of [0, 1]) assert.ok(isAnimal(pickAnimal([d, d], w, [], all)));
+
+  // 저장과 백업
+  const h: Hatched[] = [{ id: 'penguin', day: '2026-02-01' }, { id: 'cerberus', day: '2026-04-01' }];
+  assert.deepEqual(toHatched([h[0], { id: 'penguin', day: '2026-05-01' }, null, 3, { id: 'godzilla', day: '2026-02-01' }, { id: 'ostrich', day: 'x' }, h[1]]), h);
+  for (const bad of [undefined, null, 'x', {}, 3]) assert.deepEqual(toHatched(bad), []);
+  assert.deepEqual(mergeHatched([h[1]], [{ id: 'cerberus', day: '2026-03-01' }, h[0]]), [h[0], { id: 'cerberus', day: '2026-03-01' }]);
+  const pet = { seen: 5, visit: '2026-06-01', welcome: '2026-06-01', hatched: h, friend: 'cerberus' as const };
+  assert.deepEqual(parsePet(JSON.stringify(pet)), pet);
+  assert.equal(parsePet(JSON.stringify({ ...pet, friend: 'ostrich' })).friend, undefined, '안 태어난 동물은 고를 수 없음');
+  // 앱을 열거나 비둘기를 눌러도 태어난 동물은 그대로
+  assert.deepEqual(visitPet(pet, '2026-06-02'), { seen: 5, visit: '2026-06-02', hatched: h, friend: 'cerberus' });
+  assert.deepEqual(seePet(pet, 3), { seen: 5, visit: '2026-06-01', hatched: h, friend: 'cerberus' });
+  assert.deepEqual(chooseFriend(pet, null), { seen: 5, visit: '2026-06-01', welcome: '2026-06-01', hatched: h });
+  assert.equal(chooseFriend(pet, 'penguin').friend, 'penguin');
 }
 // 비밀 도감
 {
@@ -321,6 +381,13 @@ assert.equal(DETAIL_MAX, 100);
   assert.deepEqual(m.album.items.map((x) => x.id), ['50', '100', '400']);
   assert.deepEqual([m.album.champ, m.pet.seen], [1, 4]);
   assert.deepEqual(m.tones.map((x) => x.name), ['내가 바꾼 이름', '클린']);
+
+  // 알에서 태어난 동물도 되살아나고, 쓰던 폰과 합쳐짐 (고른 친구는 이 폰이 이김)
+  const pals = { ...old, pet: { ...old.pet, hatched: [{ id: 'cerberus' as const, day: '2026-11-01' }], friend: 'cerberus' as const } };
+  const pb = readBackup(makeBackup(pals, '2026-12-23T00:00:00Z')) as Records;
+  assert.deepEqual(mergeRecords(empty, pb).pet, { seen: 3, visit: '2026-12-23', hatched: pals.pet.hatched, friend: 'cerberus' });
+  const both = mergeRecords({ ...mine, pet: { seen: 4, hatched: [{ id: 'penguin', day: '2026-12-01' }], friend: 'penguin' } }, pb).pet;
+  assert.deepEqual(both, { seen: 4, hatched: [{ id: 'cerberus', day: '2026-11-01' }, { id: 'penguin', day: '2026-12-01' }], friend: 'penguin' });
 
   // 이상한 파일
   for (const bad of ['', '{', 'null', '[]', '{"app":"other","v":1,"goals":[]}', '{"app":"practice-and-peace","v":1}']) assert.equal(readBackup(bad), 'bad', bad);

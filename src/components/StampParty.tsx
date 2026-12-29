@@ -30,10 +30,13 @@ const CONFETTI: Partial<Record<HiddenStamp, Rain>> = {
   vocal: { emoji: ['🎤', '🎵', '🎶', '💛'], up: true },
   violin: { emoji: ['🎻', '🎵', '🎶', '✨'], up: true },
   wind: { emoji: ['🎺', '🎷', '🎵', '🎶'], up: true },
+  penguin: { emoji: ['❄️', '🎻', '🐟', '✨'] },
+  ostrich: { emoji: ['🥁', '🪶', '💥', '🎵'], up: true },
+  cerberus: { emoji: ['🔥', '🎤', '🎶', '🔥'], up: true },
 };
 const rainOf = (kind: HiddenStamp): Rain | null => (CHAMPS.includes(kind) ? { emoji: CHAMP_PARTY } : CONFETTI[kind] ?? null);
 /** 화면이 흔들리는 세기 (0이면 안 흔들림) */
-const shakeOf = (kind: HiddenStamp) => (kind === 'monster' ? 12 : CHAMPS.indexOf(kind) > 0 ? 3 + CHAMPS.indexOf(kind) * 2 : 0);
+const shakeOf = (kind: HiddenStamp) => (kind === 'monster' || kind === 'cerberus' ? 12 : CHAMPS.indexOf(kind) > 0 ? 3 + CHAMPS.indexOf(kind) * 2 : 0);
 const PIECES = 18;
 type Piece = { emoji: string; x: number; delay: number; sway: number; size: number };
 type Party = { id: number; kind: HiddenStamp; ink: Ink; isNew: boolean; finished?: StampSection; up?: boolean; pieces: Piece[] };

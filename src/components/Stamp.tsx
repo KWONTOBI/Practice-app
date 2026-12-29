@@ -37,6 +37,9 @@ export const STAMP_ART: Record<StampKind, number> = {
   lion: require('../../assets/stamp-lion.png'),
   elephant: require('../../assets/stamp-elephant.png'),
   dragon: require('../../assets/stamp-dragon.png'),
+  penguin: require('../../assets/stamp-penguin.png'),
+  ostrich: require('../../assets/stamp-ostrich.png'),
+  cerberus: require('../../assets/stamp-cerberus.png'),
 };
 
 /** 도장 모양만 (움직임 없음). 도감에서도 씀 */

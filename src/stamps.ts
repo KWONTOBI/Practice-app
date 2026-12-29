@@ -13,6 +13,12 @@ export const RARE_STAMPS = [
 ] as const;
 export const OWL_ODDS = 5; // 밤 11시~새벽 4시에만, 5번에 1번
 export const BAND_ODDS = 6; // 목표의 악기를 연주하는 비둘기, 6번에 1번
+/** 🥚 알에서 태어나는 동물(hatch.ts). 도장에서 먼저 만나야 알에서도 나옴. odds번에 1번 */
+export const ANIMAL_STAMPS = [
+  { kind: 'penguin', odds: 25 },
+  { kind: 'ostrich', odds: 60 },
+  { kind: 'cerberus', odds: 300 },
+] as const;
 export const CHAMP_EVERY = 50; // 도장 50개마다 왕관 동물 (점점 강해짐)
 
 /** 비밀 도감 묶음과 이름 (보이는 순서대로) */
@@ -51,6 +57,11 @@ export const STAMP_SECTIONS = [
     { kind: 'elephant', name: msg('왕관 코끼리') },
     { kind: 'dragon', name: msg('왕관 용') },
   ] },
+  { id: 'egg', title: msg('알에서 태어나는 동물'), stamps: [
+    { kind: 'penguin', name: msg('바이올린 켜는 펭귄') },
+    { kind: 'ostrich', name: msg('드럼 치는 타조') },
+    { kind: 'cerberus', name: msg('노래하는 케르베로스') },
+  ] },
 ] as const;
 export type StampSection = (typeof STAMP_SECTIONS)[number];
 export type HiddenStamp = StampSection['stamps'][number]['kind'];
@@ -87,27 +98,36 @@ export function seasonStamp(day: string): HiddenStamp | null {
   return null;
 }
 
-/**
- * 도장 고르기: 왕관 동물 → 뜻밖의 도장 → 특별한 날 → 밤 올빼미 → 악기 비둘기 → 비둘기.
- * dice: 0 이상 1 미만의 무작위 수 3개 [뜻밖, 올빼미, 악기]. champ: 왕관 동물을 받을 차례면 그 동물 (champDue)
- */
-export function pickStamp(dice: readonly [number, number, number], now: Date, instrument: string, champ: HiddenStamp | null): StampKind {
-  if (champ) return champ;
+/** 저마다 odds번에 1번 나오는 것 중에서 하나 (안 나오면 null) */
+function pickOdds(dice: number, list: readonly { kind: HiddenStamp; odds: number }[]): HiddenStamp | null {
   let from = 0;
-  for (const { kind, odds } of RARE_STAMPS) {
+  for (const { kind, odds } of list) {
     from += 1 / odds;
-    if (dice[0] < from) return kind;
+    if (dice < from) return kind;
   }
+  return null;
+}
+
+/**
+ * 도장 고르기: 왕관 동물 → 뜻밖의 도장 → 특별한 날 → 밤 올빼미 → 알에서 태어나는 동물 → 악기 비둘기 → 비둘기.
+ * dice: 0 이상 1 미만의 무작위 수 4개 [뜻밖, 올빼미, 악기, 동물]. champ: 왕관 동물을 받을 차례면 그 동물 (champDue)
+ */
+export function pickStamp(dice: readonly [number, number, number, number], now: Date, instrument: string, champ: HiddenStamp | null): StampKind {
+  if (champ) return champ;
+  const lucky = pickOdds(dice[0], RARE_STAMPS);
+  if (lucky) return lucky;
   const season = seasonStamp(dayKey(now));
   if (season) return season;
   if ((now.getHours() >= 23 || now.getHours() < 4) && dice[1] < 1 / OWL_ODDS) return 'owl';
+  const animal = pickOdds(dice[3], ANIMAL_STAMPS);
+  if (animal) return animal;
   if (Object.hasOwn(BAND, instrument) && dice[2] < 1 / BAND_ODDS) return BAND[instrument];
   return 'dove';
 }
 
 /** 도장을 처음 찍는 순간 한 번 뽑기 */
 export const rollStamp = (now: Date, instrument: string, champ: HiddenStamp | null) =>
-  pickStamp([Math.random(), Math.random(), Math.random()], now, instrument, champ);
+  pickStamp([Math.random(), Math.random(), Math.random(), Math.random()], now, instrument, champ);
 
 // ── 도장 잉크 색 ──
 /** 설정에서 고를 수 있는 색 */
