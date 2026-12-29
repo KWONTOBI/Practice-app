@@ -105,6 +105,8 @@ class RigCore {
 
   /** 소리 스레드: in 모노 frames개 → outL·outR frames개 */
   void process(const float* in, float* outL, float* outR, int frames);
+  /** 소리 스레드: 듣는 사람도 녹음도 없을 때 process 대신. 입력 크기만 재고 무거운 계산은 쉼 */
+  void rest(const float* in, int frames);
 
   /** 지난번 물어본 뒤로 출력이 너무 컸던 적이 있는지 (물어보면 지워짐) */
   bool takeClip() { return clip_.exchange(false); }
@@ -112,6 +114,7 @@ class RigCore {
   void takeInputLevel(float& peak, float& rms);
 
  private:
+  void measure(const float* in, int frames);
   void runBlock();
   static_assert(kBlock == kFxBlock);
   FxPre pre_;
@@ -129,6 +132,7 @@ class RigCore {
   std::atomic<bool> namOnT_{true}, irOnT_{true};
   float inGain_ = 1, mix_ = 0, namK_ = 0, irK_ = 0, dry_ = 0, wet_ = 1, level_ = 1;
   bool first_ = true;
+  bool rested_ = false;  // 소리 스레드만 씀
 
   std::vector<float> in_, x_, a_, b_, amp_;
   std::vector<float> wetBuf_[kMaxChannels];

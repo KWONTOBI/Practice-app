@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "NAM/activations.h"
 #include "NAM/container.h"
 #include "NAM/convnet.h"
 #include "NAM/dsp.h"
@@ -81,6 +82,18 @@ void HalfBand::up(const float* in, float* out, int n) {
 NamStage::~NamStage() = default;
 
 namespace {
+/// tanh(소리를 둥글게 누르는 계산)를 네 개씩 한꺼번에. NAM에서 가장 오래 걸리는 부분이라 전체가 3배쯤 빨라지고,
+/// 소리 차이는 -120dB라 들리지 않음. NAM 원본을 고치지 않고, 이름으로 찾아 쓰는 표에서 이것만 바꿔 끼움
+/// (NAM에 있는 '빠른 tanh'는 소리가 -30~-55dB만큼 달라져서 쓰지 않음)
+struct WideTanh : nam::activations::Activation {
+  using Activation::apply;
+  void apply(float* data, long size) override {
+    Eigen::Map<Eigen::ArrayXf> v(data, size);
+    v = v.tanh();
+  }
+  static void install() { _activations["Tanh"] = std::make_shared<WideTanh>(); }
+};
+
 /// NAM 모델 종류(WaveNet·LSTM·SlimmableContainer …)를 꼭 등록.
 /// NAM은 각 .cpp 안의 static 변수로 스스로 등록하는데, 아이폰 빌드(정적 라이브러리)는 아무도 부르지 않는
 /// .cpp 조각을 통째로 빼 버려서 등록도 같이 사라짐 → "No config parser registered for architecture: SlimmableContainer"
@@ -88,6 +101,7 @@ namespace {
 void ensureArchitectures() {
   static std::once_flag once;
   std::call_once(once, [] {
+    WideTanh::install();
     struct Arch {
       const char* name;
       nam::ConfigParserFunction parse;
@@ -241,8 +255,8 @@ void RigCore::takeInputLevel(float& peak, float& rms) {
   rms = n > 0 ? std::sqrt(s / n) : 0;
 }
 
-void RigCore::process(const float* in, float* outL, float* outR, int frames) {
-  // 입력 크기 재기 (데시벨 미터용, 게인 전 소리)
+/// 입력 크기 재기 (데시벨 미터용, 게인 전 소리)
+void RigCore::measure(const float* in, int frames) {
   float pk = 0, sq = 0;
   for (int i = 0; i < frames; i++) {
     const float v = std::fabs(in[i]);
@@ -254,12 +268,28 @@ void RigCore::process(const float* in, float* outL, float* outR, int frames) {
   float os = sumSq_.load();
   while (!sumSq_.compare_exchange_weak(os, os + sq)) {}  // float fetch_add는 아이폰 libc++에 없을 수 있어서
   count_.fetch_add(frames);
+}
 
+void RigCore::rest(const float* in, int frames) {
+  measure(in, frames);
+  rested_ = true;
+}
+
+void RigCore::process(const float* in, float* outL, float* outR, int frames) {
+  measure(in, frames);
   std::unique_lock<std::mutex> g(lock_, std::try_to_lock);
   if (!g.owns_lock()) {  // 모델을 바꾸는 아주 짧은 순간: 조용히
     std::fill(outL, outL + frames, 0.f);
     std::fill(outR, outR + frames, 0.f);
     return;
+  }
+  if (rested_) {  // 쉬다가 다시: 쉬기 전 소리(메아리·울림)가 이제 와서 들리지 않게 처음부터
+    rested_ = false;
+    first_ = true;
+    fill_ = 0;
+    for (auto& b : outBuf_) std::fill(b.begin(), b.end(), 0.f);
+    for (auto& c : conv_) c->clear();
+    post_.restart();
   }
   for (int i = 0; i < frames; i++) {
     outL[i] = outBuf_[0][fill_];

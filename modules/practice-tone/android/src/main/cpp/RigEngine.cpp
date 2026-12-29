@@ -1,7 +1,12 @@
 #include "RigEngine.hpp"
 
+#include <sched.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <thread>
 
 namespace ptone {
@@ -19,6 +24,17 @@ void flushTinyNumbers() {
   __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
   if (!(v & (uint64_t(1) << 24))) __asm__ __volatile__("msr fpcr, %0" : : "r"(v | (uint64_t(1) << 24)));
 #endif
+}
+
+/// 코어마다의 힘. 앱이 읽을 수 있는 곳에 폰이 적어 둠. 힘(capacity)이 없으면 가장 빠른 속도로
+std::vector<long> coreSpeeds() {
+  const long n = std::clamp(sysconf(_SC_NPROCESSORS_CONF), 0L, 64L);
+  for (const char* what : {"cpu_capacity", "cpufreq/cpuinfo_max_freq"}) {
+    std::vector<long> v(size_t(n), 0);
+    for (long i = 0; i < n; i++) std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/" + what) >> v[size_t(i)];
+    if (fastCores(v)) return v;
+  }
+  return {};
 }
 
 const char* reasonText(IrError e) {
@@ -47,7 +63,7 @@ std::string loadIrFile(const std::string& path, double rate, PreparedIr& ir) {
 }
 
 RigEngine::RigEngine()
-    : inputCb_(std::make_shared<Input>(*this)), outputCb_(std::make_shared<Output>(*this)) {}
+    : fast_(fastCores(coreSpeeds())), inputCb_(std::make_shared<Input>(*this)), outputCb_(std::make_shared<Output>(*this)) {}
 
 RigEngine::~RigEngine() { stop(); }
 
@@ -83,9 +99,33 @@ void RigEngine::setParams(double inputGainDb, bool namOn, double namMix, bool ir
 
 /// 입력에서 소리가 들어올 때마다. 녹음은 이쪽에서 하므로 출력 장치에 문제가 있어도 끊기지 않음
 oboe::DataCallbackResult RigEngine::Input::onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) {
+  const auto began = std::chrono::steady_clock::now();
   flushTinyNumbers();
+  e.preferFastCores(frames);
   e.receive(static_cast<const float*>(data), std::max(s->getChannelCount(), 1), frames);
+  const auto lost = s->getXRunCount();  // 계산이 늦어서 놓친 입력
+  if (lost && lost.value() > e.inSeen_) {
+    e.inLost_.fetch_add(lost.value() - e.inSeen_);
+    e.inSeen_ = lost.value();
+  }
+  e.load_.add(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), frames, kRate);
+  if (e.load_.heavy() && e.recording_.load(std::memory_order_relaxed)) e.recHeavy_.store(true);
   return oboe::DataCallbackResult::Continue;
+}
+
+/// NAM 계산은 느린(절전용) 코어에서는 제때 못 끝내는 폰이 많음 → 빠른 코어에서만 돌게 부탁.
+/// 앱이 뒤로 가면 안드로이드가 쓸 수 있는 코어를 바꾸므로 가끔 다시 봄. 안 들어줘도 그대로 계속
+void RigEngine::preferFastCores(int frames) {
+  if ((untilPin_ -= frames) > 0) return;
+  untilPin_ = kRate / 2;
+  const int now = sched_getcpu();
+  cpu_.store(now, std::memory_order_relaxed);
+  if (!fast_ || now < 0 || (fast_ >> now & 1u)) return;
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  for (int i = 0; i < 64; i++)
+    if (fast_ >> i & 1u) CPU_SET(i, &set);
+  sched_setaffinity(0, sizeof set, &set);  // 0 = 지금 이 스레드만
 }
 
 void RigEngine::receive(const float* in, int stride, int frames) {
@@ -100,7 +140,14 @@ void RigEngine::receive(const float* in, int stride, int frames) {
     const int n = std::min(frames - done, kChunk);
     picker_.pick(in + size_t(done) * size_t(stride), stride, n, mono_.data());
     tap_.push(mono_.data(), n);
-    core_.process(mono_.data(), L_.data(), R_.data(), n);
+    // 폰 스피커라서 내 소리를 막아 둔 때처럼 듣는 사람도 녹음도 없으면, 무거운 NAM 계산을 쉼 (노래·화면이 CPU를 쓰게)
+    if (monitor_.load(std::memory_order_relaxed) || armed_.load()) {
+      core_.process(mono_.data(), L_.data(), R_.data(), n);
+    } else {
+      core_.rest(mono_.data(), n);
+      std::fill(L_.begin(), L_.begin() + n, 0.f);
+      std::fill(R_.begin(), R_.begin() + n, 0.f);
+    }
     if (core_.takeClip()) {
       uiClip_.store(true);
       if (rec) recClip_.store(true);
@@ -119,7 +166,7 @@ void RigEngine::receive(const float* in, int stride, int frames) {
   }
 }
 
-oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream*, void* data, int32_t frames) {
+oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) {
   auto* out = static_cast<float*>(data);
   if (!e.monitor_.load(std::memory_order_relaxed)) {
     std::fill(out, out + size_t(frames) * 2, 0.f);
@@ -132,6 +179,12 @@ oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream*, voi
     }
   }
   if (e.tuner_) e.tuner_->tune();  // 끊기면 버퍼를 조금 늘림 (늦어짐과 끊김 사이 균형)
+  const auto lost = s->getXRunCount();
+  if (lost && lost.value() > e.outSeen_) {
+    e.outLost_.fetch_add(lost.value() - e.outSeen_);
+    e.outSeen_ = lost.value();
+    e.outBuffer_.store(s->getBufferSizeInFrames());
+  }
   return oboe::DataCallbackResult::Continue;
 }
 
@@ -142,6 +195,9 @@ bool RigEngine::openStreams(const Devices& d) {
   ring_.reset();
   howl_.reset();
   silentRun_ = 0;
+  untilPin_ = inSeen_ = outSeen_ = 0;
+  load_.reset();
+  opens_.fetch_add(1);
 
   // 출력 먼저. 출력을 못 열어도 입력 확인·녹음은 할 수 있게 계속함
   oboe::AudioStreamBuilder ob;
@@ -210,6 +266,11 @@ bool RigEngine::openStreams(const Devices& d) {
     tuner_.reset();
     out_.reset();
   }
+  inBurst_.store(in_->getFramesPerBurst());
+  inFast_.store(in_->getPerformanceMode() == oboe::PerformanceMode::LowLatency);
+  outBurst_.store(out_ ? out_->getFramesPerBurst() : 0);
+  outBuffer_.store(out_ ? out_->getBufferSizeInFrames() : 0);
+  outFast_.store(out_ && out_->getPerformanceMode() == oboe::PerformanceMode::LowLatency);
   inputId_.store(in_->getDeviceId());
   outputId_.store(out_ ? out_->getDeviceId() : 0);
   return true;
@@ -264,7 +325,10 @@ bool RigEngine::prepareRecording(const std::string& path, bool dry) {
   recDry_ = dry;
   // 스테레오 IR·이펙터(코러스·딜레이·리버브)를 켜고 시작하면 스테레오로 녹음 (아이폰과 같음)
   recStereo_ = !dry && ((irStereo_.load() && irOn_.load()) || core_.fxStereo());
-  if (writer_->open(path, kRate, recStereo_ ? 2 : 1)) return true;
+  if (writer_->open(path, kRate, recStereo_ ? 2 : 1)) {
+    armed_.store(!dry);
+    return true;
+  }
   writer_.reset();
   return false;
 }
@@ -273,6 +337,7 @@ void RigEngine::startRecording() {
   interrupted_.store(false);
   gap_.store(false);
   recClip_.store(false);
+  recHeavy_.store(false);
   recording_.store(true);
 }
 
@@ -282,6 +347,7 @@ bool RigEngine::finishRecording() {
     gap_.store(true);
   }
   recording_.store(false);
+  armed_.store(false);
   while (inWrite_.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));  // 마지막 쓰기가 끝날 때까지 (아주 잠깐)
   if (!writer_) return false;
   const bool ok = writer_->close();
@@ -291,6 +357,15 @@ bool RigEngine::finishRecording() {
   }
   writer_.reset();
   return ok;
+}
+
+std::string RigEngine::health() const {
+  char s[200];
+  std::snprintf(s, sizeof s, "load %.0f/%.0f, late %d+%d+%d, in %d%s, out %d/%d%s, cushion %d, cpu %d/%llx, open %d",
+                double(load_.load()) * 100, double(load_.peak()) * 100, ring_.breaks(), inLost_.load(), outLost_.load(),
+                inBurst_.load(), inFast_.load() ? "" : " slow", outBurst_.load(), outBuffer_.load(), outFast_.load() ? "" : " slow",
+                int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
+  return s;
 }
 
 void RigEngine::stop() {

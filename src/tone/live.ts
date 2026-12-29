@@ -93,7 +93,7 @@ export type LoadReport = { a?: NamLoad; b?: NamLoad; irOk?: boolean; au?: AuLoad
 export type LiveHandlers = { onMeter?: (m: Meter) => void; onRoute?: (r: Route) => void; onStale?: () => void };
 
 /** 녹음 하나의 결과. clipped: 소리가 찢어질 만큼 컸던 적이 있는지
- *  overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (웹·윈도우만 알려 줌)
+ *  overload: NAM 계산이 벅차서 소리가 끊겼을 수 있음 (웹·윈도우·안드로이드만 알려 줌)
  *  interrupted: 다른 앱(예: 다른 앰프 앱)·전화가 소리를 가져가서 녹음이 끊겼을 수 있음 */
 export type ToneTake = { uri: string | null; clipped: boolean; interrupted: boolean; overload?: boolean;
   /** 녹음 파일에 빠진 자리가 있음 → 그 뒤는 시각이 어긋나서 노래를 섞으면 안 됨 */
@@ -109,6 +109,15 @@ export function appVersion(): string | null {
     return Native?.appVersion?.() ?? null;
   } catch {
     return null;
+  }
+}
+
+/** 소리가 끊기는 까닭 찾기용 한 줄 (영어, 안드로이드만. 화면을 캡처해서 문의할 때 씀) */
+export function soundHealth(): string {
+  try {
+    return Native?.health?.() ?? '';
+  } catch {
+    return '';
   }
 }
 
@@ -177,7 +186,7 @@ export async function startLive(rig: RigSettings, files: RigFiles, monitor: bool
     startRecording: () => m.startRecording(),
     finishRecording: async (keep) => {
       const r = await m.finishRecording(keep);
-      return { uri: r.uri ?? null, clipped: r.clipped, interrupted: !!r.interrupted, gap: r.gap ?? (Platform.OS === 'ios' && !!r.interrupted) };
+      return { uri: r.uri ?? null, clipped: r.clipped, interrupted: !!r.interrupted, overload: !!r.overload, gap: r.gap ?? (Platform.OS === 'ios' && !!r.interrupted) };
     },
     pause: () => m.pause(),
     resume: () => m.resume(),

@@ -48,12 +48,14 @@ export type RigParams = {
   fx: number[];
 };
 
-/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우만)
+/** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우·안드로이드만)
+ * load: 소리 계산이 벅찬 정도 (1 = 겨우 따라감), breaks: 켠 뒤로 소리가 끊긴 횟수 (안드로이드만)
  * howl: 내 소리가 되돌아와 끝없이 커져서(또는 너무 커서) 내 소리를 꺼 둠. 다시 켜거나 입력 채널을 바꾸면 풀림 (폰·맥만)
  * auIn·auOut·auError: 효과에 들어간·나온 소리 크기와 마지막 오류 번호 (아이폰만, 소리가 안 나는 까닭 찾기용) */
 export type Meter = {
   peak: number; rms: number; clip: boolean; channel: number; channels: number;
   auDead?: boolean; auIn?: number; auOut?: number; auError?: number; overload?: boolean; howl?: boolean;
+  load?: number; breaks?: number;
   /** 자동이 듣는 채널은 조용한데 이 채널(0 = 1번)에서 소리가 남. 없으면 -1 */
   other?: number;
 };
@@ -102,6 +104,8 @@ declare class PracticeToneModule extends NativeModule<Events> {
   saveFile?(uri: string): Promise<boolean>;
   /** 앱 버전 (빌드 번호) */
   appVersion?(): string;
+  /** 소리가 끊기는 까닭 찾기용 한 줄 (영어, 안드로이드만) */
+  health?(): string;
   /** 🔌 설치된 AUv3 효과 목록 */
   listAudioUnits(): Promise<AuInfo[]>;
   /** 켜져 있는 동안 AUv3 효과 바꾸기 (null = 비우기) */
@@ -119,8 +123,9 @@ declare class PracticeToneModule extends NativeModule<Events> {
   startRecording(): void;
   /** 녹음 끝 (소리는 계속 남). keep이면 uri(file:// 주소)를 돌려주고, 아니면 파일을 지움
    * interrupted: 다른 앱·전화가 소리를 가져가서 녹음이 중간에 끊긴 적이 있는지
-   * gap: 파일에 빠진 자리가 있는지 (안드로이드만 따로 알려 줌. 아이폰은 interrupted와 같음, 예전 빌드에는 없음) */
-  finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean; gap?: boolean }>;
+   * gap: 파일에 빠진 자리가 있는지 (안드로이드만 따로 알려 줌. 아이폰은 interrupted와 같음, 예전 빌드에는 없음)
+   * overload: 녹음하는 동안 계산이 벅차서 끊겼을 수 있음 (안드로이드만) */
+  finishRecording(keep: boolean): Promise<{ uri?: string; clipped: boolean; interrupted?: boolean; gap?: boolean; overload?: boolean }>;
   /** 🎧 녹음(take)에 노래들(songs)을 섞어 같은 주소에 다시 저장 (예전 빌드에는 없음). 실패하면 녹음은 그대로 두고 오류.
    *  parts: 노래마다 [녹음의 몇 초에, 노래의 몇 초부터, 몇 초 동안, 빠르기] × n. endSec > 0 이면 parts의 시계에서 녹음이 끝난 시각 */
   mixBacking?(take: string, songs: string[], parts: number[][], gain: number, endSec: number): Promise<void>;

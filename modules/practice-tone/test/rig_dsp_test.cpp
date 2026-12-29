@@ -3,7 +3,9 @@
 // 2) Lite: 작은 모델이 든 파일은 작은 모델, 아니면 반 속도. 반 속도 필터가 낮은 소리는 살리고 높은 소리는 막는지
 // 3) RigCore: A만·B만·반반 섞기, NAM 끄기, 입력 게인·음량, 입력 미터
 // 4) 잘못된 파일은 이유와 함께 실패
-// 5) 계산 속도 (Full·Lite)
+//    + 듣는 사람이 없을 때 쉬기 (rest)
+// 5) 빠르게 바꿔 끼운 tanh가 NAM 원본과 같은 소리인지
+// 6) 계산 속도 (Full·Lite)
 #include "../ios/cpp/RigDsp.hpp"
 
 #include <chrono>
@@ -13,6 +15,7 @@
 #include <fstream>
 #include <random>
 
+#include "NAM/activations.h"
 #include "NAM/dsp.h"
 #include "NAM/get_dsp.h"
 #include "NAM/slimmable.h"
@@ -119,6 +122,48 @@ static void testFullMatchesDirect() {
                 st->info().hasLoudness ? std::to_string(st->info().loudness).c_str() : "-", st->info().slimmable,
                 rms(y));
   }
+}
+
+/// NAM이 이름으로 찾아 쓰는 표를 들여다보고 바꿔 끼우는 창구
+struct Table : nam::activations::Activation {
+  static Ptr get() { return _activations["Tanh"]; }
+  static void put(Ptr p) { _activations["Tanh"] = std::move(p); }
+};
+
+/** 빠른 tanh: 숫자 하나하나도, 모델을 통째로 돌린 소리도 원본과 같은지. original = 바꿔 끼우기 전 */
+static void testTanh(const nam::activations::Activation::Ptr& original) {
+  const auto fast = Table::get();
+  CHECK(fast != original, "바꿔 끼워져 있어야 함");
+  std::vector<float> a, b;
+  for (int i = -300000; i <= 300000; i++) a.push_back(float(i) * 1e-4f);  // -30 ~ 30
+  for (float v : {1e-30f, -1e-30f, 1e-8f, 1e30f, -1e30f, INFINITY, -INFINITY}) a.push_back(v);
+  b = a;
+  original->apply(a.data(), long(a.size()));
+  fast->apply(b.data(), long(b.size()));
+  double worst = 0;
+  for (size_t i = 0; i < a.size(); i++) worst = std::max(worst, double(std::fabs(a[i] - b[i])));
+  CHECK(worst < 1e-6, "tanh 오차 %g", worst);
+  for (long n = 0; n < 10; n++) {  // 네 개씩 떨어지지 않는 개수: 뒤쪽을 건드리지 않아야 함
+    std::vector<float> v(12, 0.5f);
+    fast->apply(v.data() + 1, n);
+    for (long i = 0; i < 12; i++) CHECK(std::fabs(v[size_t(i)] - (i >= 1 && i <= n ? std::tanh(0.5f) : 0.5f)) < 1e-6, "개수 %ld, %ld번째", n, i);
+  }
+  const auto x = guitar(48000, 5);
+  double worstDb = -300;
+  for (const auto& path : models()) {
+    std::string err;
+    if (!NamStage::load(path, false, kRate, err)) continue;
+    float norm = 1;
+    Table::put(original);
+    const auto ref = runDirect(path, x, 1.0, norm);
+    Table::put(fast);
+    auto y = runDirect(path, x, 1.0, norm);
+    for (size_t i = 0; i < y.size(); i++) y[i] -= ref[i];
+    const double db = 20 * std::log10(rms(y) / rms(ref) + 1e-15);
+    CHECK(db < -100, "%s 원본과 %.1fdB 다름", std::filesystem::path(path).filename().c_str(), db);
+    worstDb = std::max(worstDb, db);
+  }
+  std::printf("ok  빠른 tanh = NAM 원본 (숫자 오차 %.1e, 소리 차이 %.0fdB)\n", worst, worstDb);
 }
 
 static void testLite() {
@@ -278,6 +323,47 @@ static void testBadFiles() {
   std::printf("ok  잘못된 파일·없는 파일 → 실패 (%s)\n", err.substr(0, 40).c_str());
 }
 
+/** 듣는 사람도 녹음도 없으면 쉼: 입력 크기는 그대로 재고, 다시 켜면 쉬기 전의 메아리가 나오지 않음 */
+static void testRest() {
+  const auto x = guitar(48000, 6);
+  double fx[kFxCount] = {};
+  fx[kDelayType] = kPingPong; fx[kDelayMs] = 400; fx[kDelayRepeat] = 0.9; fx[kDelayMix] = 1;
+  fx[kReverbType] = kHall; fx[kReverbSize] = 1; fx[kReverbMix] = 1;
+  std::string err;
+  std::vector<float> ir(20000);
+  for (size_t i = 0; i < ir.size(); i++) ir[i] = float(std::exp(-double(i) / 6000) * ((i * 7919) % 13 - 6.0));
+  const PreparedIr prepared = prepareIr({ir}, kRate);
+  for (const bool nam : {false, true}) {
+    RigCore used(kRate), fresh(kRate);
+    for (RigCore* c : {&used, &fresh}) {
+      if (nam) c->setNam(0, NamStage::load(pick("wavenet_a1_standard.nam"), false, kRate, err));
+      c->setIr(&prepared);
+      if (!nam) c->setFx(fx, kFxCount);
+    }
+    std::vector<float> L(x.size()), R(x.size()), L2(x.size()), R2(x.size());
+    for (size_t p = 0; p < x.size(); p += 100) used.process(&x[p], &L[p], &R[p], int(std::min<size_t>(100, x.size() - p)));
+    CHECK(rms(L, 24000) > 1e-3, "소리가 나야 함");
+    float peak = 0, level = 0;
+    used.takeInputLevel(peak, level);
+    used.rest(x.data(), 4800);
+    used.takeInputLevel(peak, level);
+    CHECK(peak > 0.1f && level > 0.05f, "쉬는 동안에도 입력 크기를 잼 %f %f", peak, level);
+    // 다시 켜고 조용한 입력: 처음 켠 것과 같아야 함. NAM은 방금 들은 0.1초쯤을 기억하므로 그 뒤(+IR 길이)부터 비교
+    const std::vector<float> quiet(x.size(), 0.f);
+    for (size_t p = 0; p < x.size(); p += 100) {
+      const int n = int(std::min<size_t>(100, x.size() - p));
+      used.process(&quiet[p], &L[p], &R[p], n);
+      fresh.process(&quiet[p], &L2[p], &R2[p], n);
+    }
+    double worst = 0;
+    for (size_t i = nam ? 32000 : 0; i < x.size(); i++)
+      worst = std::max({worst, double(std::fabs(L[i] - L2[i])), double(std::fabs(R[i] - R2[i]))});
+    CHECK(worst < 1e-5, "쉬기 전 소리가 남음 (NAM %d) %g", nam, worst);
+    for (float v : L) CHECK(std::isfinite(v), "쉬었다 켠 뒤 이상한 숫자");
+  }
+  std::printf("ok  쉬기: 입력 크기는 재고, 다시 켜면 옛 메아리·울림 없음\n");
+}
+
 static void bench() {
   const auto x = guitar(48000 * 2, 4);
   for (const auto& path : models()) {
@@ -297,11 +383,14 @@ static void bench() {
 
 int main(int argc, char** argv) {
   modelsDir = argc > 1 ? argv[1] : "example_models";
+  const auto original = Table::get();  // NamStage가 바꿔 끼우기 전
   testAllLoad();
+  testTanh(original);
   testFullMatchesDirect();
   testLite();
   testHalfBand();
   testRigMix();
+  testRest();
   testBadFiles();
   bench();
   if (failures) {

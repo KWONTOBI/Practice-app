@@ -144,6 +144,8 @@ class FxPost {
   bool active(const float* p) const;
   /** l·r을 그 자리에서 바꿈. n <= kFxBlock */
   void process(float* l, float* r, int n, const float* p);
+  /** 남은 메아리·울림을 버리고 처음부터 (다음 process에서 버퍼를 비우고 부드럽게 켜짐) */
+  void restart() { chF_ = dlF_ = rvF_ = {}; }
 
  private:
   void chorus(float* l, float* r, int n, const float* p);

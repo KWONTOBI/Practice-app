@@ -534,6 +534,7 @@ export const es: Dict = {
   '최고': 'Pico',
   '입력 채널': 'Canal de entrada',
   '지금 {n}번 채널을 쓰고 있어요': 'Usando el canal {n}',
+  '소리 계산 {p}% · 끊김 {n}번': 'Carga de sonido {p}% · cortes: {n}',
   '앰프': 'ampli',
   'A·B 섞기': 'Mezcla A/B',
   'A만': 'Solo A',

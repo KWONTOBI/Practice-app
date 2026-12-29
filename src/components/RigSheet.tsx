@@ -9,7 +9,7 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { FxPanel } from './FxPanel';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { TonePanel } from './TonePanel';
-import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, type AuInfo, type AuLoad } from '../tone/live';
+import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, soundHealth, type AuInfo, type AuLoad } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, heardChannels, INPUT_STEPS, MAX_CHANNEL, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -40,6 +40,8 @@ export function RigSheet({ visible, onClose, busy }: {
   const starting = phase === 'starting';
   const [meterRaw, setMeter] = useState<{
     now: number; peak: number; rms: number; clip: boolean; channel: number; channels: number; auDead: boolean; overload: boolean; howl: boolean;
+    /** 안드로이드만: 소리 계산이 벅찬 정도, 끊긴 횟수, 까닭 찾기용 한 줄 */
+    load?: number; breaks: number; health: string;
   } | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
   /** 설치된 효과 앱 목록 (null = 찾는 중) */
@@ -57,12 +59,18 @@ export function RigSheet({ visible, onClose, busy }: {
     if (!visible || !active) return;
     const win = createMeterWindow();
     let clipUntil = 0;
+    let health = '', healthAt = 0;
     return host.onMeter((m) => {
       win.push(m.peak, m.rms);
       if (m.clip) clipUntil = Date.now() + 1500;
+      if ((m.breaks || m.overload) && Date.now() > healthAt) {
+        health = soundHealth();
+        healthAt = Date.now() + 1000;
+      }
       setMeter({
         now: toDb(m.peak), peak: win.peakDb(), rms: win.rmsDb(),
         clip: Date.now() < clipUntil, channel: m.channel, channels: m.channels, auDead: !!m.auDead, overload: !!m.overload, howl: !!m.howl,
+        load: m.load, breaks: m.breaks ?? 0, health,
       });
     });
   }, [visible, active, host]);
@@ -265,6 +273,10 @@ export function RigSheet({ visible, onClose, busy }: {
         </View>
         <CText style={s.small}>{meter ? `${t('지금')} ${Math.round(meter.now)} dB · ${t('최고')} ${Math.round(meter.peak)} dB` : '— dB'}</CText>
         {advice && <CText bold style={[s.advice, { color: adviceColor(advice) }]} accessibilityLiveRegion="polite">{adviceText(advice)}</CText>}
+
+        {/* 안드로이드는 폰마다 힘이 달라서, 소리가 끊기면 이 줄을 캡처해서 보내면 까닭을 알 수 있음 */}
+        {meter?.load !== undefined && <CText style={s.small}>{t('소리 계산 {p}% · 끊김 {n}번', { p: Math.round(meter.load * 100), n: meter.breaks })}</CText>}
+        {meter?.load !== undefined && !!meter.health && <CText style={s.small}>{`(${t('자세히')}: ${meter.health})`}</CText>}
 
         {meter?.clip && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
       </CrayonBox>

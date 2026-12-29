@@ -39,7 +39,7 @@ class RigEngine {
   fun finishRecording(): Finished {
     val saved = nativeFinishRecording(handle)
     val s = status()
-    return Finished(saved, s.clipped, s.interrupted, s.gap)
+    return Finished(saved, s.clipped, s.interrupted, s.gap, s.overload)
   }
 
   fun startRecording() = use(Unit) { nativeStartRecording(it) }
@@ -47,8 +47,12 @@ class RigEngine {
   fun meter(): Map<String, Any>? = use(null) {
     val v = nativeMeter(it)
     mapOf("peak" to v[0], "rms" to v[1], "clip" to (v[2] != 0.0), "channel" to v[3].toInt(), "channels" to v[4].toInt(),
-      "howl" to (v[5] != 0.0), "other" to v[6].toInt())
+      "howl" to (v[5] != 0.0), "other" to v[6].toInt(),
+      "load" to v[7], "overload" to (v[7] >= OVERLOAD), "breaks" to v[8].toInt())
   }
+
+  /** 끊기는 까닭 찾기용 한 줄 (영어) */
+  fun health(): String = use("") { nativeHealth(it) }
 
   /** 🎤 튜너가 생소리를 나눠 듣기 */
   fun tap(on: Boolean) = use(Unit) { nativeTap(it, on) }
@@ -57,7 +61,7 @@ class RigEngine {
 
   fun status(): Status = use(Status()) {
     val v = nativeStatus(it)
-    Status(v[0] != 0, v[1] != 0, v[2] != 0, v[3], v[4], v[5] != 0)
+    Status(v[0] != 0, v[1] != 0, v[2] != 0, v[3], v[4], v[5] != 0, v[6] != 0)
   }
 
   /** 끄고 정리. 두 번 불러도 됨 */
@@ -72,15 +76,20 @@ class RigEngine {
 
   data class Status(
     val dead: Boolean = false, val interrupted: Boolean = false, val clipped: Boolean = false,
-    val inputId: Int = 0, val outputId: Int = 0, val gap: Boolean = false,
+    val inputId: Int = 0, val outputId: Int = 0, val gap: Boolean = false, val overload: Boolean = false,
   )
 
-  /** saved: 재생할 수 있는 녹음 파일이 만들어졌는지, gap: 파일에 빠진 자리가 있는지 (interrupted는 소리가 오래 0이기만 해도 켜짐) */
+  /** saved: 재생할 수 있는 녹음 파일이 만들어졌는지, gap: 파일에 빠진 자리가 있는지 (interrupted는 소리가 오래 0이기만 해도 켜짐),
+   *  overload: 계산이 벅차서 끊겼을 수 있음 */
   data class Finished(
     val saved: Boolean = false, val clipped: Boolean = false, val interrupted: Boolean = false, val gap: Boolean = false,
+    val overload: Boolean = false,
   )
 
   companion object {
+    /** 계산이 이만큼 벅차면 알려 줌 (RigIo.hpp의 LoadMeter::kHeavy, src/tone/rig.ts의 OVERLOAD_CPU와 같음) */
+    private const val OVERLOAD = 0.8
+
     init {
       System.loadLibrary("practice_tone")
     }
@@ -129,6 +138,7 @@ class RigEngine {
     @JvmStatic private external fun nativeTap(h: Long, on: Boolean)
     @JvmStatic private external fun nativeReadTap(h: Long): ByteArray
     @JvmStatic private external fun nativeMeter(h: Long): DoubleArray
+    @JvmStatic private external fun nativeHealth(h: Long): String
     @JvmStatic private external fun nativeStatus(h: Long): IntArray
   }
 }

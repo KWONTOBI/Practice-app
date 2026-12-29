@@ -534,6 +534,7 @@ export const en: Dict = {
   '최고': 'Peak',
   '입력 채널': 'Input channel',
   '지금 {n}번 채널을 쓰고 있어요': 'Now using channel {n}',
+  '소리 계산 {p}% · 끊김 {n}번': 'Sound load {p}% · dropouts: {n}',
   '앰프': 'amp',
   'A·B 섞기': 'A/B blend',
   'A만': 'A only',

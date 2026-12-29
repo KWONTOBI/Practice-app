@@ -108,6 +108,7 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
 
 /** 웹에는 빌드 번호가 없음 */
 export const appVersion = (): string | null => null;
+export const soundHealth = (): string => '';
 
 export async function listAudioUnits(): Promise<AuInfo[]> {
   return [];

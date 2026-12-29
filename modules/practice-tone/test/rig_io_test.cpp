@@ -1,5 +1,6 @@
 // 안드로이드 Rig 부품(RigIo.hpp) 테스트 (컴퓨터에서 실행): modules/practice-tone/test/run.sh
 // 1) 채널 고르기 2) 내 소리 듣기 통: 박자가 어긋나도·장치 시계가 달라도 끊기지 않고 지연이 늘지 않는지
+//    + 소리 계산이 벅찬지 재기, 빠른 CPU 코어 고르기
 // 3) wav 읽기 (모든 비트 수, 깨진 파일) 4) 샘플레이트 바꾸기 5) 튜너가 나눠 듣는 통(InputTap)
 #include "../android/src/main/cpp/RigIo.hpp"
 #include "../ios/cpp/InputTap.hpp"
@@ -85,6 +86,7 @@ static void simulate(const char* name, int inN, int outN, double ppm, double jit
   }
   std::printf("    %-34s 끊김 %d, 기다리는 소리 최대 %.1fms, 가장 큰 튐 %.3f, 여유 %zu\n", name, gaps, maxWait, maxJump, ring.cushion());
   CHECK(gaps <= maxGaps, "%s 끊김 %d", name, gaps);
+  CHECK(ring.breaks() >= gaps, "%s 끊긴 횟수 %d", name, ring.breaks());
   CHECK(maxWait <= maxDelayMs, "%s 지연 %.1fms", name, maxWait);
   // 220Hz 0.5 크기 사인의 가장 큰 한 칸 변화 = 0.0144. 부드럽게 이으면 이것보다 조금 큰 정도 ('틱' 소리면 0.3 넘게 튐)
   CHECK(maxJump < 0.06, "%s 튐 %f", name, maxJump);
@@ -117,6 +119,34 @@ static void testRing() {
   while (!done) { t.pop(o.data(), 64); for (int i = 0; i < 64; i++) if (o[i * 2] != o[i * 2 + 1]) same = false; }
   th.join();
   CHECK(same, "좌우가 달라짐");
+}
+
+static void testLoad() {
+  LoadMeter m;
+  // 128개씩 계산하는데 96개씩 들어옴 → 한 번은 0, 한 번은 오래. 평균은 40%
+  for (int i = 0, fill = 0; i < 2000; i++) {
+    fill += 96;
+    const int blocks = fill / 128;
+    fill %= 128;
+    m.add(blocks * 128 / 48000. * 0.4, 96, 48000);
+  }
+  CHECK(std::fabs(m.load() - 0.4) < 0.02 && !m.heavy(), "평균 %f", m.load());
+  m.add(0.05, 96, 48000);  // 어쩌다 한 번 50ms 늦음 → 놀라지 않음
+  CHECK(!m.heavy(), "한 번 늦음 %f", m.load());
+  for (int i = 0; i < 1000; i++) m.add(0.0018, 96, 48000);  // 계속 90%
+  CHECK(m.heavy() && std::fabs(m.load() - 0.9) < 0.02, "벅참 %f", m.load());
+  for (int i = 0; i < 2000; i++) m.add(0.0001, 96, 48000);
+  CHECK(!m.heavy() && m.peak() > 0.85f, "다시 가벼움 %f, 가장 벅찼던 때 %f", m.load(), m.peak());
+  m.add(1, 0, 48000);  // 빈 호출
+  m.reset();
+  CHECK(m.load() == 0 && m.peak() == 0, "처음부터");
+
+  CHECK(fastCores({400, 400, 400, 400, 400, 400, 1024, 1024}) == 0xC0, "작은 코어 6 + 큰 코어 2");
+  CHECK(fastCores({300, 300, 300, 300, 800, 800, 800, 1024}) == 0xF0, "작은 4 + 큰 3 + 가장 큰 1");
+  CHECK(fastCores({1024, 1024, 400, 400}) == 0x3, "큰 코어가 앞 번호");
+  CHECK(fastCores({500, 500, 500, 500}) == 0, "다 같으면 고르지 않음");
+  CHECK(fastCores({400, 400, 400, 1024}) == 0, "빠른 코어가 하나뿐이면 고르지 않음 (그 코어가 바쁘면 더 끊김)");
+  CHECK(fastCores({0, 0, 1024, 1024}) == 0 && fastCores({}) == 0, "못 읽었으면 고르지 않음");
 }
 
 static std::string dir;
@@ -237,10 +267,11 @@ int main() {
   std::filesystem::create_directories(dir);
   testPicker();
   testRing();
+  testLoad();
   testWav();
   testResample();
   testTap();
   std::filesystem::remove_all(dir);
-  std::printf(failures ? "RigIo 실패 %d개\n" : "ok  RigIo: 채널 고르기·내 소리 듣기 통·wav 읽기·샘플레이트 바꾸기·튜너 통\n", failures);
+  std::printf(failures ? "RigIo 실패 %d개\n" : "ok  RigIo: 채널 고르기·내 소리 듣기 통·계산이 벅찬지 재기·빠른 코어·wav 읽기·샘플레이트 바꾸기·튜너 통\n", failures);
   return failures ? 1 : 0;
 }

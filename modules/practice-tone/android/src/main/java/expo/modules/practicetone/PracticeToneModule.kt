@@ -127,6 +127,9 @@ class PracticeToneModule : Module() {
     }
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
+    /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
+    Function("health") { engine?.health() ?: "" }
+
     Function("startRecording") { engine?.startRecording() }
 
     AsyncFunction("prepareRecording") { dry: Boolean ->
@@ -241,7 +244,7 @@ class PracticeToneModule : Module() {
     val file = recording
     recording = null
     val s = engine?.finishRecording() ?: RigEngine.Finished(interrupted = true, gap = true)
-    val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted, "gap" to s.gap)
+    val result = mutableMapOf<String, Any>("clipped" to s.clipped, "interrupted" to s.interrupted, "gap" to s.gap, "overload" to s.overload)
     if (file != null) {
       if (keep && s.saved && file.exists()) result["uri"] = Uri.fromFile(file).toString() else file.delete()
     }

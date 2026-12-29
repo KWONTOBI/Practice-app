@@ -534,6 +534,7 @@ export const it: Dict = {
   '최고': 'Picco',
   '입력 채널': 'Canale d\'ingresso',
   '지금 {n}번 채널을 쓰고 있어요': 'Ora in uso il canale {n}',
+  '소리 계산 {p}% · 끊김 {n}번': 'Calcolo del suono {p}% · interruzioni: {n}',
   '앰프': 'ampli',
   'A·B 섞기': 'Mix A/B',
   'A만': 'Solo A',

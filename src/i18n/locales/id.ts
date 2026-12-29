@@ -534,6 +534,7 @@ export const id: Dict = {
   '최고': 'Puncak',
   '입력 채널': 'Kanal input',
   '지금 {n}번 채널을 쓰고 있어요': 'Sedang memakai kanal {n}',
+  '소리 계산 {p}% · 끊김 {n}번': 'Beban suara {p}% · suara putus: {n}',
   '앰프': 'amp',
   'A·B 섞기': 'Campuran A/B',
   'A만': 'Hanya A',

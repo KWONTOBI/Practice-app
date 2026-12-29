@@ -139,16 +139,19 @@ JNIEXPORT jstring FN(nativeMixBacking)(JNIEnv* env, jclass, jbyteArray take, job
   return env->NewStringUTF(why.c_str());
 }
 
-/** [가장 큰 값, 평균 크기, 너무 컸는지, 고른 채널, 채널 수] */
+/** [가장 큰 값, 평균 크기, 너무 컸는지, 고른 채널, 채널 수, 되울림, 다른 채널, 계산이 벅찬 정도, 끊긴 횟수] */
 JNIEXPORT jdoubleArray FN(nativeMeter)(JNIEnv* env, jclass, jlong h) {
   float peak = 0, rms = 0;
   eng(h)->core().takeInputLevel(peak, rms);
   const jdouble v[] = {peak, rms, eng(h)->takeClip() ? 1.0 : 0.0, double(eng(h)->picker().chosen()), double(eng(h)->picker().channels()),
-                       eng(h)->howling() ? 1.0 : 0.0, double(eng(h)->picker().elsewhere())};
-  jdoubleArray arr = env->NewDoubleArray(7);
-  env->SetDoubleArrayRegion(arr, 0, 7, v);
+                       eng(h)->howling() ? 1.0 : 0.0, double(eng(h)->picker().elsewhere()), double(eng(h)->load()), double(eng(h)->breaks())};
+  jdoubleArray arr = env->NewDoubleArray(9);
+  env->SetDoubleArrayRegion(arr, 0, 9, v);
   return arr;
 }
+
+/** 끊기는 까닭 찾기용 한 줄 */
+JNIEXPORT jstring FN(nativeHealth)(JNIEnv* env, jclass, jlong h) { return env->NewStringUTF(eng(h)->health().c_str()); }
 
 JNIEXPORT void FN(nativeTap)(JNIEnv*, jclass, jlong h, jboolean on) { eng(h)->tap().set(on == JNI_TRUE); }
 
@@ -163,12 +166,12 @@ JNIEXPORT jbyteArray FN(nativeReadTap)(JNIEnv* env, jclass, jlong h) {
   return arr;
 }
 
-/** [멈췄는지, 녹음이 끊겼는지, 녹음 중 너무 컸는지, 입력 장치 번호, 출력 장치 번호, 녹음에 빠진 자리가 있는지] */
+/** [멈췄는지, 녹음이 끊겼는지, 녹음 중 너무 컸는지, 입력 장치 번호, 출력 장치 번호, 녹음에 빠진 자리가 있는지, 녹음 중 계산이 벅찼는지] */
 JNIEXPORT jintArray FN(nativeStatus)(JNIEnv* env, jclass, jlong h) {
   const jint v[] = {eng(h)->dead(), eng(h)->interrupted(), eng(h)->recordClipped(), eng(h)->inputDevice(), eng(h)->outputDevice(),
-                    eng(h)->gap()};
-  jintArray arr = env->NewIntArray(6);
-  env->SetIntArrayRegion(arr, 0, 6, v);
+                    eng(h)->gap(), eng(h)->recordOverloaded()};
+  jintArray arr = env->NewIntArray(7);
+  env->SetIntArrayRegion(arr, 0, 7, v);
   return arr;
 }
 

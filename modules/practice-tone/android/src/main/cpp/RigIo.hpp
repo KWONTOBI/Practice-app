@@ -1,6 +1,7 @@
 // 🤖 안드로이드 Rig 엔진의 부품 (기기 기능 없이 순수 계산만 → 컴퓨터에서 테스트: test/run.sh)
 // - ChannelPicker: 여러 입력 채널에서 쓸 채널 고르기 (규칙은 아이폰과 같이 쓰는 ChannelRule.hpp)
 // - MonitorRing: 입력 쪽 → 출력 쪽으로 '내 소리'를 넘기는 통. 안드로이드는 두 쪽이 따로 돌아서 조금 모아 두고 냄
+// - LoadMeter: 소리 계산이 얼마나 벅찬지 재기,  fastCores: 폰의 CPU 가운데 빠른 것 고르기
 // - readWav·resample: IR(.wav) 읽기와 샘플레이트 바꾸기 (아이폰은 애플 기능이 해 주는 일)
 #pragma once
 
@@ -45,7 +46,7 @@ class ChannelPicker : public ChannelRule {
 class MonitorRing {
  public:
   static constexpr size_t kFrames = 16384;  // 2의 거듭제곱
-  static constexpr size_t kMinCushion = 64, kMaxCushion = 1024;
+  static constexpr size_t kMinCushion = 128, kMaxCushion = 1024;
 
   void push(const float* L, const float* R, int n) {
     if (size_t(n) > pushSize_.load(std::memory_order_relaxed)) pushSize_.store(size_t(n), std::memory_order_relaxed);
@@ -82,6 +83,7 @@ class MonitorRing {
       r_.store(ri + avail, std::memory_order_release);
       primed_ = false;
       cushion_ = std::min(cushion_ * 2, kMaxCushion);
+      breaks_.fetch_add(1, std::memory_order_relaxed);
       return;
     }
     if (avail > target + P + 256) {  // 너무 쌓임: 옛 소리에서 새 소리로 부드럽게 건너뜀
@@ -110,7 +112,9 @@ class MonitorRing {
     cushion_ = kMinCushion;
     pushSize_.store(0);
   }
-  size_t cushion() const { return cushion_; }
+  size_t cushion() const { return cushion_.load(std::memory_order_relaxed); }
+  /** 모자라서 끊긴 횟수 (만든 뒤로 모두) */
+  int breaks() const { return breaks_.load(std::memory_order_relaxed); }
   size_t waiting() const { return w_.load() - r_.load(); }
 
  private:
@@ -121,9 +125,48 @@ class MonitorRing {
   }
   std::vector<float> data_ = std::vector<float>(kFrames * 2, 0.f);
   std::atomic<size_t> w_{0}, r_{0}, pushSize_{0};
-  size_t cushion_ = kMinCushion;  // 빼는 쪽만 씀
-  bool primed_ = false;           // 빼는 쪽만 씀
+  std::atomic<size_t> cushion_{kMinCushion};  // 빼는 쪽만 바꿈 (화면은 보기만)
+  std::atomic<int> breaks_{0};
+  bool primed_ = false;  // 빼는 쪽만 씀
 };
+
+/** 소리 계산이 얼마나 벅찬지: 계산에 걸린 시간 ÷ 그 소리의 길이. 1을 넘으면 따라가지 못해서 소리가 끊김.
+ *  add는 소리 스레드에서, 나머지는 아무 데서나 */
+class LoadMeter {
+ public:
+  static constexpr double kSmoothSec = 0.5;  // 0.5초쯤의 평균 (한 번 늦은 것에 놀라지 않게)
+  static constexpr float kHeavy = 0.8f;      // 이보다 크면 벅참 (src/tone/rig.ts의 OVERLOAD_CPU와 같음)
+  void add(double busySec, int frames, double rate) {
+    if (frames <= 0) return;
+    const double len = frames / rate, x = std::min(busySec / len, 9.99), old = load_.load(std::memory_order_relaxed);
+    const float v = float(old + (x - old) * std::min(1.0, len / kSmoothSec));
+    load_.store(v, std::memory_order_relaxed);
+    if (v > peak_.load(std::memory_order_relaxed)) peak_.store(v, std::memory_order_relaxed);
+  }
+  float load() const { return load_.load(std::memory_order_relaxed); }
+  bool heavy() const { return load() >= kHeavy; }
+  /** reset 뒤로 가장 벅찼던 값 */
+  float peak() const { return peak_.load(std::memory_order_relaxed); }
+  void reset() {
+    load_.store(0);
+    peak_.store(0);
+  }
+
+ private:
+  std::atomic<float> load_{0}, peak_{0};
+};
+
+/** speed: CPU 코어마다의 힘(클수록 빠름, 모르면 0). 가장 느린 무리를 뺀 코어들을 비트로 돌려줌 (0번 코어 = 1).
+ *  다 같거나, 하나라도 모르거나, 빠른 코어가 하나뿐이면 0 = 고르지 않음 (안드로이드가 알아서) */
+inline uint64_t fastCores(const std::vector<long>& speed) {
+  if (speed.empty() || speed.size() > 64) return 0;
+  const long slow = *std::min_element(speed.begin(), speed.end());
+  if (slow <= 0) return 0;
+  uint64_t mask = 0;
+  for (size_t i = 0; i < speed.size(); i++)
+    if (speed[i] > slow) mask |= uint64_t(1) << i;
+  return __builtin_popcountll(mask) >= 2 ? mask : 0;
+}
 
 /** .wav 읽기 (정수 8·16·24·32비트, 실수 32·64비트). 실패하면 이유 (notAudio / empty / tooLong), 성공하면 빈 글자 */
 inline std::string readWav(const std::string& path, double maxSeconds, int maxChannels,

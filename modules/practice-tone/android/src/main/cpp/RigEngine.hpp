@@ -68,6 +68,14 @@ class RigEngine {
   InputTap& tap() { return tap_; }
   int inputDevice() const { return inputId_.load(); }
   int outputDevice() const { return outputId_.load(); }
+  /** 소리 계산이 얼마나 벅찬지 (1 = 겨우 따라감) */
+  float load() const { return load_.load(); }
+  /** 녹음하는 동안 계산이 벅찬 적이 있는지 → 끊겼을 수 있음 */
+  bool recordOverloaded() const { return recHeavy_.load(); }
+  /** 켠 뒤로 소리가 끊긴 횟수 (이어폰으로 나가는 소리 + 놓친 입력) */
+  int breaks() const { return ring_.breaks() + inLost_.load() + outLost_.load(); }
+  /** 끊기는 까닭 찾기용 한 줄 (영어) */
+  std::string health() const;
 
  private:
   struct Input : oboe::AudioStreamDataCallback {
@@ -90,6 +98,7 @@ class RigEngine {
   };
 
   void receive(const float* in, int stride, int frames);
+  void preferFastCores(int frames);
   bool openStreams(const Devices& d);
   void closeStreams();
 
@@ -104,6 +113,14 @@ class RigEngine {
   std::vector<float> R_ = std::vector<float>(kChunk, 0.f);
   int silentRun_ = 0;  // 입력이 완전히 0인 채로 지난 개수
 
+  LoadMeter load_;
+  const uint64_t fast_;     // 빠른 CPU 코어들 (0 = 고르지 않음)
+  int untilPin_ = 0;        // 입력 스레드만: 다음에 코어를 살펴볼 때까지
+  int inSeen_ = 0, outSeen_ = 0;  // 이번에 연 입출력에서 이미 센 것 (소리 스레드만)
+  std::atomic<int> inLost_{0}, outLost_{0}, opens_{0}, cpu_{-1};
+  std::atomic<int> inBurst_{0}, outBurst_{0}, outBuffer_{0};
+  std::atomic<bool> inFast_{false}, outFast_{false};
+
   std::shared_ptr<Input> inputCb_;
   std::shared_ptr<Output> outputCb_;
   std::shared_ptr<std::atomic<int>> deadGen_ = std::make_shared<std::atomic<int>>(-1);
@@ -114,7 +131,8 @@ class RigEngine {
   bool recDry_ = false, recStereo_ = false;
 
   std::atomic<bool> monitor_{false}, recording_{false}, inWrite_{false}, irOn_{true}, irStereo_{false};
-  std::atomic<bool> interrupted_{false}, gap_{false}, uiClip_{false}, recClip_{false};
+  std::atomic<bool> armed_{false};  // 효과를 거친 소리로 녹음하려고 준비했거나 녹음 중 → 아무도 안 들어도 계산해야 함
+  std::atomic<bool> interrupted_{false}, gap_{false}, uiClip_{false}, recClip_{false}, recHeavy_{false};
   std::atomic<int> inputId_{0}, outputId_{0};
   std::atomic<int64_t> lastInputMs_{0};
   bool started_ = false;

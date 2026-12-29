@@ -534,6 +534,7 @@ export const nl: Dict = {
   '최고': 'Piek',
   '입력 채널': 'Ingangskanaal',
   '지금 {n}번 채널을 쓰고 있어요': 'Nu wordt kanaal {n} gebruikt',
+  '소리 계산 {p}% · 끊김 {n}번': 'Geluidsberekening {p}% · haperingen: {n}',
   '앰프': 'versterker',
   'A·B 섞기': 'A/B-mix',
   'A만': 'Alleen A',
