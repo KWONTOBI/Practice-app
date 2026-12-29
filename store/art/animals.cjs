@@ -2,7 +2,7 @@
 // 그림체: "몽글몽글 크레용" — 통통한 몸, 같은 색의 진한 테두리, 크레용 결 (2026-12-29 주인이 고름)
 // 쓰는 법: node store/art/animals.cjs [내보낼 폴더]  (Playwright의 크로미움이 있어야 함)
 // 만드는 것: pet-0~5.png(비둘기), pal-*.png(동물·알) 색칠한 그림 + stamp-*.png(새 동물 도장, 흑백. 흰 곳은 투명)
-// 펭귄·타조·케르베로스 도장은 먼저 그린 굵은 선 그림을 그대로 씀 (그 그림의 코드는 깃 기록 75f7150의 이 파일)
+// 펭귄·타조·케르베로스 도장은 먼저 그린 굵은 선 그림을 그대로 씀 (그 그림의 코드는 깃 기록 75f7150의 이 파일). 괴수 도장은 2026-12-29에 새 괴수로 바꿈
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -162,7 +162,7 @@ const PALS = {
       + feet(c, o) + F(BODY, c, o)
       + mirror(F('M78 42 C66 26 66 10 74 4 C88 8 98 20 100 32 Z', '#FFE08A', '#D9981E', { w: 6 }))
       + W('M120 132 C84 132 66 154 70 180 C74 200 96 208 120 208 C144 208 166 200 170 180 C174 154 156 132 120 132 Z', o, '#FFF9DC')
-      + D(`${circle(120, 48, 7)} ${circle(100, 58, 4.5)} ${circle(142, 60, 5)} ${circle(44, 138, 6)} ${circle(196, 134, 6)}`, '#6FBE74', true)
+      + D(`${circle(120, 48, 7)} ${circle(100, 58, 4.5)} ${circle(142, 60, 5)}${stamp ? '' : ` ${circle(44, 138, 6)} ${circle(196, 134, 6)}`}`, '#6FBE74', true)
       + eye(84, 88, 12) + eye(156, 88, 12) + blush(62, 112, 13) + blush(178, 112, 13) + D(`${oval(112, 96, 3, 4)} ${oval(128, 96, 3, 4)}`, o, true)
       + (stamp ? `<path d="M88 110 Q120 146 152 110 Z" fill="#fff"/><path d="M98 112 L104 124 L110 114 Z M130 114 L136 124 L142 112 Z"/>` : `<path d="M88 108 Q120 146 152 108 Q120 116 88 108 Z" fill="#E45C74"/>${line('M88 108 Q120 146 152 108 Q120 116 88 108 Z', o, 5, 'gS')}<path d="M96 111 L103 124 L111 113 Z M129 113 L137 124 L144 111 Z" fill="#fff"/>`)
       // 네 줄 베이스
@@ -170,7 +170,7 @@ const PALS = {
         + F('M-46 4 C-52 -18 -34 -30 -16 -24 C-2 -20 6 -18 18 -30 C30 -36 38 -24 32 -12 L36 12 C44 26 28 32 14 22 C0 16 -10 26 -26 28 C-38 28 -44 18 -46 4 Z', '#8FB8F5', '#3E6FC9', { box: [-4, 0, 50], w: 6.5 })
         + L('M-10 -12 V12', '#FFFDF7', 6) + L('M-30 -5 H124 M-30 0 H124 M-30 5 H124', stamp ? '#fff' : '#FFFDF7', 1.6))
       + F('M34 136 C14 148 18 180 44 188 C58 188 66 176 64 164', c, o) + F('M206 134 C228 144 226 170 206 178 C190 180 178 170 180 156', c, o)
-      + note(22, 58);
+      + (stamp ? note(12, 44) : note(22, 58));
   },
   // ── 🔥 전설 ──
   cerberus: () => {
@@ -261,7 +261,7 @@ const COLOR = {
   'pal-egg': newEgg,
   'pal-crack': () => newEgg() + L('M44 98 L66 80 L86 104 L104 78 L124 102 L144 76 L164 100 L194 84', '#5E3E9C', 7),
 };
-const STAMPS = ['hoot', 'pelican', 'raptor', 'dodo', 'centaur', 'phoenix'];
+const STAMPS = ['hoot', 'pelican', 'raptor', 'dodo', 'monster', 'centaur', 'phoenix'];
 const PX = 400; // 색칠한 그림의 크기 (화면에 가장 크게 보일 때도 흐리지 않게)
 
 module.exports = { COLOR, STAMPS };
@@ -280,7 +280,7 @@ if (require.main === module) (async () => {
   };
   const ink = async (name) => { // 도장: 검은 정도를 투명도로 (흰 곳은 투명 → 앱에서 잉크 색을 입힘). 그림이 있는 곳만 잘라 가운데에 크게
     stamp = true;
-    const body = svg(240, PALS[name]());
+    const body = svg(240, G('translate(7 7) scale(.942)', PALS[name]())); // 가장자리(꼬리·깃털)가 잘리지 않게 조금 작게
     stamp = false;
     const p = await b.newPage();
     const url = await p.evaluate(async (src) => {
