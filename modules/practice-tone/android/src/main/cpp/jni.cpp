@@ -37,7 +37,9 @@ jobjectArray strings(JNIEnv* env, std::initializer_list<std::string> v) {
 
 std::string flag(bool b) { return b ? "1" : "0"; }
 RigEngine* eng(jlong h) { return reinterpret_cast<RigEngine*>(h); }
-Devices devices(jint inId, jint inCh, jint outId, jboolean unprocessed) { return {inId, inCh, outId, unprocessed == JNI_TRUE}; }
+Devices devices(jint inId, jint inCh, jint outId, jboolean unprocessed, jboolean mono) {
+  return {inId, inCh, outId, unprocessed == JNI_TRUE, mono == JNI_TRUE};
+}
 
 }  // namespace
 
@@ -104,12 +106,12 @@ JNIEXPORT void FN(nativeSet)(JNIEnv* env, jclass, jlong h, jdouble gain, jboolea
 JNIEXPORT jint FN(nativeFxCount)(JNIEnv*, jclass) { return kFxCount; }
 
 /** 실패한 이유 (성공이면 빈 글자) */
-JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {
-  return env->NewStringUTF(eng(h)->start(devices(inId, inCh, outId, unprocessed)).c_str());
+JNIEXPORT jstring FN(nativeStart)(JNIEnv* env, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed, jboolean mono) {
+  return env->NewStringUTF(eng(h)->start(devices(inId, inCh, outId, unprocessed, mono)).c_str());
 }
 
-JNIEXPORT jboolean FN(nativeRestart)(JNIEnv*, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed) {
-  return eng(h)->restart(devices(inId, inCh, outId, unprocessed)) ? JNI_TRUE : JNI_FALSE;
+JNIEXPORT jboolean FN(nativeRestart)(JNIEnv*, jclass, jlong h, jint inId, jint inCh, jint outId, jboolean unprocessed, jboolean mono) {
+  return eng(h)->restart(devices(inId, inCh, outId, unprocessed, mono)) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void FN(nativePause)(JNIEnv*, jclass, jlong h) { eng(h)->pause(); }

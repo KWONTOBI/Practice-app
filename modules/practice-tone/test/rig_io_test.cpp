@@ -51,11 +51,14 @@ static void testPicker() {
 }
 
 // 두 장치를 흉내: 입력 burst개씩, 출력 burst개씩. ppm = 시계 차이, jitter = 늦게 도착하는 시간(초)
-static void simulate(const char* name, int inN, int outN, double ppm, double jitter, int maxGaps, double maxDelayMs) {
+// stall = 켠 지 10초에 한 번 크게 늦음(초). endDelayMs = 마지막 20초 동안 기다리는 소리의 가장 큰 값
+static void simulate(const char* name, int inN, int outN, double ppm, double jitter, int maxGaps, double maxDelayMs, double stall = 0, double endDelayMs = 0) {
   MonitorRing ring;
   std::mt19937 rng(7);
   std::uniform_real_distribution<double> d(0, 1);
-  const double rate = 48000, secs = 60, f = 220;
+  const double rate = 48000, secs = stall > 0 ? 260 : 60, f = 220;
+  bool stalled = false;
+  double endWait = 0;
   std::vector<float> L(inN), out(outN * 2);
   long sent = 0;
   double tIn = 0, tOut = 0.0007, inReady = 0;
@@ -69,9 +72,11 @@ static void simulate(const char* name, int inN, int outN, double ppm, double jit
       ring.push(L.data(), L.data(), inN);
       tIn += inN / (rate * (1 + ppm * 1e-6));
       inReady = std::max(tIn + jitter * d(rng), inReady);
+      if (stall > 0 && !stalled && tIn > 10) { stalled = true; inReady += stall; }
     } else {
       ring.pop(out.data(), outN);
       if (tOut > 5) maxWait = std::max(maxWait, double(ring.waiting()) / rate * 1000);
+      if (tOut > secs - 20) endWait = std::max(endWait, double(ring.waiting()) / rate * 1000);
       bool silent = true;
       for (int i = 0; i < outN; i++) {
         const double v = out[i * 2];
@@ -84,10 +89,11 @@ static void simulate(const char* name, int inN, int outN, double ppm, double jit
       tOut += outN / rate;
     }
   }
-  std::printf("    %-34s 끊김 %d, 기다리는 소리 최대 %.1fms, 가장 큰 튐 %.3f, 여유 %zu\n", name, gaps, maxWait, maxJump, ring.cushion());
+  std::printf("    %-34s 끊김 %d, 기다리는 소리 최대 %.1fms, 끝날 때 %.1fms, 가장 큰 튐 %.3f, 여유 %zu\n", name, gaps, maxWait, endWait, maxJump, ring.cushion());
   CHECK(gaps <= maxGaps, "%s 끊김 %d", name, gaps);
   CHECK(ring.breaks() >= gaps, "%s 끊긴 횟수 %d", name, ring.breaks());
   CHECK(maxWait <= maxDelayMs, "%s 지연 %.1fms", name, maxWait);
+  if (endDelayMs > 0) CHECK(endWait <= endDelayMs, "%s 끝날 때 지연 %.1fms", name, endWait);
   // 220Hz 0.5 크기 사인의 가장 큰 한 칸 변화 = 0.0144. 부드럽게 이으면 이것보다 조금 큰 정도 ('틱' 소리면 0.3 넘게 튐)
   CHECK(maxJump < 0.06, "%s 튐 %f", name, maxJump);
 }
@@ -98,6 +104,10 @@ static void testRing() {
   simulate("96/192 시계 +200ppm", 96, 192, 200, 0.0005, 2, 20);
   simulate("192/96 시계 -200ppm", 192, 96, -200, 0.0005, 6, 24);
   simulate("960/240 (느린 길)", 960, 240, 50, 0.003, 4, 75);
+  // 한 번 크게 끊겨도 늦어진 채로 굳지 않고 다시 줄어듦 (갤럭시 A17에서 1024개 = 21ms가 그대로 남았음)
+  simulate("960/256 한 번 60ms 늦음", 960, 256, 0, 0.002, 4, 90, 0.06, 30);
+  simulate("240/256 한 번 60ms 늦음", 240, 256, 0, 0.001, 4, 80, 0.06, 14);
+  simulate("960/256 자주 10ms 늦음", 960, 256, 0, 0.010, 4, 75);
   // 듣기를 껐다 켜면 옛 소리가 나오지 않음
   MonitorRing r;
   std::vector<float> one(512, 1.f), two(512, 0.25f), out(256);

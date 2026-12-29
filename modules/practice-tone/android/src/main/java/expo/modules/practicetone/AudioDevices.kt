@@ -8,6 +8,8 @@ import android.os.Build
 /** 엔진에 넘길 장치. 번호 0 = 기기가 알아서 (폰 마이크·유선·블루투스) */
 data class Picked(
   val inputId: Int, val inputChannels: Int, val outputId: Int, val unprocessed: Boolean,
+  /** 채널 하나로 열어도 된다고 장치가 알려 줬는지 */
+  val mono: Boolean,
   /** 고른 장치가 바뀌었는지 비교하는 용도 */
   val inputKey: Int, val outputKey: Int,
 )
@@ -37,6 +39,7 @@ class AudioDevices(context: Context) {
       inputChannels = channels,
       outputId = if (o != null && portType(o) == "usb") o.id else 0,
       unprocessed = manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true",
+      mono = !inUsb || i?.channelCounts?.contains(1) == true,
       inputKey = i?.id ?: 0, outputKey = o?.id ?: 0,
     )
   }

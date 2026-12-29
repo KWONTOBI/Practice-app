@@ -136,8 +136,9 @@ void RigEngine::receive(const float* in, int stride, int frames) {
   silentRun_ = allZero && rec ? std::min(silentRun_ + frames, kRate * 10) : 0;
   if (silentRun_ > kRate * 3 / 2) interrupted_.store(true);
 
+  // 한꺼번에 많이 들어와도(느린 길은 960개씩) 잘게 나눠 계산하고 바로바로 내보냄 → 다 계산할 때까지 기다리지 않아서 덜 늦음
   for (int done = 0; done < frames;) {
-    const int n = std::min(frames - done, kChunk);
+    const int n = std::min(frames - done, kStep);
     picker_.pick(in + size_t(done) * size_t(stride), stride, n, mono_.data());
     tap_.push(mono_.data(), n);
     // 폰 스피커라서 내 소리를 막아 둔 때처럼 듣는 사람도 녹음도 없으면, 무거운 NAM 계산을 쉼 (노래·화면이 CPU를 쓰게)
@@ -153,7 +154,7 @@ void RigEngine::receive(const float* in, int stride, int frames) {
       if (rec) recClip_.store(true);
     }
     // 내보낸 소리가 되돌아와 끝없이 커지면 끔 (ChannelRule.hpp)
-    if (monitor_.load(std::memory_order_relaxed) && !howl_.watch(L_.data(), R_.data(), n, kRate)) ring_.push(L_.data(), R_.data(), n);
+    if (monitor_.load(std::memory_order_relaxed) && !howl_.watch(L_.data(), R_.data(), n, kRate)) ring_.push(L_.data(), R_.data(), n, frames);
     inWrite_.store(true);  // 먼저 표시하고 나서 recording_을 봄 → 파일을 닫는 순간과 겹치지 않음
     if (recording_.load() && writer_) {
       // 모노로 시작한 녹음 도중에 스테레오 효과를 켬 → 두 쪽을 합쳐서 (핑퐁 딜레이 한쪽이 사라지지 않게). 같은 소리면 그대로
@@ -191,6 +192,7 @@ oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream* s, v
 // ---------- 켜기·끄기
 
 bool RigEngine::openStreams(const Devices& d) {
+  std::lock_guard<std::mutex> lock(io_);
   const auto errors = std::make_shared<Errors>(deadGen_, gen_.fetch_add(1) + 1);
   ring_.reset();
   howl_.reset();
@@ -227,38 +229,80 @@ bool RigEngine::openStreams(const Devices& d) {
     out_.reset();
   }
 
-  // 입력: 장치의 채널 수대로 → 안 되면 2개 → 1개 → 기본 장치
-  const auto preset = d.unprocessed ? oboe::InputPreset::Unprocessed : oboe::InputPreset::VoiceRecognition;
-  auto tryInput = [&](int id, int channels) {
+  // 입력: 안드로이드는 채널 수나 방식이 장치와 딱 맞을 때만 '빠른 길'을 내줌 (아니면 20ms씩 모아서 줌 → 내 소리가 늦음).
+  // 무엇이 맞는지는 폰마다 달라서, 빠른 길이 열릴 때까지 바꿔 가며 열어 보고 없으면 그중 가장 잘게 주는 것으로
+  auto tryInput = [&](const InputWay& w) {
     oboe::AudioStreamBuilder ib;
     ib.setDirection(oboe::Direction::Input)
         ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
         ->setSharingMode(oboe::SharingMode::Exclusive)
         ->setFormat(oboe::AudioFormat::Float)
         ->setFormatConversionAllowed(true)
-        ->setChannelCount(channels)
+        ->setChannelCount(w.channels)
         ->setSampleRate(kRate)
         ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
-        ->setInputPreset(preset)
+        ->setInputPreset(w.preset)
         ->setDataCallback(inputCb_)
         ->setErrorCallback(errors);
-    ib.setDeviceId(id);
+    ib.setDeviceId(w.id);
     if (ib.openStream(in_) == oboe::Result::OK) return true;
     in_.reset();
     return false;
   };
-  const int ch = std::clamp(d.inputChannels, 1, kMaxInputs);
-  bool ok = tryInput(d.inputId, ch);
-  if (!ok && ch > 2) ok = tryInput(d.inputId, 2);
-  if (!ok && ch > 1) ok = tryInput(d.inputId, 1);
-  if (!ok && d.inputId != 0) ok = tryInput(0, 1);
+  auto closeInput = [&] {
+    in_->close();
+    in_.reset();
+  };
+  bool ok = false;
+  // 전에 찾아 둔 방식이 있으면 그대로 (장치를 다시 열 때마다 헤매지 않게)
+  if (way_ && wayFor_ == d) ok = tryInput(*way_);
   if (!ok) {
-    closeStreams();
+    way_.reset();
+    const auto usual = d.unprocessed ? oboe::InputPreset::Unprocessed : oboe::InputPreset::VoiceRecognition;
+    const auto other = d.unprocessed ? oboe::InputPreset::VoiceRecognition : oboe::InputPreset::Unprocessed;
+    const int ch = std::clamp(d.inputChannels, 1, kMaxInputs);
+    std::vector<InputWay> ways;
+    // 장치의 채널 수대로 먼저, 다음은 1개 ↔ 2개 (채널이 더 많은 장치는 뒤 채널을 잃으므로 그대로)
+    for (const int c : {ch, ch == 1 ? 2 : ch == 2 && d.mono ? 1 : 0}) {
+      if (c == 0) continue;
+      for (const auto preset : {usual, oboe::InputPreset::VoicePerformance, other})
+        if (preset != oboe::InputPreset::Unprocessed || d.unprocessed || d.inputId != 0) ways.push_back({d.inputId, c, preset});
+    }
+    tried_.clear();
+    int best = 0;  // 가장 잘게 주는 개수
+    for (const auto& w : ways) {
+      const std::string name = " " + std::to_string(w.channels) + "/" + std::to_string(int(w.preset)) + "=";
+      if (!tryInput(w)) {
+        tried_ += name + "x";
+        continue;
+      }
+      const int burst = in_->getFramesPerBurst();
+      const bool fast = in_->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+      tried_ += name + std::to_string(burst) + (fast ? "f" : "s");
+      if (fast || !way_ || burst < best) {
+        way_ = w;
+        best = burst;
+      }
+      if (fast) {
+        ok = true;
+        break;
+      }
+      closeInput();
+    }
+    if (!ok && way_) ok = tryInput(*way_);
+    if (!ok && ch > 2) ok = tryInput({d.inputId, 2, usual}) || tryInput({d.inputId, 1, usual});
+    if (!ok && d.inputId != 0) ok = tryInput({0, 1, usual});
+    wayFor_ = d;
+  }
+  if (!ok) {
+    way_.reset();
+    closeAll();
     return false;
   }
   in_->setPerformanceHintEnabled(true);  // NAM 계산이 무거워서, CPU를 미리 빠르게 해 달라고 부탁 (안드로이드 12+)
   if (in_->requestStart() != oboe::Result::OK) {
-    closeStreams();
+    way_.reset();
+    closeAll();
     return false;
   }
   if (out_ && out_->requestStart() != oboe::Result::OK) {
@@ -268,6 +312,9 @@ bool RigEngine::openStreams(const Devices& d) {
   }
   inBurst_.store(in_->getFramesPerBurst());
   inFast_.store(in_->getPerformanceMode() == oboe::PerformanceMode::LowLatency);
+  inChannels_.store(in_->getChannelCount());
+  inPreset_.store(int(in_->getInputPreset()));
+  inDelay_ = ringDelay_ = outDelay_ = -1;
   outBurst_.store(out_ ? out_->getFramesPerBurst() : 0);
   outBuffer_.store(out_ ? out_->getBufferSizeInFrames() : 0);
   outFast_.store(out_ && out_->getPerformanceMode() == oboe::PerformanceMode::LowLatency);
@@ -278,6 +325,11 @@ bool RigEngine::openStreams(const Devices& d) {
 
 /// close()가 끝나면 소리 스레드는 더 부르지 않음
 void RigEngine::closeStreams() {
+  std::lock_guard<std::mutex> lock(io_);
+  closeAll();
+}
+
+void RigEngine::closeAll() {
   if (in_) {
     in_->stop();
     in_->close();
@@ -359,13 +411,31 @@ bool RigEngine::finishRecording() {
   return ok;
 }
 
-std::string RigEngine::health() const {
-  char s[200];
-  std::snprintf(s, sizeof s, "load %.0f/%.0f, late %d+%d+%d, in %d%s, out %d/%d%s, cushion %d, cpu %d/%llx, open %d",
+/// 내 소리가 얼마나 늦게 들리는지(ms) = 입력 + 기다리는 통 + 출력. 폰이 알려 준 값으로 어림한 것이고, 인터페이스 안에서 걸리는 시간은 빠짐
+void RigEngine::measureDelay() {
+  if (oboe::getSdkVersion() < 30) return;  // 안드로이드 10까지는 다른 스레드에서 물어보면 앱이 꺼질 수 있음 (Oboe 문서)
+  std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여닫는 중이면 다음에
+  if (!lock || !in_ || !out_) return;
+  auto smooth = [](double& v, const oboe::ResultWithValue<double>& r) {
+    if (r && r.value() >= 0 && r.value() < 2000) v = v < 0 ? r.value() : v + (r.value() - v) * 0.3;
+  };
+  smooth(inDelay_, in_->calculateLatencyMillis());
+  smooth(outDelay_, out_->calculateLatencyMillis());
+  const double w = double(ring_.waiting()) * 1000 / kRate;
+  ringDelay_ = ringDelay_ < 0 ? w : ringDelay_ + (w - ringDelay_) * 0.3;
+}
+
+std::string RigEngine::health() {
+  measureDelay();
+  char s[260], late[60] = "";
+  if (inDelay_ >= 0 && outDelay_ >= 0)
+    std::snprintf(late, sizeof late, "delay %.0f = %.0f+%.0f+%.0f, ", inDelay_ + ringDelay_ + outDelay_, inDelay_, ringDelay_, outDelay_);
+  std::snprintf(s, sizeof s, "%sload %.0f/%.0f, late %d+%d+%d, in %d%s ch%d p%d, out %d/%d%s, cushion %d, cpu %d/%llx, open %d", late,
                 double(load_.load()) * 100, double(load_.peak()) * 100, ring_.breaks(), inLost_.load(), outLost_.load(),
-                inBurst_.load(), inFast_.load() ? "" : " slow", outBurst_.load(), outBuffer_.load(), outFast_.load() ? "" : " slow",
-                int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
-  return s;
+                inBurst_.load(), inFast_.load() ? "" : " slow", inChannels_.load(), inPreset_.load(), outBurst_.load(), outBuffer_.load(),
+                outFast_.load() ? "" : " slow", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
+  std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
+  return lock ? s + (", try" + tried_) : std::string(s);
 }
 
 void RigEngine::stop() {

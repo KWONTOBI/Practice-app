@@ -40,18 +40,24 @@ class ChannelPicker : public ChannelRule {
 
 /**
  * 한 쪽은 넣기만(push), 한 쪽은 빼기만(pop) 하는 통 → 잠금이 필요 없음.
- * 두 쪽 박자가 조금씩 어긋나므로 약간 모아 두고 내보냄. 모자라면 모아 두는 양을 늘리고,
- * 너무 쌓이면(내 소리가 늦게 들리면) 앞으로 건너뜀. 끊기거나 건너뛸 때는 '틱' 소리가 안 나게 부드럽게 이음.
+ * 두 쪽 박자가 조금씩 어긋나므로 약간 모아 두고 내보냄. 많이 모을수록 안 끊기지만 내 소리가 늦게 들림
+ * → 1초마다 '가장 적게 남았을 때 몇 개였는지'(low_)를 보고 여유(cushion_)만큼만 남도록 앞뒤로 조금 옮김.
+ * 여유는 끊기면 두 배로 늘리고, 20초 동안 안 끊기면 반으로 줄임 (줄였다가 또 끊기면 그 아래로는 안 줄임).
+ * 끊기거나 옮길 때는 '틱' 소리가 안 나게 부드럽게 이음.
  */
 class MonitorRing {
  public:
   static constexpr size_t kFrames = 16384;  // 2의 거듭제곱
   static constexpr size_t kMinCushion = 128, kMaxCushion = 1024;
+  static constexpr size_t kSecond = 48000;  // 엔진은 늘 48kHz (RigEngine::kRate)
 
-  void push(const float* L, const float* R, int n) {
-    if (size_t(n) > pushSize_.load(std::memory_order_relaxed)) pushSize_.store(size_t(n), std::memory_order_relaxed);
+  /** burst: 입력 장치가 한 번에 주는 개수 (잘게 나눠 넣을 때. 0이면 n) */
+  void push(const float* L, const float* R, int n, int burst = 0) {
+    const size_t b = size_t(std::max(n, burst));
+    if (b > pushSize_.load(std::memory_order_relaxed)) pushSize_.store(b, std::memory_order_relaxed);
     const size_t wi = w_.load(std::memory_order_relaxed), ri = r_.load(std::memory_order_acquire);
-    const size_t m = std::min<size_t>(size_t(n), kFrames - (wi - ri));
+    // 읽은 자리 뒤도 조금 남겨 둠: 빼는 쪽이 뒤로 옮길 때 다시 읽음
+    const size_t m = std::min<size_t>(size_t(n), kFrames - kBack - std::min(wi - ri, kFrames - kBack));
     for (size_t i = 0; i < m; i++) {
       const size_t k = ((wi + i) & (kFrames - 1)) * 2;
       data_[k] = L[i];
@@ -65,7 +71,8 @@ class MonitorRing {
     size_t ri = r_.load(std::memory_order_relaxed);
     const size_t avail = w_.load(std::memory_order_acquire) - ri;
     const size_t N = size_t(n), P = std::min<size_t>(pushSize_.load(std::memory_order_relaxed), kChunk);
-    const size_t target = N + P + cushion_;
+    const size_t target = N + std::max(P, swing_) + cushion_;
+    age_ += N;
     if (!primed_) {
       if (avail < target) {
         std::fill(out, out + N * 2, 0.f);
@@ -73,6 +80,7 @@ class MonitorRing {
       }
       ri += avail - target;
       primed_ = true;
+      newWindow();
       for (size_t i = 0; i < N; i++) put(out, i, ri + i, float(i + 1) / float(N));  // 부드럽게 시작
       r_.store(ri + N, std::memory_order_release);
       return;
@@ -82,22 +90,48 @@ class MonitorRing {
       for (size_t i = 0; i < avail; i++) put(out, i, ri + i, 1.f - float(i + 1) / float(avail));
       r_.store(ri + avail, std::memory_order_release);
       primed_ = false;
-      cushion_ = std::min(cushion_ * 2, kMaxCushion);
       breaks_.fetch_add(1, std::memory_order_relaxed);
+      if (age_ > 2 * kSecond) {  // 막 켠 때의 끊김은 장치가 깨어나느라 그런 것 → 여유를 늘릴 까닭이 아님
+        const bool justShrunk = shrunk_ && calm_ < 60 * kSecond;
+        cushion_ = std::min(cushion_ * 2, kMaxCushion);
+        if (justShrunk) floor_ = cushion_;
+        shrunk_ = false;
+      }
+      calm_ = 0;
       return;
     }
-    if (avail > target + P + 256) {  // 너무 쌓임: 옛 소리에서 새 소리로 부드럽게 건너뜀
-      const size_t to = ri + (avail - target);
+    const size_t left = avail - N;
+    low_ = std::min(low_, left);
+    high_ = std::max(high_, left);
+    seen_ += N;
+    calm_ += N;
+    long move = 0;  // + 앞으로 건너뜀(덜 늦게), - 뒤로(더 넉넉히)
+    if (avail > target + P + 2048) {  // 한꺼번에 너무 쌓임: 기다리지 않고 바로
+      move = long(avail - target);
+      newWindow();
+    } else if (seen_ >= kSecond) {
+      if (calm_ >= (shrunk_ ? 60 : 20) * kSecond && cushion_ > floor_) {
+        cushion_ = std::max(cushion_ / 2, floor_);
+        shrunk_ = true;
+        calm_ = 0;
+      }
+      const long over = long(low_) - long(cushion_.load());
+      if (over > 96 || over < -long(cushion_ / 2)) move = std::max(over, -long(kBack));
+      swing_ = std::min(high_ - low_, kMaxSwing);
+      newWindow();
+    }
+    if (move != 0) {  // 옛 자리에서 새 자리로 부드럽게 옮김
+      const size_t to = ri + size_t(move);  // 음수도 한 바퀴 돌아 맞는 자리
       for (size_t i = 0; i < N; i++) {
         const float g = float(i + 1) / float(N);
         const size_t a = ((ri + i) & (kFrames - 1)) * 2, b = ((to + i) & (kFrames - 1)) * 2;
         out[i * 2] = data_[a] * (1 - g) + data_[b] * g;
         out[i * 2 + 1] = data_[a + 1] * (1 - g) + data_[b + 1] * g;
       }
-      r_.store(to + N, std::memory_order_release);
-      return;
+      ri = to;
+    } else {
+      for (size_t i = 0; i < N; i++) put(out, i, ri + i, 1.f);
     }
-    for (size_t i = 0; i < N; i++) put(out, i, ri + i, 1.f);
     r_.store(ri + N, std::memory_order_release);
   }
 
@@ -109,7 +143,9 @@ class MonitorRing {
   /** 두 쪽이 다 멈춰 있을 때만: 처음 상태로 (장치가 바뀜) */
   void reset() {
     drain();
-    cushion_ = kMinCushion;
+    cushion_ = floor_ = kMinCushion;
+    swing_ = age_ = calm_ = 0;
+    shrunk_ = false;
     pushSize_.store(0);
   }
   size_t cushion() const { return cushion_.load(std::memory_order_relaxed); }
@@ -118,6 +154,12 @@ class MonitorRing {
   size_t waiting() const { return w_.load() - r_.load(); }
 
  private:
+  static constexpr size_t kBack = kMaxCushion;        // 한 번에 뒤로 옮길 수 있는 가장 큰 개수
+  static constexpr size_t kMaxSwing = 4096;
+  void newWindow() {
+    low_ = kFrames;
+    high_ = seen_ = 0;
+  }
   void put(float* out, size_t i, size_t pos, float g) {
     const size_t k = (pos & (kFrames - 1)) * 2;
     out[i * 2] = data_[k] * g;
@@ -127,7 +169,12 @@ class MonitorRing {
   std::atomic<size_t> w_{0}, r_{0}, pushSize_{0};
   std::atomic<size_t> cushion_{kMinCushion};  // 빼는 쪽만 바꿈 (화면은 보기만)
   std::atomic<int> breaks_{0};
-  bool primed_ = false;  // 빼는 쪽만 씀
+  // 아래는 빼는 쪽만 씀
+  bool primed_ = false, shrunk_ = false;
+  size_t floor_ = kMinCushion;                // 여유를 이보다 줄이지 않음
+  size_t low_ = kFrames, high_ = 0, seen_ = 0;  // 이번 1초 동안 빼고 남은 개수의 가장 작은 값·큰 값, 지난 개수
+  size_t swing_ = 0;                          // 남은 개수가 오르내리는 폭 (다시 모을 때 씀)
+  size_t age_ = 0, calm_ = 0;                 // 연 뒤로, 마지막으로 끊기거나 여유를 줄인 뒤로 지난 개수
 };
 
 /** 소리 계산이 얼마나 벅찬지: 계산에 걸린 시간 ÷ 그 소리의 길이. 1을 넘으면 따라가지 못해서 소리가 끊김.

@@ -63,7 +63,7 @@ export function RigSheet({ visible, onClose, busy }: {
     return host.onMeter((m) => {
       win.push(m.peak, m.rms);
       if (m.clip) clipUntil = Date.now() + 1500;
-      if ((m.breaks || m.overload) && Date.now() > healthAt) {
+      if (m.load !== undefined && Date.now() > healthAt) {
         health = soundHealth();
         healthAt = Date.now() + 1000;
       }
@@ -274,7 +274,7 @@ export function RigSheet({ visible, onClose, busy }: {
         <CText style={s.small}>{meter ? `${t('지금')} ${Math.round(meter.now)} dB · ${t('최고')} ${Math.round(meter.peak)} dB` : '— dB'}</CText>
         {advice && <CText bold style={[s.advice, { color: adviceColor(advice) }]} accessibilityLiveRegion="polite">{adviceText(advice)}</CText>}
 
-        {/* 안드로이드는 폰마다 힘이 달라서, 소리가 끊기면 이 줄을 캡처해서 보내면 까닭을 알 수 있음 */}
+        {/* 안드로이드는 폰마다 힘이 달라서, 소리가 끊기거나 늦으면 이 줄을 캡처해서 보내면 까닭을 알 수 있음 */}
         {meter?.load !== undefined && <CText style={s.small}>{t('소리 계산 {p}% · 끊김 {n}번', { p: Math.round(meter.load * 100), n: meter.breaks })}</CText>}
         {meter?.load !== undefined && !!meter.health && <CText style={s.small}>{`(${t('자세히')}: ${meter.health})`}</CText>}
 

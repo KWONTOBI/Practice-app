@@ -27,9 +27,9 @@ class RigEngine {
 
   /** 실패한 이유 (성공이면 빈 글자) */
   fun start(d: Picked): String =
-    nativeStart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed)
+    nativeStart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed, d.mono)
 
-  fun restart(d: Picked): Boolean = nativeRestart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed)
+  fun restart(d: Picked): Boolean = nativeRestart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed, d.mono)
 
   fun pause() = nativePause(handle)
 
@@ -125,8 +125,8 @@ class RigEngine {
     )
     /** 🎛 기본 이펙터 설정값 개수 (화면 쪽 코드와 맞는지 확인용) */
     @JvmStatic external fun nativeFxCount(): Int
-    @JvmStatic private external fun nativeStart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): String
-    @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean): Boolean
+    @JvmStatic private external fun nativeStart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean, mono: Boolean): String
+    @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean, mono: Boolean): Boolean
     @JvmStatic private external fun nativeStartRecording(h: Long)
     @JvmStatic private external fun nativePause(h: Long)
     @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean

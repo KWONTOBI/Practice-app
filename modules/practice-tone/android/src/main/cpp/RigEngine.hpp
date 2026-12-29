@@ -10,6 +10,8 @@
 
 #include <chrono>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 
 #include "AacWriter.hpp"
@@ -24,6 +26,8 @@ struct Devices {
   int inputChannels = 1;  // 이 장치의 입력 채널 수
   int outputId = 0;
   bool unprocessed = false;  // 말소리용 처리를 끈 마이크를 쓸 수 있는 기기인지
+  bool mono = true;          // 채널 하나로 열어도 되는지 (둘짜리 장치를 하나로 열면 2번 단자 소리가 사라질 수 있음)
+  bool operator==(const Devices&) const = default;
 };
 
 /** IR 파일 읽기 + 준비 (rate > 0이면 그 샘플레이트로 바꿔서). 실패하면 이유 */
@@ -32,6 +36,7 @@ std::string loadIrFile(const std::string& path, double rate, PreparedIr& ir);
 class RigEngine {
  public:
   static constexpr int kRate = 48000;
+  static constexpr int kStep = 240;  // 한 번에 계산하는 개수 (5ms)
   RigEngine();
   ~RigEngine();
 
@@ -74,8 +79,8 @@ class RigEngine {
   bool recordOverloaded() const { return recHeavy_.load(); }
   /** 켠 뒤로 소리가 끊긴 횟수 (이어폰으로 나가는 소리 + 놓친 입력) */
   int breaks() const { return ring_.breaks() + inLost_.load() + outLost_.load(); }
-  /** 끊기는 까닭 찾기용 한 줄 (영어) */
-  std::string health() const;
+  /** 끊기거나 늦는 까닭 찾기용 한 줄 (영어). 한 스레드에서만 (화면이 1초에 한 번) */
+  std::string health();
 
  private:
   struct Input : oboe::AudioStreamDataCallback {
@@ -101,6 +106,8 @@ class RigEngine {
   void preferFastCores(int frames);
   bool openStreams(const Devices& d);
   void closeStreams();
+  void closeAll();  // io_를 이미 잠갔을 때
+  void measureDelay();
 
   RigCore core_{double(kRate)};
   ChannelPicker picker_;
@@ -113,12 +120,23 @@ class RigEngine {
   std::vector<float> R_ = std::vector<float>(kChunk, 0.f);
   int silentRun_ = 0;  // 입력이 완전히 0인 채로 지난 개수
 
+  /// 입력을 여는 방식 하나
+  struct InputWay {
+    int id, channels;
+    oboe::InputPreset preset;
+  };
+  std::optional<InputWay> way_;  // 찾아 둔 가장 빠른 방식과, 어느 장치에서 찾았는지
+  Devices wayFor_;
+  std::string tried_;  // 열어 본 방식들: 채널/방식=한 번에 주는 개수(f 빠름, s 느림, x 안 열림)
+  std::mutex io_;  // 장치를 여닫는 동안 measureDelay가 들여다보지 않게
+  double inDelay_ = -1, ringDelay_ = -1, outDelay_ = -1;
+
   LoadMeter load_;
   const uint64_t fast_;     // 빠른 CPU 코어들 (0 = 고르지 않음)
   int untilPin_ = 0;        // 입력 스레드만: 다음에 코어를 살펴볼 때까지
   int inSeen_ = 0, outSeen_ = 0;  // 이번에 연 입출력에서 이미 센 것 (소리 스레드만)
   std::atomic<int> inLost_{0}, outLost_{0}, opens_{0}, cpu_{-1};
-  std::atomic<int> inBurst_{0}, outBurst_{0}, outBuffer_{0};
+  std::atomic<int> inBurst_{0}, inChannels_{0}, inPreset_{0}, outBurst_{0}, outBuffer_{0};
   std::atomic<bool> inFast_{false}, outFast_{false};
 
   std::shared_ptr<Input> inputCb_;
