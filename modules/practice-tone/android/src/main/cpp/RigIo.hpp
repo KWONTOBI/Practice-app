@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -165,7 +166,7 @@ class MonitorRing {
 
  private:
   static constexpr size_t kBack = 2048;  // 한 번에 뒤로 옮길 수 있는 가장 큰 개수
-  static constexpr long kNone = 1L << 40;
+  static constexpr long kNone = std::numeric_limits<long>::max();  // 32비트 폰에서도 맞게
   void forget() {
     count_ = 0;
     low_ = kNone;
