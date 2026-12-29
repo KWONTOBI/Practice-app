@@ -5,14 +5,12 @@ import { Sheet } from './Sheet';
 import { Concert } from './Concert';
 import { CButton, CrayonBox, CText } from './crayon';
 import { FriendsPage } from './Friends';
-import { STAMP_ART, STAMP_SIZE, StampFace } from './Stamp';
+import { STAMP_ART, STAMP_SIZE, StampFace, twoLines } from './Stamp';
 import { CHAMP_EVERY, HIDDEN_STAMPS, sectionDone, STAMP_SECTIONS, stampName, toNextChamp, type InkChoice, type StampAlbum, type StampBook, type StampSection } from '../stamps';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
 const PER_PAGE = 12;
-/** 긴 한국어 이름이 '비/둘기'처럼 끊기지 않게 마지막 낱말 앞에서 줄바꿈 */
-const twoLines = (name: string) => (/[가-힣]/.test(name) && name.length > 8 ? name.replace(/ (?=\S+$)/, '\n') : name);
 
 export function AlbumSheet({ visible, onClose, album, book, ink, titleOf, reduceMotion, canPlay, onPlay, friends }: {
   visible: boolean; onClose: () => void; album: StampAlbum; book: StampBook; ink: InkChoice; titleOf: (goalId: string) => string | undefined; reduceMotion: boolean;

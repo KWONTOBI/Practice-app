@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { CButton, CrayonBox, CText } from './crayon';
+import { twoLines } from './Stamp';
 import { ANIMALS, animalOf, TIERS, type AnimalId, type Egg } from '../hatch';
 import { stampName, type StampBook } from '../stamps';
 import { petStage, type Pet } from '../pet';
@@ -19,6 +20,13 @@ export const PAL_ART: Record<AnimalId, number> = {
   penguin: require('../../assets/pal-penguin.png'),
   ostrich: require('../../assets/pal-ostrich.png'),
   cerberus: require('../../assets/pal-cerberus.png'),
+  hoot: require('../../assets/pal-hoot.png'),
+  pelican: require('../../assets/pal-pelican.png'),
+  raptor: require('../../assets/pal-raptor.png'),
+  dodo: require('../../assets/pal-dodo.png'),
+  monster: require('../../assets/pal-monster.png'),
+  centaur: require('../../assets/pal-centaur.png'),
+  phoenix: require('../../assets/pal-phoenix.png'),
 };
 export const EGG_ART = require('../../assets/pal-egg.png');
 const CRACK_ART = require('../../assets/pal-crack.png');
@@ -108,7 +116,8 @@ export function FriendsPage({ pet, days, egg, warmth, book, onChoose }: { pet: P
       <Pressable key={id ?? 'dove'} onPress={() => onChoose(id)} style={[s.cell, wobbly(1), on && s.on]} accessibilityRole="radio" accessibilityState={{ selected: on }}
         aria-checked={Platform.OS === 'web' ? on : undefined} accessibilityLabel={name}>
         <Image source={art} style={s.art} resizeMode="contain" accessibilityIgnoresInvertColors />
-        <CText bold style={s.name}>{tier ? `${tier} ` : ''}{name}</CText>
+        {tier && <CText style={s.tier}>{tier}</CText>}
+        <CText bold style={s.name}>{twoLines(name)}</CText>
       </Pressable>
     );
   };
@@ -144,7 +153,8 @@ export function FriendsPage({ pet, days, egg, warmth, book, onChoose }: { pet: P
                   <Image source={PAL_ART[id]} style={[s.art, s.shadow]} resizeMode="contain" accessibilityIgnoresInvertColors />
                   {!met && <View style={s.qBox}><CText bold style={s.q}>?</CText></View>}
                 </View>
-                <CText bold style={s.name}>{TIERS[tier]} {met ? name : '???'}</CText>
+                <CText style={s.tier}>{TIERS[tier]}</CText>
+                <CText bold style={s.name}>{met ? twoLines(name) : '???'}</CText>
                 {met && <CText style={s.met}>{t('도장에서 만났어요')}</CText>}
               </View>
             );
@@ -177,13 +187,15 @@ const s = StyleSheet.create({
   note: { fontSize: 16, lineHeight: 20, color: colors.inkSoft, marginTop: 4 },
   notes: { marginTop: 12, paddingHorizontal: 4 },
   section: { fontSize: 20, textAlign: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },
-  cell: { width: 104, alignItems: 'center', padding: 6, borderWidth: 2.5, borderColor: 'transparent' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 4, rowGap: 10, marginTop: 10 },
+  cell: { width: 90, alignItems: 'center', paddingVertical: 6, // 폰에서 한 줄에 세 마리
+    borderWidth: 2.5, borderColor: 'transparent' },
   on: { backgroundColor: colors.yellow, borderColor: colors.ink },
   art: { width: 76, height: 76 },
   shadow: { tintColor: colors.ink, opacity: 0.8 },
   qBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   q: { fontSize: 38, lineHeight: 44, color: colors.yellow },
-  name: { fontSize: 15, lineHeight: 18, textAlign: 'center', marginTop: 4 },
+  tier: { position: 'absolute', top: 2, left: 2, fontSize: 15, lineHeight: 20 },
+  name: { fontSize: 14, lineHeight: 17, textAlign: 'center', marginTop: 4 },
   met: { fontSize: 12, lineHeight: 15, textAlign: 'center', color: colors.inkSoft, marginHorizontal: -6 },
 });

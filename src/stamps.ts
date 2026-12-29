@@ -16,16 +16,21 @@ export const BAND_ODDS = 6; // 목표의 악기를 연주하는 비둘기, 6번�
 /** 🥚 알에서 태어나는 동물(hatch.ts). 도장에서 먼저 만나야 알에서도 나옴. odds번에 1번 */
 export const ANIMAL_STAMPS = [
   { kind: 'penguin', odds: 25 },
+  { kind: 'hoot', odds: 25 },
+  { kind: 'pelican', odds: 25 },
+  { kind: 'raptor', odds: 60 },
   { kind: 'ostrich', odds: 60 },
+  { kind: 'dodo', odds: 120 },
   { kind: 'cerberus', odds: 300 },
-] as const;
+  { kind: 'centaur', odds: 300 },
+  { kind: 'phoenix', odds: 300 },
+] as const; // 괴수도 알에서 태어나지만 확률은 위의 RARE_STAMPS (1/50)
 export const CHAMP_EVERY = 50; // 도장 50개마다 왕관 동물 (점점 강해짐)
 
 /** 비밀 도감 묶음과 이름 (보이는 순서대로) */
 export const STAMP_SECTIONS = [
   { id: 'lucky', title: msg('뜻밖의 도장'), stamps: [
     { kind: 'rocker', name: msg('록스타 비둘기') },
-    { kind: 'monster', name: msg('괴수') },
     { kind: 'badger', name: msg('벌꿀오소리') },
     { kind: 'golden', name: msg('황금 비둘기') },
     { kind: 'owl', name: msg('올빼미') },
@@ -59,8 +64,15 @@ export const STAMP_SECTIONS = [
   ] },
   { id: 'egg', title: msg('알에서 태어나는 동물'), stamps: [
     { kind: 'penguin', name: msg('바이올린 켜는 펭귄') },
+    { kind: 'hoot', name: msg('피아노 치는 부엉이') },
+    { kind: 'pelican', name: msg('트럼펫 부는 펠리컨') },
+    { kind: 'raptor', name: msg('일렉 기타 치는 독수리') },
     { kind: 'ostrich', name: msg('드럼 치는 타조') },
+    { kind: 'dodo', name: msg('통기타 치는 도도새') },
+    { kind: 'monster', name: msg('괴수') },
     { kind: 'cerberus', name: msg('노래하는 케르베로스') },
+    { kind: 'centaur', name: msg('하프 켜는 켄타우로스') },
+    { kind: 'phoenix', name: msg('플루트 부는 불사조') },
   ] },
 ] as const;
 export type StampSection = (typeof STAMP_SECTIONS)[number];

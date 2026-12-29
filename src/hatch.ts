@@ -18,8 +18,15 @@ export const TIERS = ['🌱', '⭐', '💎', '🔥'] as const;
 /** 알에서 태어나는 동물. id = 도장 이름(stamps.ts). hello: 태어나서 하는 첫인사 */
 export const ANIMALS = [
   { id: 'penguin', tier: 0, hello: msg('얼음 위에서도 박자는 안 미끄러져요!') },
+  { id: 'hoot', tier: 0, hello: msg('부엉부엉! 밤에도 피아노는 살살 칠게요!') },
+  { id: 'pelican', tier: 0, hello: msg('부리에 숨을 가득 모아서 빰빠밤!') },
+  { id: 'raptor', tier: 1, hello: msg('하늘 높이 솟는 솔로, 들어 볼래요?') },
   { id: 'ostrich', tier: 1, hello: msg('쿵쿵 짝! 다리가 길어서 박자도 시원시원해요!') },
+  { id: 'dodo', tier: 2, hello: msg('다들 사라진 줄 알았죠? 기타 치고 있었어요!') },
+  { id: 'monster', tier: 2, hello: msg('크앙! 베이스는 낮을수록 신나요!') },
   { id: 'cerberus', tier: 3, hello: msg('머리가 셋이라 화음은 혼자서도 돼요!') },
+  { id: 'centaur', tier: 3, hello: msg('따각따각! 발굽으로 박자도 맞춰요!') },
+  { id: 'phoenix', tier: 3, hello: msg('틀려도 괜찮아요. 몇 번이든 다시 시작해요!') },
 ] as const satisfies readonly { id: HiddenStamp; tier: 0 | 1 | 2 | 3; hello: string }[];
 export type AnimalId = (typeof ANIMALS)[number]['id'];
 export type Hatched = { id: AnimalId; day: string }; // day: 태어난 날

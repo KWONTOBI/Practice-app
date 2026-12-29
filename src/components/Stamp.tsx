@@ -9,6 +9,8 @@ import { useI18n } from '../i18n/I18nProvider';
 
 const useNative = Platform.OS !== 'web';
 
+/** 긴 한국어 이름이 '비/둘기'처럼 끊기지 않게 마지막 낱말 앞에서 줄바꿈 */
+export const twoLines = (name: string) => (/[가-힣]/.test(name) && name.length > 8 ? name.replace(/ (?=\S+$)/, '\n') : name);
 export const STAMP_ART: Record<StampKind, number> = {
   dove: require('../../assets/stamp-dove.png'),
   golden: require('../../assets/stamp-dove.png'),
@@ -40,6 +42,12 @@ export const STAMP_ART: Record<StampKind, number> = {
   penguin: require('../../assets/stamp-penguin.png'),
   ostrich: require('../../assets/stamp-ostrich.png'),
   cerberus: require('../../assets/stamp-cerberus.png'),
+  hoot: require('../../assets/stamp-hoot.png'),
+  pelican: require('../../assets/stamp-pelican.png'),
+  raptor: require('../../assets/stamp-raptor.png'),
+  dodo: require('../../assets/stamp-dodo.png'),
+  centaur: require('../../assets/stamp-centaur.png'),
+  phoenix: require('../../assets/stamp-phoenix.png'),
 };
 
 /** 도장 모양만 (움직임 없음). 도감에서도 씀 */

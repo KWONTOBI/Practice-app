@@ -137,7 +137,9 @@ assert.equal(DETAIL_MAX, 100);
   for (const { kind, odds } of ANIMAL_STAMPS) { assert.equal(pals[kind], P / odds, kind); restOf -= P / odds; }
   assert.equal(pals.drums, restOf);
   assert.equal(pickStamp([0.9, 0.9, 0, 0], new Date(2026, 11, 25, 12), '드럼', null), 'santa');
-  assert.deepEqual(ANIMALS.map((a) => a.id).sort(), ANIMAL_STAMPS.map((a) => a.kind).sort(), '알에서 태어나는 동물은 모두 도장으로도 만날 수 있음');
+  assert.deepEqual(ANIMALS.map((a) => a.id), STAMP_SECTIONS[4].stamps.map((x) => x.kind), '도감 묶음과 친구들의 순서가 같음');
+  assert.deepEqual(ANIMALS.map((a) => a.id).filter((id) => id !== 'monster').sort(), ANIMAL_STAMPS.map((a) => a.kind).sort(), '알에서 태어나는 동물은 모두 도장으로도 만날 수 있음 (괴수는 뜻밖의 도장)');
+  assert.ok(ANIMAL_STAMPS.reduce((a, x) => a + 1 / x.odds, 0) < 0.2, '동물 도장은 가끔만');
   assert.deepEqual(INSTRUMENTS.map((n) => band(n)), ['bass', 'acoustic', 'electric', 'drums', 'piano', 'vocal', 'violin', 'wind', 'dove']);
   assert.equal(band('드럼', 0.17), 'dove');
   assert.equal(band('constructor'), 'dove');
@@ -234,13 +236,14 @@ assert.equal(DETAIL_MAX, 100);
   // 뽑기: 따뜻할수록 귀한 동물 쪽으로. 만난 동물만, 이미 태어난 동물은 빼고
   const N = 20_000, share = (warmth: number, had: Hatched[] = [], book = all) => {
     const c: Record<string, number> = {};
-    for (let i = 0; i < N; i++) { const k = pickAnimal([(i + 0.5) / N, 0.5], warmth, had, book)!; c[k] = (c[k] ?? 0) + 1; }
+    for (let i = 0; i < N; i++) { const k = pickAnimal([(i + 0.5) / N, (i % 60) / 60], warmth, had, book)!; c[k] = (c[k] ?? 0) + 1; }
     return c;
   };
   for (const w of [0, 0.5, 1, 9, -9]) assert.equal(tierWeights(w).reduce((a, b) => a + b, 0), 100);
-  const cold = share(0), hot = share(1);
-  assert.ok(hot.cerberus > cold.cerberus * 5 && hot.penguin < cold.penguin / 2, `${JSON.stringify(cold)} → ${JSON.stringify(hot)}`);
-  assert.ok(cold.cerberus > 0, '덜 따뜻해도 전설이 나올 수 있음');
+  const cold = share(0), hot = share(1), about = (a: number, b: number) => Math.abs(a - b) < N * 0.005;
+  for (const [c, want] of [[cold, [78, 18, 3, 1]], [hot, [25, 35, 25, 15]]] as const) for (const { id, tier } of ANIMALS) {
+    assert.ok(about(c[id], (N * want[tier]) / 100 / ANIMALS.filter((a) => a.tier === tier).length), `${id}: 같은 등급끼리는 똑같이 ${JSON.stringify(c)}`);
+  }
   assert.deepEqual(share(1, [], met('ostrich')), { ostrich: N }); assert.deepEqual(share(0, [{ id: 'penguin', day: '2026-02-01' }], met('penguin', 'cerberus')), { cerberus: N });
   assert.equal(pickAnimal([0, 0], 1, [], {}), null); assert.equal(pickAnimal([0, 0], 1, born(ANIMALS.length), all), null);
   for (const d of [0, 0.999999999]) for (const w of [0, 1]) assert.ok(isAnimal(pickAnimal([d, d], w, [], all)));
