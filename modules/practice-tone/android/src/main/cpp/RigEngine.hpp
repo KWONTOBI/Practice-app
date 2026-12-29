@@ -115,6 +115,7 @@ class RigEngine {
   std::atomic<int> channel_{ChannelPicker::kAuto};
   MonitorRing ring_;
   InputTap tap_;
+  std::vector<float> wide_ = std::vector<float>(size_t(kChunk) * kMaxInputs, 0.f);  // 정수로 받은 소리를 옮겨 담는 곳
   std::vector<float> mono_ = std::vector<float>(kChunk, 0.f);
   std::vector<float> L_ = std::vector<float>(kChunk, 0.f);
   std::vector<float> R_ = std::vector<float>(kChunk, 0.f);
@@ -124,10 +125,13 @@ class RigEngine {
   struct InputWay {
     int id, channels;
     oboe::InputPreset preset;
+    bool session = false;  // 효과용 번호를 받아서 열기: 안드로이드가 '가공 안 한 소리(RAW)' 조건을 빼고 찾음
+    bool int16 = false;    // 소리를 정수 16비트로 받기
   };
   std::optional<InputWay> way_;  // 찾아 둔 가장 빠른 방식과, 어느 장치에서 찾았는지
   Devices wayFor_;
-  std::string tried_;  // 열어 본 방식들: 채널/방식=한 번에 주는 개수(f 빠름, s 느림, x 안 열림)
+  std::string tried_;  // 열어 본 방식들: 채널/방식(e 효과용 번호, i 정수)=한 번에 주는 개수(f 빠름, s 느림, x 안 열림)
+  int hwStep(const InputWay& w);
   std::mutex io_;  // 장치를 여닫는 동안 measureDelay가 들여다보지 않게
   double inDelay_ = -1, ringDelay_ = -1, outDelay_ = -1;
 
@@ -137,7 +141,7 @@ class RigEngine {
   int inSeen_ = 0, outSeen_ = 0;  // 이번에 연 입출력에서 이미 센 것 (소리 스레드만)
   std::atomic<int> inLost_{0}, outLost_{0}, opens_{0}, cpu_{-1};
   std::atomic<int> inBurst_{0}, inChannels_{0}, inPreset_{0}, outBurst_{0}, outBuffer_{0};
-  std::atomic<bool> inFast_{false}, outFast_{false};
+  std::atomic<bool> inFast_{false}, outFast_{false}, mmap_{false};
 
   std::shared_ptr<Input> inputCb_;
   std::shared_ptr<Output> outputCb_;

@@ -58,6 +58,13 @@ class AudioDevices(context: Context) {
     )
   }
 
+  /** 까닭 찾기용: 인터페이스가 알려 주는 입력의 샘플레이트·채널·형식 (영어, 없으면 빈 글자) */
+  fun usbInput(): String {
+    val i = input()
+    if (i == null || portType(i) != "usb") return ""
+    return ", usb ${i.sampleRates.joinToString("/")} ch${i.channelCounts.joinToString("/")} f${i.encodings.joinToString("/")}"
+  }
+
   private fun portType(d: AudioDeviceInfo): String = when (d.type) {
     AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "builtIn"
     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "receiver"

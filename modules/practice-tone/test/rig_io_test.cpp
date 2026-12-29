@@ -89,7 +89,7 @@ static void simulate(const char* name, int inN, int outN, double ppm, double jit
       tOut += outN / rate;
     }
   }
-  std::printf("    %-34s 끊김 %d, 기다리는 소리 최대 %.1fms, 끝날 때 %.1fms, 가장 큰 튐 %.3f, 여유 %zu\n", name, gaps, maxWait, endWait, maxJump, ring.cushion());
+  std::printf("    %-34s 끊김 %d, 기다리는 소리 최대 %.1fms, 끝날 때 %.1fms, 가장 큰 튐 %.3f, 여유 %ld\n", name, gaps, maxWait, endWait, maxJump, ring.cushion());
   CHECK(gaps <= maxGaps, "%s 끊김 %d", name, gaps);
   CHECK(ring.breaks() >= gaps, "%s 끊긴 횟수 %d", name, ring.breaks());
   CHECK(maxWait <= maxDelayMs, "%s 지연 %.1fms", name, maxWait);
@@ -103,11 +103,14 @@ static void testRing() {
   simulate("96/96 늦게 도착 2ms", 96, 96, 0, 0.002, 4, 16);
   simulate("96/192 시계 +200ppm", 96, 192, 200, 0.0005, 2, 20);
   simulate("192/96 시계 -200ppm", 192, 96, -200, 0.0005, 6, 24);
-  simulate("960/240 (느린 길)", 960, 240, 50, 0.003, 4, 75);
+  simulate("960/240 (느린 길)", 960, 240, 50, 0.003, 1, 30);
+  simulate("960/240 입력 시계 -500ppm", 960, 240, -500, 0.003, 2, 32);
+  simulate("960/240 입력 시계 +500ppm", 960, 240, 500, 0.003, 1, 34);
   // 한 번 크게 끊겨도 늦어진 채로 굳지 않고 다시 줄어듦 (갤럭시 A17에서 1024개 = 21ms가 그대로 남았음)
-  simulate("960/256 한 번 60ms 늦음", 960, 256, 0, 0.002, 4, 90, 0.06, 30);
-  simulate("240/256 한 번 60ms 늦음", 240, 256, 0, 0.001, 4, 80, 0.06, 14);
-  simulate("960/256 자주 10ms 늦음", 960, 256, 0, 0.010, 4, 75);
+  simulate("960/256 한 번 60ms 늦음", 960, 256, 0, 0.002, 1, 90, 0.06, 24);
+  simulate("960/256 한 번 15ms 늦음", 960, 256, 0, 0.002, 1, 45, 0.015, 24);
+  simulate("240/256 한 번 60ms 늦음", 240, 256, 0, 0.001, 1, 80, 0.06, 10);
+  simulate("960/256 자주 10ms 늦음", 960, 256, 0, 0.010, 1, 40);
   // 듣기를 껐다 켜면 옛 소리가 나오지 않음
   MonitorRing r;
   std::vector<float> one(512, 1.f), two(512, 0.25f), out(256);

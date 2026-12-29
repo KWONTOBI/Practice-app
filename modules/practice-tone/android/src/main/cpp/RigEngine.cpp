@@ -102,7 +102,19 @@ oboe::DataCallbackResult RigEngine::Input::onAudioReady(oboe::AudioStream* s, vo
   const auto began = std::chrono::steady_clock::now();
   flushTinyNumbers();
   e.preferFastCores(frames);
-  e.receive(static_cast<const float*>(data), std::max(s->getChannelCount(), 1), frames);
+  const int ch = std::max(s->getChannelCount(), 1);
+  if (s->getFormat() == oboe::AudioFormat::I16) {
+    const auto* in = static_cast<const int16_t*>(data);
+    const int most = int(e.wide_.size()) / ch;
+    for (int done = 0; done < frames;) {
+      const int n = std::min(frames - done, most);
+      for (int i = 0; i < n * ch; i++) e.wide_[size_t(i)] = float(in[done * ch + i]) / 32768.f;
+      e.receive(e.wide_.data(), ch, n);
+      done += n;
+    }
+  } else {
+    e.receive(static_cast<const float*>(data), ch, frames);
+  }
   const auto lost = s->getXRunCount();  // 계산이 늦어서 놓친 입력
   if (lost && lost.value() > e.inSeen_) {
     e.inLost_.fetch_add(lost.value() - e.inSeen_);
@@ -223,8 +235,12 @@ bool RigEngine::openStreams(const Devices& d) {
     r = ob.openStream(out_);
   }
   if (r == oboe::Result::OK) {
-    out_->setBufferSizeInFrames(out_->getFramesPerBurst() * 2);
+    // 한 번 반만큼만 채워 두고 시작 (두 번이면 5ms쯤 더 늦음). 내보내는 일은 가벼워서 괜찮고, 끊기면 tuner_가 반 번씩 늘림
+    const int burst = std::max(out_->getFramesPerBurst(), 1);
     tuner_ = std::make_unique<oboe::LatencyTuner>(*out_);
+    tuner_->setMinimumBufferSize(burst + burst / 2);
+    tuner_->setBufferSizeIncrement(std::max(burst / 2, 1));
+    out_->setBufferSizeInFrames(burst + burst / 2);
   } else {
     out_.reset();
   }
@@ -236,8 +252,9 @@ bool RigEngine::openStreams(const Devices& d) {
     ib.setDirection(oboe::Direction::Input)
         ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
         ->setSharingMode(oboe::SharingMode::Exclusive)
-        ->setFormat(oboe::AudioFormat::Float)
+        ->setFormat(w.int16 ? oboe::AudioFormat::I16 : oboe::AudioFormat::Float)
         ->setFormatConversionAllowed(true)
+        ->setSessionId(w.session ? oboe::SessionId::Allocate : oboe::SessionId::None)
         ->setChannelCount(w.channels)
         ->setSampleRate(kRate)
         ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
@@ -268,10 +285,25 @@ bool RigEngine::openStreams(const Devices& d) {
       for (const auto preset : {usual, oboe::InputPreset::VoicePerformance, other})
         if (preset != oboe::InputPreset::Unprocessed || d.unprocessed || d.inputId != 0) ways.push_back({d.inputId, c, preset});
     }
+    // 그래도 없으면: 조건을 하나씩 더 바꿔 봄 (폰 회사마다 빠른 길을 내주는 조건이 다름)
+    ways.push_back({d.inputId, ch, usual, true});
+    ways.push_back({d.inputId, ch, oboe::InputPreset::VoicePerformance, true});
+    ways.push_back({d.inputId, ch, usual, false, true});
+    ways.push_back({d.inputId, ch, usual, true, true});
+    if (d.inputId != 0) {  // 폰 마이크에서는 소리 크기를 멋대로 바꾸는 방식들이라 인터페이스에서만
+      ways.push_back({d.inputId, ch, oboe::InputPreset::Generic});
+      ways.push_back({d.inputId, ch, oboe::InputPreset::Camcorder});
+    }
     tried_.clear();
+    const int64_t began = nowMs();
     int best = 0;  // 가장 잘게 주는 개수
     for (const auto& w : ways) {
-      const std::string name = " " + std::to_string(w.channels) + "/" + std::to_string(int(w.preset)) + "=";
+      if (nowMs() - began > 3000) {  // 여는 데 오래 걸리는 폰: 너무 기다리게 하지 않음
+        tried_ += " …";
+        break;
+      }
+      const std::string name = " " + std::to_string(w.channels) + "/" + std::to_string(int(w.preset)) +
+                               (w.session ? "e" : "") + (w.int16 ? "i" : "") + "=";
       if (!tryInput(w)) {
         tried_ += name + "x";
         continue;
@@ -289,6 +321,8 @@ bool RigEngine::openStreams(const Devices& d) {
       }
       closeInput();
     }
+    if (!ok && way_ && nowMs() - began < 3000) tried_ += " hw" + std::to_string(hwStep(*way_));
+    tried_ += " " + std::to_string(nowMs() - began) + "ms";
     if (!ok && way_) ok = tryInput(*way_);
     if (!ok && ch > 1) ok = tryInput({d.inputId, 2, usual}) || tryInput({d.inputId, 1, usual});
     if (!ok && d.inputId != 0) ok = tryInput({0, 1, usual});
@@ -318,9 +352,42 @@ bool RigEngine::openStreams(const Devices& d) {
   outBurst_.store(out_ ? out_->getFramesPerBurst() : 0);
   outBuffer_.store(out_ ? out_->getBufferSizeInFrames() : 0);
   outFast_.store(out_ && out_->getPerformanceMode() == oboe::PerformanceMode::LowLatency);
+  auto mmap = [](oboe::AudioStream* s) { return s && s->getAudioApi() == oboe::AudioApi::AAudio && oboe::OboeExtensions::isMMapUsed(s); };
+  mmap_.store(mmap(in_.get()) || mmap(out_.get()));
   inputId_.store(in_->getDeviceId());
   outputId_.store(out_ ? out_->getDeviceId() : 0);
   return true;
+}
+
+/// 까닭 찾기용: 느린 길일 때 폰이 속으로는 소리를 몇 개씩 가져오는지 (1ms마다 들여다봄, 0.2초쯤). 못 재면 0
+/// 960보다 작으면 직접 들여다보는 방식으로 더 빠르게 할 수 있고, 960이면 폰이 원래 20ms씩만 주는 것
+int RigEngine::hwStep(const InputWay& w) {
+  std::shared_ptr<oboe::AudioStream> s;
+  oboe::AudioStreamBuilder ib;
+  ib.setDirection(oboe::Direction::Input)
+      ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+      ->setSharingMode(oboe::SharingMode::Exclusive)
+      ->setFormat(oboe::AudioFormat::Float)
+      ->setChannelCount(w.channels)
+      ->setSampleRate(kRate)
+      ->setInputPreset(w.preset);
+  ib.setDeviceId(w.id);
+  if (ib.openStream(s) != oboe::Result::OK) return 0;
+  std::vector<int> got;
+  if (s->requestStart() == oboe::Result::OK) {
+    std::vector<float> buf(size_t(kChunk) * size_t(std::max(s->getChannelCount(), 1)));
+    for (const int64_t end = nowMs() + 250; nowMs() < end;) {
+      const auto r = s->read(buf.data(), kChunk, 0);
+      if (!r) break;
+      if (r.value() > 0) got.push_back(r.value());
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+  s->stop();
+  s->close();
+  if (got.empty()) return 0;
+  std::nth_element(got.begin(), got.begin() + long(got.size() / 2), got.end());
+  return got[got.size() / 2];
 }
 
 /// close()가 끝나면 소리 스레드는 더 부르지 않음
@@ -427,13 +494,13 @@ void RigEngine::measureDelay() {
 
 std::string RigEngine::health() {
   measureDelay();
-  char s[260], late[60] = "";
+  char s[280], late[60] = "";
   if (inDelay_ >= 0 && outDelay_ >= 0)
     std::snprintf(late, sizeof late, "delay %.0f = %.0f+%.0f+%.0f, ", inDelay_ + ringDelay_ + outDelay_, inDelay_, ringDelay_, outDelay_);
-  std::snprintf(s, sizeof s, "%sload %.0f/%.0f, late %d+%d+%d, in %d%s ch%d p%d, out %d/%d%s, cushion %d, cpu %d/%llx, open %d", late,
+  std::snprintf(s, sizeof s, "%sload %.0f/%.0f, late %d+%d+%d, in %d%s ch%d p%d, out %d/%d%s%s, cushion %d, cpu %d/%llx, open %d", late,
                 double(load_.load()) * 100, double(load_.peak()) * 100, ring_.breaks(), inLost_.load(), outLost_.load(),
                 inBurst_.load(), inFast_.load() ? "" : " slow", inChannels_.load(), inPreset_.load(), outBurst_.load(), outBuffer_.load(),
-                outFast_.load() ? "" : " slow", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
+                outFast_.load() ? "" : " slow", mmap_.load() ? " mmap" : "", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
   std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
   return lock ? s + (", try" + tried_) : std::string(s);
 }

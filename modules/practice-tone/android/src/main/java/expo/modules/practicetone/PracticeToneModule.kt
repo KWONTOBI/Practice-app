@@ -128,7 +128,7 @@ class PracticeToneModule : Module() {
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
     /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
-    Function("health") { engine?.health() ?: "" }
+    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(devices.usbInput()) ?: "" }
 
     Function("startRecording") { engine?.startRecording() }
 
