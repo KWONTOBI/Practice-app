@@ -290,7 +290,7 @@ bool RigEngine::openStreams(const Devices& d) {
       closeInput();
     }
     if (!ok && way_) ok = tryInput(*way_);
-    if (!ok && ch > 2) ok = tryInput({d.inputId, 2, usual}) || tryInput({d.inputId, 1, usual});
+    if (!ok && ch > 1) ok = tryInput({d.inputId, 2, usual}) || tryInput({d.inputId, 1, usual});
     if (!ok && d.inputId != 0) ok = tryInput({0, 1, usual});
     wayFor_ = d;
   }
