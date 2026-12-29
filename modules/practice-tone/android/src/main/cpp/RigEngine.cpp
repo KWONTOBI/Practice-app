@@ -321,7 +321,7 @@ bool RigEngine::openStreams(const Devices& d) {
       }
       closeInput();
     }
-    if (!ok && way_ && nowMs() - began < 3000) tried_ += " hw" + std::to_string(hwStep(*way_));
+    if (!ok && way_) tried_ += " hw" + std::to_string(hwStep(*way_));
     tried_ += " " + std::to_string(nowMs() - began) + "ms";
     if (!ok && way_) ok = tryInput(*way_);
     if (!ok && ch > 1) ok = tryInput({d.inputId, 2, usual}) || tryInput({d.inputId, 1, usual});
