@@ -34,6 +34,7 @@
 - 녹음하기 전에 노래 속도를 50~150% 사이에서 고를 수 있어요. 음 높이는 그대로예요.
 - 녹음 속 노래 크기를 조절할 수 있어요. 노래를 듣기만 하고 녹음에는 연주만 담을 수도 있어요.
 - 노래와 같이 녹음할 때는 메트로놈 없이 바로 시작해요. 메트로놈으로 세고 녹음하고 싶으면 목표 화면에서 "같이 시작"을 끄세요.
+- 맥에서 오디오 인터페이스를 쓸 때 큰 잡음이 나던 문제와, 노래를 불러오지 못하던 문제를 고쳤어요.
 
 이어폰을 끼고 녹음하면 가장 깨끗하게 담겨요. 오늘도 즐겁게 연습하세요!
 ```
@@ -109,6 +110,7 @@ You can now record along with a song!
 - Set the song speed from 50% to 150% before you record. The pitch stays the same.
 - Choose how loud the song is in the recording, or keep it out and record only your playing.
 - With a song, recording starts right away without the count-in. Want the metronome? Turn off "Start together" on the Goals tab.
+- On Mac, fixed loud noise with some audio interfaces and a problem importing songs.
 
 Headphones give the cleanest result. Happy practicing!
 ```
