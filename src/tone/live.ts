@@ -129,12 +129,12 @@ export function usbDirect(): UsbDirect | null {
     return null;
   }
 }
-/** 켜고 끄기. 소리가 나는 중이면 다시 연결될 때까지 기다림 */
 /** 🧪 (시험판, 안드로이드만) 소리를 여는 방법 1~4. 4 = 지금 방식 */
 export async function setSoundTrial(n: number): Promise<void> {
   await Native?.trial?.(n);
 }
 
+/** 켜고 끄기. 소리가 나는 중이면 다시 연결될 때까지 기다림 */
 export async function setUsbDirect(on: boolean): Promise<void> {
   await Native?.setUsbDirect?.(on);
 }

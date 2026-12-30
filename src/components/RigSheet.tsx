@@ -87,7 +87,7 @@ export function RigSheet({ visible, onClose, busy }: {
     return () => clearInterval(timer);
   }, [visible]);
   // 🧪 시험판에서만: 원래 방식의 어느 부분이 말썽인지 귀로 가려 보기 (까닭을 찾으면 지울 것)
-  const [trial, setTrial] = useState('4');
+  const [trial, setTrial] = useState('1');
   const tryWay = async (id: string) => {
     if (busy || usbBusy) return;
     setUsbBusy(true);
@@ -329,12 +329,12 @@ export function RigSheet({ visible, onClose, busy }: {
           {usb.on && <CText style={s.small}>{t('켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.')}</CText>}
           {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
           {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
-          {active && !usb.on && (
-            <>
-              <Label>🧪 Test</Label>
-              <OptionChips options={['1', '2', '3', '4'].map((id) => ({ id, label: id }))} value={trial} onChange={tryWay} label="Test" />
-            </>
-          )}
+        </>
+      )}
+      {usb && !usb.on && (
+        <>
+          <Label>🧪 Test</Label>
+          <OptionChips options={['1', '2', '3', '4'].map((id) => ({ id, label: id }))} value={trial} onChange={tryWay} label="Test" />
         </>
       )}
 

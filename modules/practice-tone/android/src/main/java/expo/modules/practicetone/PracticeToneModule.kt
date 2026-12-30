@@ -84,7 +84,8 @@ class PracticeToneModule : Module() {
   private var plain = false
   /** 까닭 찾기용: 직접 연결을 켜기 바로 전 안드로이드의 장치 번호 */
   @Volatile private var before = ""
-  private var trial = 4
+  /** 시험판은 1부터: 앱을 열면 Rig가 저절로 켜지는데, 말썽일지 모르는 4가 먼저 열리면 다음 것들도 이상하게 들릴 수 있음 */
+  private var trial = 1
 
   override fun definition() = ModuleDefinition {
     Name("PracticeTone")
@@ -150,7 +151,7 @@ class PracticeToneModule : Module() {
       if (engine != null && !paused) reopen(force = true)
     }.runOnQueue(queue)
 
-    // 🧪 (시험판) 원래 방식의 어느 부분이 말썽인지 가려 보기. 앱을 껐다 켜면 4(지금 방식)로
+    // 🧪 (시험판) 원래 방식의 어느 부분이 말썽인지 가려 보기. 앱을 껐다 켜면 1로. ⚠️ 정식으로 낼 때는 지우거나 4로
     AsyncFunction("trial") { n: Int ->
       trial = n
       engine?.setTrial(n)
