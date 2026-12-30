@@ -148,6 +148,13 @@ class RigEngine {
     @JvmStatic private external fun nativeMixBacking(
       take: ByteArray, songs: Array<ByteArray>, parts: Array<DoubleArray>, gain: Double, endSec: Double, tmpDir: ByteArray,
     ): String
+    // 🎵 노래·메트로놈을 직접 연결로 (PlayerRoute.kt)
+    @JvmStatic external fun nativePlayerOpen(rate: Int, format: Int, channels: Int): Int
+    @JvmStatic external fun nativePlayerWrite(slot: Int, buffer: java.nio.ByteBuffer, from: Int, bytes: Int): Int
+    @JvmStatic external fun nativePlayerSet(slot: Int, playing: Boolean, volume: Float)
+    @JvmStatic external fun nativePlayerEnd(slot: Int)
+    @JvmStatic external fun nativePlayerPositionUs(slot: Int): Long
+    @JvmStatic external fun nativePlayerClose(slot: Int)
     @JvmStatic private external fun nativeTap(h: Long, on: Boolean)
     @JvmStatic private external fun nativeReadTap(h: Long): ByteArray
     @JvmStatic private external fun nativeMeter(h: Long): DoubleArray

@@ -133,6 +133,14 @@ export function usbDirect(): UsbDirect | null {
 export async function setUsbDirect(on: boolean): Promise<void> {
   await Native?.setUsbDirect?.(on);
 }
+/** 직접 연결 중에도 노래·메트로놈이 인터페이스로 나가게 재생기를 알려 줌 (src/audio/player.ts) */
+export function attachPlayer(player: object) {
+  try {
+    Native?.attachPlayer?.(player);
+  } catch {
+    // 재생은 원래대로 됨
+  }
+}
 
 /** 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게: 꺼지면 폰 녹음기와 노래가 멈춤 */
 export function keepAwake(on: boolean) {

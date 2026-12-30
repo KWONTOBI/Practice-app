@@ -104,6 +104,15 @@ void UsbDirect::giveBack() {
     d.ioctl_code = USBDEVFS_CONNECT;
     call(USBDEVFS_IOCTL, &d);
   }
+  // 정말 안드로이드의 드라이버가 다시 붙었는지 하나씩 물어봄 (소리 조절용이 나머지를 한꺼번에 가져가므로 위의 답으로는 모름)
+  back_ = ", back";
+  for (const int i : order) {
+    usbdevfs_getdriver g{};
+    g.interface = unsigned(i);
+    const int r = call(USBDEVFS_GETDRIVER, &g);
+    g.driver[sizeof g.driver - 1] = 0;
+    back_ += " " + std::to_string(i) + (r < 0 ? "x" + std::to_string(-r) : g.driver[0] == 's' ? "s" : g.driver[0] == 'u' ? "u" : "?");
+  }
 }
 
 /// 샘플레이트를 48kHz로 정하고, 물어볼 수 있으면 정말 그런지 확인

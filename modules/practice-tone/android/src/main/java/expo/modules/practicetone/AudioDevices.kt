@@ -44,6 +44,9 @@ class AudioDevices(context: Context) {
     )
   }
 
+  /** 안드로이드가 오디오 인터페이스의 입력과 출력을 둘 다 찾았는지 */
+  fun usbReady() = inputs().any { portType(it) == "usb" } && outputs().any { portType(it) == "usb" }
+
   /** 화면에 보여 줄 입력·출력. 엔진이 켜져 있으면 실제로 열린 장치 번호로 */
   fun route(inputId: Int = 0, outputId: Int = 0): Map<String, Any> {
     val i = inputs().firstOrNull { inputId != 0 && it.id == inputId } ?: input()

@@ -3,9 +3,10 @@
 // 박마다 소리를 따로 틀면 아이폰에서 소리가 빠질 때가 있어서, 소리 파일 하나로 미리 그려 두고 한 번만 재생함.
 // 녹음 중 메트로놈은 '카운트인 + 이어지는 마디'가 한 파일(끊김 없이 반복)이라 카운트인과 박자가 그대로 이어짐.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioPlayer, useAudioPlayer } from 'expo-audio';
+import { AudioPlayer } from 'expo-audio';
 import { CountInSettings, countInSchedule, renderClickLoop, renderCountIn } from './countIn';
 import { writeTempWav } from './audio/tempSound';
+import { useAudioPlayer } from './audio/player';
 import { KEEP_ALIVE } from './audio/session';
 
 const RATE = 22050; // 똑딱 소리엔 이 정도면 충분 (파일이 작아서 빨리 만들어짐)

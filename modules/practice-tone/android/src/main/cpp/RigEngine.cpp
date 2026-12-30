@@ -11,6 +11,8 @@
 #include <thread>
 #include <utility>
 
+#include "PlayerMix.hpp"
+
 namespace ptone {
 
 namespace {
@@ -388,6 +390,7 @@ bool RigEngine::openDirect() {
     flushTinyNumbers();
     preferFastCores(frames);
     receive(in, channels, frames, out);
+    PlayerMix::shared().mix(out, frames);  // 노래·메트로놈. 안드로이드는 지금 이 인터페이스를 못 쓰므로 우리가 직접 섞어 보냄
     // 1ms씩 들어와도 NAM은 2.7ms어치를 한꺼번에 계산함 → 5ms어치를 모아서 재야 맞음
     usbBusy_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     usbFrames_ += frames;
@@ -400,8 +403,10 @@ bool RigEngine::openDirect() {
   usbBusy_ = 0;
   usbFrames_ = 0;
   h.dead = [dead = deadGen_, g = gen_.load()] { dead->store(g); };
+  PlayerMix::shared().run(true);
   directWhy_ = usb_.start(fd, directDesc_, std::move(h));
   if (!directWhy_.empty()) {
+    PlayerMix::shared().run(false);
     wait();
     return false;
   }
@@ -451,6 +456,7 @@ void RigEngine::closeStreams() {
 void RigEngine::closeAll() {
   if (directOn_.exchange(false)) {
     usb_.stop();
+    PlayerMix::shared().run(false);
     gaveBack_ = true;
   }
   if (in_) {
@@ -557,7 +563,8 @@ std::string RigEngine::health() {
                   usb_.delayMs(), double(RigCore::kBlock) * 1000 / kRate, double(load_.load()) * 100, double(load_.peak()) * 100, cpu_.load(),
                   static_cast<unsigned long long>(fast_), opens_.load());
     const std::string why = usb_.why();
-    return s + usb_.health() + (why.empty() ? "" : ", " + why);
+    const auto& songs = PlayerMix::shared();
+    return s + usb_.health() + ", songs " + std::to_string(songs.used()) + " short " + std::to_string(songs.shorts()) + (why.empty() ? "" : ", " + why);
   }
   measureDelay();
   char s[280], late[60] = "";
@@ -568,7 +575,7 @@ std::string RigEngine::health() {
                 inBurst_.load(), inFast_.load() ? "" : " slow", inChannels_.load(), inPreset_.load(), outBurst_.load(), outBuffer_.load(),
                 outFast_.load() ? "" : " slow", mmap_.load() ? " mmap" : "", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
   std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
-  return lock ? s + (", try" + tried_) : std::string(s);
+  return lock ? s + (", try" + tried_) + usb_.gaveBack() : std::string(s);
 }
 
 void RigEngine::stop() {

@@ -2,7 +2,7 @@
 // 하나를 틀면 나머지는 멈춰서, 번갈아 누르며 비교할 수 있음. (녹음이 2개뿐이면 처음·지금만)
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { AudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText } from './crayon';
 import { Knob } from './Knob';
@@ -10,6 +10,7 @@ import { fmt } from './PlayerBar';
 import { applyListenVolume, setListenVolume, useListenGain, useListenVolume } from '../audio/listenVolume';
 import { describeGoal, Goal } from '../goals';
 import { colors } from '../theme';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE } from '../audio/session';
 import { useI18n } from '../i18n/I18nProvider';
 import { playableUri } from '../recordingFiles';

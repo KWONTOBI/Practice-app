@@ -111,6 +111,7 @@ export const appVersion = (): string | null => null;
 export const soundHealth = (): string => '';
 export const usbDirect = (): UsbDirect | null => null;
 export async function setUsbDirect(_on: boolean): Promise<void> {}
+export function attachPlayer(_player: object) {}
 
 export async function listAudioUnits(): Promise<AuInfo[]> {
   return [];

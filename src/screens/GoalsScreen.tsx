@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, FlatList, Platform, StyleSheet, View } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus, requestRecordingPermissionsAsync } from 'expo-audio';
+import { useAudioPlayerStatus, requestRecordingPermissionsAsync } from 'expo-audio';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE, PLAY_MODE, RECORD_MODE, setMode } from '../audio/session';
 import { Goal, renameGoal } from '../goals';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';

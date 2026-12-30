@@ -2,13 +2,13 @@
 // '알에서 태어나는 동물' 묶음은 크레용 동물 10마리가 직접 연주
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useAudioPlayer } from 'expo-audio';
 import { CButton, CText } from './crayon';
 import { PAL_ART } from './Friends';
 import { STAMP_ART } from './Stamp';
 import { STAGE, type AnimalId } from '../hatch';
 import type { HiddenStamp, StampSection } from '../stamps';
 import { colors } from '../theme';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE } from '../audio/session';
 import { useI18n } from '../i18n/I18nProvider';
 

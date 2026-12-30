@@ -1,7 +1,7 @@
 // 플레이어 탭: 내 폰/컴퓨터의 노래 불러오기 → 속도 50~150%(1% 단위) → A-B 구간 반복 → 노래에 맞춰 톡톡(탭 템포)으로 BPM 재서 메트로놈에 맞추기
 import { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
-import { type AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { type AudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CButton, CrayonBox, CText, Label } from '../components/crayon';
 import { Knob } from '../components/Knob';
 import { RateRow } from '../components/RateRow';
@@ -24,6 +24,7 @@ import { LibrarySheet } from '../components/LibrarySheet';
 import { useLibrary } from '../library/LibraryProvider';
 import { findItem, type LibItem } from '../library/library';
 import { loadSetting, saveSetting } from '../storage';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE, setMode, SOUND_MODE } from '../audio/session';
 import { parseVolume, PLAYER_VOLUME_KEY, volumeGain } from '../audio/volume';
 

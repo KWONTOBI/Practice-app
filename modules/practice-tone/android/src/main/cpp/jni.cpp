@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "BackingFiles.hpp"
+#include "PlayerMix.hpp"
 #include "RigEngine.hpp"
 
 using namespace ptone;
@@ -184,5 +185,20 @@ JNIEXPORT jintArray FN(nativeStatus)(JNIEnv* env, jclass, jlong h) {
   env->SetIntArrayRegion(arr, 0, 7, v);
   return arr;
 }
+
+// ---------- 🎵 노래·메트로놈을 직접 연결로 (PlayerMix.hpp, Kotlin의 PlayerRoute)
+
+/** 자리 번호. 못 받는 소리거나 자리가 없으면 -1 */
+JNIEXPORT jint FN(nativePlayerOpen)(JNIEnv*, jclass, jint rate, jint format, jint channels) { return PlayerMix::shared().open(rate, format, channels); }
+/** 받은 바이트 수 (가득 차면 0) */
+JNIEXPORT jint FN(nativePlayerWrite)(JNIEnv* env, jclass, jint slot, jobject buffer, jint from, jint bytes) {
+  const auto* p = static_cast<const uint8_t*>(env->GetDirectBufferAddress(buffer));
+  if (!p || from < 0 || bytes <= 0 || jlong(from) + bytes > env->GetDirectBufferCapacity(buffer)) return -1;
+  return jint(PlayerMix::shared().write(slot, p + from, size_t(bytes)));
+}
+JNIEXPORT void FN(nativePlayerSet)(JNIEnv*, jclass, jint slot, jboolean playing, jfloat volume) { PlayerMix::shared().set(slot, playing == JNI_TRUE, volume); }
+JNIEXPORT void FN(nativePlayerEnd)(JNIEnv*, jclass, jint slot) { PlayerMix::shared().end(slot); }
+JNIEXPORT jlong FN(nativePlayerPositionUs)(JNIEnv*, jclass, jint slot) { return PlayerMix::shared().positionUs(slot); }
+JNIEXPORT void FN(nativePlayerClose)(JNIEnv*, jclass, jint slot) { PlayerMix::shared().close(slot); }
 
 }  // extern "C"

@@ -39,6 +39,8 @@ class UsbDirect {
   std::string why() const { return why_.load(); }
   /** 까닭 찾기용 한 줄 (영어) */
   std::string health() const;
+  /** 까닭 찾기용: 안드로이드에게 돌려줬을 때 다시 붙은 것 (영어. 돌려준 적이 없으면 빈 글자). start·stop과 같은 자물쇠 안에서만 */
+  std::string gaveBack() const { return back_; }
 
  private:
   struct Urb;
@@ -69,6 +71,7 @@ class UsbDirect {
   std::vector<float> in_, lr_;
   int inFrames_ = 0, inSlots_ = 0, inBusy_ = 0, outBusy_ = 0, seenMs_ = 0, badMs_ = 0;
   bool gone_ = false;
+  std::string back_;
 
   std::atomic<int> breaks_{0}, lost_{0}, target_{0}, dropped_{0};
   std::atomic<double> delay_{-1};

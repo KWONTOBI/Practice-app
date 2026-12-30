@@ -1,7 +1,7 @@
 // 튜너 탭: 크로매틱(기본, 어떤 악기든 가장 가까운 음) / 줄 맞추기(악기·튜닝 고르기, 한 줄씩·한 번에). 기준음 듣기
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE, PLAY_MODE, setMode } from '../audio/session';
 import { useRig } from '../tone/RigProvider';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';

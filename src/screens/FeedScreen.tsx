@@ -4,7 +4,7 @@
 // - 재생기는 하나만: ▶️ → 임시 재생 주소 → 재생. 오류면 새 주소로 한 번만 다시 (듣던 자리에서 이어서)
 //   멈췄다 다시 들을 때 주소가 남은 시간보다 먼저 끝나면 새 주소로 바꿔 같은 자리에서 이어서
 // 약속 문서: supabase/SHARING.md §C.5 피드
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { applyListenVolume, useListenGain } from '../audio/listenVolume';
@@ -33,6 +33,7 @@ import {
 } from '../sharing/rules';
 import { useShare } from '../sharing/ShareProvider';
 import { colors, MAX_CONTENT_WIDTH } from '../theme';
+import { useAudioPlayer } from '../audio/player';
 import { KEEP_ALIVE, setMode, SOUND_MODE } from '../audio/session';
 
 const WEB = Platform.OS === 'web';

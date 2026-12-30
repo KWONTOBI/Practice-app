@@ -20,6 +20,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import expo.modules.kotlin.sharedobjects.SharedRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -79,6 +80,8 @@ class PracticeToneModule : Module() {
   private var recording: File? = null
   private var picked: Picked? = null
   private var nextTry = 0L
+  /** 안드로이드의 원래 방식으로 입출력이 열려 있는지 (queue에서만) */
+  private var plain = false
 
   override fun definition() = ModuleDefinition {
     Name("PracticeTone")
@@ -141,6 +144,11 @@ class PracticeToneModule : Module() {
       if (engine != null && !paused) reopen(force = true)
     }.runOnQueue(queue)
 
+    // 🎵 expo-audio 재생기(노래·메트로놈…)를 알려 줌 → 직접 연결 중에는 그 소리도 인터페이스로 나가게 (PlayerRoute.kt)
+    Function("attachPlayer") { player: SharedRef<*> ->
+      PlayerRoute.attach(appContext.reactContext ?: throw Exceptions.ReactContextLost(), player.ref)
+    }
+
     Function("startRecording") { engine?.startRecording() }
 
     AsyncFunction("prepareRecording") { dry: Boolean ->
@@ -179,7 +187,9 @@ class PracticeToneModule : Module() {
     AsyncFunction("pause") {
       paused = true
       engine?.pause()
+      plain = false
       link.release()
+      playersBackLater()
       keepScreenOn(false)
     }.runOnQueue(queue)
 
@@ -228,6 +238,7 @@ class PracticeToneModule : Module() {
       e.set(params, false)  // 듣기는 어떤 장치로 열렸는지 본 다음에
       var p = devices.pick()
       link.offer(e)
+      if (link.ready) makeRoom(e)
       var why = e.start(p)
       if (!link.settle(e) && why.isNotEmpty()) {  // 인터페이스를 돌려받은 안드로이드가 번호를 새로 매겼을 수 있음
         p = devices.pick()
@@ -235,9 +246,12 @@ class PracticeToneModule : Module() {
       }
       if (why.isNotEmpty()) throw ToneException(why)
       picked = p
+      plain = !link.live
+      PlayerRoute.use(link.live)
     } catch (err: Throwable) {
       e.stop()
       link.release()
+      playersBackLater()
       throw err
     }
     paused = false
@@ -279,7 +293,9 @@ class PracticeToneModule : Module() {
     main.post { unwatch() }
     keepScreenOn(false)
     e.stop()
+    plain = false
     link.release()
+    playersBackLater()
     RigService.onQuit = null
     appContext.reactContext?.let { RigService.stop(it) }
   }
@@ -349,20 +365,56 @@ class PracticeToneModule : Module() {
   /** queue에서만 */
   private fun reopen(force: Boolean) {
     val e = engine ?: return
-    val p = devices.pick()
+    var p = devices.pick()
     // 직접 연결로 잘 나는 중이면, 안드로이드 쪽 장치 목록이 바뀌어도 그대로 둠
     if (force || (p != picked && !(link.live && !e.status().dead))) {
       e.set(params, false)  // 스피커로 바뀌는 순간 삐- 소리가 나지 않게 잠깐 끔
+      val was = link.live
       link.offer(e)
+      if (link.ready && !was) makeRoom(e)
+      if (was && !link.ready && link.present) p = giveBack(e)
       e.restart(p)
       link.settle(e)
       picked = p
+      plain = !link.live
+      PlayerRoute.use(link.live)
     }
     val route = routeNow()
     loop = AudioDevices.speakerLoop(route)
     apply()
     sendEvent("onRoute", route)
   }
+
+  /**
+   * 직접 연결을 켜기 바로 전: 노래·메트로놈을 우리 엔진 쪽으로 옮기고, 이 인터페이스로 내던 소리를 안드로이드가 스스로 닫을 때까지 기다림.
+   * 안드로이드는 조용해지고 3초 뒤에 닫음. 열려 있는 채로 가져가면, 돌려준 뒤에도 끊어진 옛 연결을 붙잡고 있어서 소리가 안 날 수 있음
+   */
+  private fun makeRoom(e: RigEngine) {
+    val busy = plain || devices.manager.isMusicActive
+    PlayerRoute.use(true)
+    if (!busy) return
+    if (plain) e.pause()
+    plain = false
+    Thread.sleep(QUIET_MS)
+  }
+
+  /**
+   * 직접 연결을 끔: 엔진을 멈춰 인터페이스를 돌려주고 USB 파일까지 닫은 다음, 안드로이드가 입력·출력을 다 찾을 때까지 기다렸다가 새로 고름.
+   * (예전에는 돌려주기 전에 고른 장치로 0.4초 만에 다시 열어서, 입력만 돌아오고 소리는 안 나기도 했음)
+   */
+  private fun giveBack(e: RigEngine): Picked {
+    e.pause()
+    link.letGo()
+    Thread.sleep(BACK_MS)
+    val until = SystemClock.elapsedRealtime() + 2500
+    while (!devices.usbReady() && link.present && SystemClock.elapsedRealtime() < until) Thread.sleep(100)
+    main.removeCallbacks(changed)
+    main.postDelayed(changed, 3000)  // 그보다 더 늦게 돌아오는 폰도 있을 수 있어서 한 번 더 봄
+    return devices.pick()
+  }
+
+  /** 직접 연결이 끝남: 돌려받은 인터페이스를 안드로이드가 준비할 시간을 준 뒤에 노래·메트로놈을 원래 길로 */
+  private fun playersBackLater() = main.postDelayed({ if (!link.live) PlayerRoute.use(false) }, BACK_MS)
 
   private fun watch() {
     unwatch()
@@ -378,6 +430,9 @@ class PracticeToneModule : Module() {
   }
 
   companion object {
+    /** 안드로이드가 조용한 소리 길을 닫는 시간(3초)보다 조금 길게 */
+    private const val QUIET_MS = 3500L
+    private const val BACK_MS = 1000L
     private val STOPPED = mapOf("ok" to false, "reason" to "stopped")
 
     /** file:// 주소 → 파일 경로. 띄어쓰기·한글·%가 그대로 든 주소도 */

@@ -46,6 +46,15 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
   @Volatile var on: Boolean = supported && prefs.getBoolean(ON, false)
     private set
 
+  /** offer에서 USB 파일이 열려서, 이제 엔진을 켜면 직접 연결해 볼 것인지 */
+  val ready get() = next != null
+
+  /** 인터페이스가 꽂혀 있는지 */
+  val present get() = usb?.deviceList?.values?.any(::isAudio) == true
+
+  /** 이번에 꽂은 뒤로 우리가 빌려 쓴 적이 있는 기기 (다시 꽂으면 이름이 바뀜) */
+  @Volatile private var lent: String? = null
+
   /** 지금 직접 연결로 소리가 나는 중인지 */
   val live get() = state == "on"
 
@@ -58,10 +67,13 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
     }
   }
 
-  /** 화면에 보여 줄 것. state: off 꺼짐, idle 아직 안 켬, none 꽂힌 것 없음, ask 허락 기다림, denied 거절, on 연결됨, failed 안 됨 */
+  /** 화면에 보여 줄 것. state: off 꺼짐, replug 껐는데 소리가 안 나면 다시 꽂아야 할 수 있음, idle 아직 안 켬, none 꽂힌 것 없음, ask 허락 기다림, denied 거절, on 연결됨, failed 안 됨 */
   fun view(): Map<String, Any> = mapOf(
-    "on" to on, "state" to (if (on && state == "off") "idle" else state), "detail" to detail,
-    "present" to (usb?.deviceList?.values?.any(::isAudio) == true))
+    "on" to on, "state" to when {
+    on && state == "off" -> "idle"
+    !on && state == "off" && lent != null && usb?.deviceList?.containsKey(lent) == true -> "replug"
+    else -> state
+  }, "detail" to detail, "present" to present)
 
   fun switchTo(v: Boolean) {
     on = v && supported
@@ -133,6 +145,7 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
       since = SystemClock.elapsedRealtime()
       state = "on"
       detail = ""
+      lent = usb?.deviceList?.values?.firstOrNull(::isAudio)?.deviceName
       main.postDelayed({ prefs.edit().putBoolean(TRYING, false).apply() }, 3000)
     } else {
       c.close()
@@ -140,6 +153,12 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
       fail(r.why)
     }
     return r.on
+  }
+
+  /** 직접 연결을 그만두고 엔진을 멈춘 뒤, 다시 켜기 전: 안드로이드가 인터페이스를 온전히 되찾게 USB 파일을 닫음 */
+  fun letGo() {
+    current?.close()
+    current = null
   }
 
   /** 엔진을 끄거나 쉬게 한 뒤 */
