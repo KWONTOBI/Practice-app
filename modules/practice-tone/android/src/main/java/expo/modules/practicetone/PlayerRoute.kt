@@ -61,8 +61,11 @@ object PlayerRoute {
         if (player.getRendererType(i) != C.TRACK_TYPE_AUDIO) continue
         player.createMessage(player.getRenderer(i)).setType(Renderer.MSG_SET_AUDIO_OUTPUT_PROVIDER).setPayload(provider).send()
       }
-      // 이미 넣어 둔 소리(최대 0.5초)가 버려지므로, 듣던 자리에서 다시
-      if (player.playbackState == Player.STATE_READY) player.seekTo(at)
+      // 이미 넣어 둔 소리(최대 0.5초)가 버려지므로, 듣던 자리에서 다시 (막 불러오는 중에도 넣어 뒀을 수 있음 → 안 하면 노래 앞부분이 잘림)
+      if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
+        player.seekTo(if (at > 0) at - 1 else 1)  // 재생기는 '같은 자리로'를 무시함 → 0.001초 옆으로 갔다가
+        player.seekTo(at)
+      }
     } catch (_: Exception) {
       // 이미 닫힌 재생기
     }
