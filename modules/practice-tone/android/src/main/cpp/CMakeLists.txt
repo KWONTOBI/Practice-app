@@ -10,7 +10,7 @@ find_package(oboe REQUIRED CONFIG)
 file(GLOB_RECURSE NAM_SOURCES CONFIGURE_DEPENDS "${IOS}/third_party/NAM/*.cpp")
 
 add_library(practice_tone SHARED
-  jni.cpp RigEngine.cpp AacWriter.cpp BackingFiles.cpp
+  jni.cpp RigEngine.cpp UsbDirect.cpp AacWriter.cpp BackingFiles.cpp
   "${IOS}/cpp/RigDsp.cpp" "${IOS}/cpp/ToneDsp.cpp" "${IOS}/cpp/FxDsp.cpp" "${IOS}/cpp/BackingMix.cpp"
   ${NAM_SOURCES})
 target_include_directories(practice_tone PRIVATE "${IOS}/cpp")

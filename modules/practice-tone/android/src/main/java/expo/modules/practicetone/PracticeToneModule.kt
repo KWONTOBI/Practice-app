@@ -62,6 +62,10 @@ class PracticeToneModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   private val devices by lazy { AudioDevices(appContext.reactContext ?: throw Exceptions.ReactContextLost()) }
 
+  /** 🔌 USB 직접 연결 (시험 중, 처음엔 꺼짐) */
+  private val linkLater = lazy { UsbLink(appContext.reactContext ?: throw Exceptions.ReactContextLost()) { reconnect(force = true) } }
+  private val link by linkLater
+
   @Volatile private var engine: RigEngine? = null
   @Volatile private var params = RigParams()
   /** 폰 마이크 + 폰 스피커면 내 소리 듣기를 막음 (하울링) */
@@ -128,7 +132,14 @@ class PracticeToneModule : Module() {
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
     /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
-    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(devices.usbInput()) ?: "" }
+    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput()) ?: "" }
+
+    // 🔌 USB 직접 연결 (시험 중)
+    Function("usbDirect") { if (link.supported) link.view() else null }
+    AsyncFunction("setUsbDirect") { on: Boolean ->
+      link.switchTo(on)
+      if (engine != null && !paused) reopen(force = true)
+    }.runOnQueue(queue)
 
     Function("startRecording") { engine?.startRecording() }
 
@@ -168,6 +179,7 @@ class PracticeToneModule : Module() {
     AsyncFunction("pause") {
       paused = true
       engine?.pause()
+      link.release()
       keepScreenOn(false)
     }.runOnQueue(queue)
 
@@ -190,6 +202,7 @@ class PracticeToneModule : Module() {
       }
       queue.launch {
         close()
+        if (linkLater.isInitialized()) link.destroy()
         executor.shutdown()
       }
       mixer.shutdown()  // 섞던 것은 마저 하고 끝남
@@ -213,12 +226,18 @@ class PracticeToneModule : Module() {
       path(config.ir)?.let { result["ir"] = e.loadIr(it) }
       params = config.params
       e.set(params, false)  // 듣기는 어떤 장치로 열렸는지 본 다음에
-      val p = devices.pick()
-      val why = e.start(p)
+      var p = devices.pick()
+      link.offer(e)
+      var why = e.start(p)
+      if (!link.settle(e) && why.isNotEmpty()) {  // 인터페이스를 돌려받은 안드로이드가 번호를 새로 매겼을 수 있음
+        p = devices.pick()
+        why = e.start(p)
+      }
       if (why.isNotEmpty()) throw ToneException(why)
       picked = p
     } catch (err: Throwable) {
       e.stop()
+      link.release()
       throw err
     }
     paused = false
@@ -260,6 +279,7 @@ class PracticeToneModule : Module() {
     main.post { unwatch() }
     keepScreenOn(false)
     e.stop()
+    link.release()
     RigService.onQuit = null
     appContext.reactContext?.let { RigService.stop(it) }
   }
@@ -280,6 +300,14 @@ class PracticeToneModule : Module() {
 
   private fun routeNow(): Map<String, Any> {
     val s = engine?.status() ?: RigEngine.Status()
+    // 직접 연결 중에는 안드로이드가 이 인터페이스를 모를 수 있음 → 우리가 아는 이름으로
+    if (link.live) {
+      val name = link.name
+      return mapOf(
+        "input" to mapOf("type" to "usb", "name" to name, "channels" to link.channels),
+        "output" to mapOf("type" to "usb", "name" to name),
+      )
+    }
     return devices.route(s.inputId, s.outputId)
   }
 
@@ -322,9 +350,12 @@ class PracticeToneModule : Module() {
   private fun reopen(force: Boolean) {
     val e = engine ?: return
     val p = devices.pick()
-    if (force || p != picked) {
+    // 직접 연결로 잘 나는 중이면, 안드로이드 쪽 장치 목록이 바뀌어도 그대로 둠
+    if (force || (p != picked && !(link.live && !e.status().dead))) {
       e.set(params, false)  // 스피커로 바뀌는 순간 삐- 소리가 나지 않게 잠깐 끔
+      link.offer(e)
       e.restart(p)
+      link.settle(e)
       picked = p
     }
     val route = routeNow()

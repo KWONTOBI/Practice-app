@@ -31,6 +31,15 @@ class RigEngine {
 
   fun restart(d: Picked): Boolean = nativeRestart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed, d.mono)
 
+  /** 🔌 다음에 켤 때 한 번, 이 USB 파일로 직접 연결해 봄 (-1 = 안 함) */
+  fun setDirect(fd: Int, descriptors: ByteArray) = use(Unit) { nativeSetDirect(it, fd, descriptors) }
+
+  /** 직접 연결로 켜져 있는지, 안 됐거나 끊긴 까닭 */
+  fun direct(): Direct = use(Direct()) {
+    val r = nativeDirect(it)
+    Direct(r[0] == "1", r[1], r[2].toInt())
+  }
+
   fun pause() = nativePause(handle)
 
   fun prepareRecording(path: String, dry: Boolean): Boolean = nativePrepareRecording(handle, path.toByteArray(), dry)
@@ -73,6 +82,8 @@ class RigEngine {
       handle = 0L
     }
   }
+
+  data class Direct(val on: Boolean = false, val why: String = "", val channels: Int = 0)
 
   data class Status(
     val dead: Boolean = false, val interrupted: Boolean = false, val clipped: Boolean = false,
@@ -128,6 +139,8 @@ class RigEngine {
     @JvmStatic private external fun nativeStart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean, mono: Boolean): String
     @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean, mono: Boolean): Boolean
     @JvmStatic private external fun nativeStartRecording(h: Long)
+    @JvmStatic private external fun nativeSetDirect(h: Long, fd: Int, descriptors: ByteArray)
+    @JvmStatic private external fun nativeDirect(h: Long): Array<String>
     @JvmStatic private external fun nativePause(h: Long)
     @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean
     @JvmStatic private external fun nativeFinishRecording(h: Long): Boolean

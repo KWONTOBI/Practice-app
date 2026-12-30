@@ -2,7 +2,7 @@
 // NAM·기본 이펙터는 휴대폰과 같은 C++ 엔진을 wasm으로 (namEngine.ts), 나머지는 브라우저 기능으로. 휴대폰·태블릿은 live.ts
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 화면에 '음량을 낮춰 주세요'만 알려 줌.
 // IR 파일은 보관함(브라우저 안 저장소)에 있고, 쓸 때마다 그 오디오 장치의 샘플레이트로 풀어 씀.
-import type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route } from '../../modules/practice-tone/src';
+import type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route, UsbDirect } from '../../modules/practice-tone/src';
 import { dbToGain, CLIP_LEVEL, mixGains, prepareIr, type IrError } from './tone';
 import { MicDenied, OVERLOAD_CPU, type RigSettings } from './rig';
 import { fxAfter, fxBefore, fxValues } from './fx';
@@ -109,6 +109,8 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
 /** 웹에는 빌드 번호가 없음 */
 export const appVersion = (): string | null => null;
 export const soundHealth = (): string => '';
+export const usbDirect = (): UsbDirect | null => null;
+export async function setUsbDirect(_on: boolean): Promise<void> {}
 
 export async function listAudioUnits(): Promise<AuInfo[]> {
   return [];

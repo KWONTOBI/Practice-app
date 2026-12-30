@@ -25,7 +25,7 @@ rm -f "$build/libnam.a"
 ar rcs "$build/libnam.a" "${objs[@]}"
 objs=("$build/libnam.a")
 
-# 여덟 가지를 동시에 컴파일 (하나라도 실패하면 멈춤)
+# 아홉 가지를 동시에 컴파일 (하나라도 실패하면 멈춤)
 dsp=("$ios/cpp/ToneDsp.cpp" "$ios/cpp/RigDsp.cpp" "$ios/cpp/FxDsp.cpp")
 pids=()
 c++ "${flags[@]}" -Wall -Wextra -o "$out/tone_dsp_test" "$here/tone_dsp_test.cpp" "${dsp[@]}" "${objs[@]}" & pids+=($!)
@@ -36,11 +36,15 @@ c++ -std=c++20 -O2 -Wall -Wextra -o "$out/fx_dsp_test" "$here/fx_dsp_test.cpp" "
 c++ -std=c++20 -O2 -Wall -Wextra -o "$out/backing_test" "$here/backing_test.cpp" "$ios/cpp/BackingMix.cpp" & pids+=($!)  # 백킹트랙 섞기
 c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/live_ring_test" "$here/live_ring_test.cpp" & pids+=($!)  # 아이폰·맥 내 소리 듣기 통
 c++ -std=c++20 -O1 -fsanitize=address,undefined -Wall -Wextra -I"$ios/cpp" -o "$out/channel_rule_test" "$here/channel_rule_test.cpp" & pids+=($!)  # 입력 채널 고르기
+if [ "$(uname)" = Linux ]; then  # 안드로이드 USB 직접 연결 (리눅스에만 있는 기능이라 맥에서는 건너뜀)
+  c++ -std=c++20 -O1 -fsanitize=address,undefined -pthread -Wall -Wextra -o "$out/usb_audio_test" "$here/usb_audio_test.cpp" & pids+=($!)
+fi
 for p in "${pids[@]}"; do wait "$p"; done
 "$out/channel_rule_test"
 "$out/live_ring_test" > "$out/ring.txt" || { cat "$out/ring.txt"; exit 1; }
 tail -1 "$out/ring.txt"
 "$out/rig_io_test"
+if [ -f "$out/usb_audio_test" ]; then "$out/usb_audio_test"; fi
 "$out/fx_dsp_test"
 TMPDIR="$out" "$out/backing_test"
 "$out/tone_dsp_test" | tee "$out/cpp.txt"

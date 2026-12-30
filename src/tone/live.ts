@@ -5,7 +5,7 @@
 // 소리를 누르거나 깎는 장치(리미터·EQ)는 없음. 너무 크면 '음량을 낮춰 주세요'만 알려 줌.
 import { Platform } from 'react-native';
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
-import Native, { type AuInfo, type AuLoad, type AuView, type AwayInfo, type Meter, type NamLoad, type Route } from '../../modules/practice-tone/src';
+import Native, { type AuInfo, type AuLoad, type AuView, type AwayInfo, type Meter, type NamLoad, type Route, type UsbDirect } from '../../modules/practice-tone/src';
 import { MicDenied, rigParams, usableAu, type RigSettings } from './rig';
 import type { IrError } from './tone';
 import { FX_COUNT } from './fx';
@@ -35,7 +35,7 @@ export async function auTone(what: 'keep' | 'use', auId: string, toneId: string)
 export async function dropAuTone(toneId: string): Promise<void> {
   if (AU_SUPPORTED) await Native?.dropAuTone?.(toneId);
 }
-export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route };
+export type { AuInfo, AuLoad, AuView, AwayInfo, Meter, NamLoad, Route, UsbDirect };
 
 export type IrCheck = { ok: true; ms: number; channels: number } | { ok: false; reason: IrError | 'notAudio' };
 export type NamCheck = { ok: true; slimmable: boolean } | { ok: false; reason: 'notNam' | 'channels'; detail?: string };
@@ -119,6 +119,19 @@ export function soundHealth(): string {
   } catch {
     return '';
   }
+}
+
+/** 🔌 USB 직접 연결 (시험 중, 안드로이드만): 지금 상태. 쓸 수 없으면 null */
+export function usbDirect(): UsbDirect | null {
+  try {
+    return Native?.usbDirect?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+/** 켜고 끄기. 소리가 나는 중이면 다시 연결될 때까지 기다림 */
+export async function setUsbDirect(on: boolean): Promise<void> {
+  await Native?.setUsbDirect?.(on);
 }
 
 /** 🎙 녹음하는 동안 화면이 저절로 꺼지지 않게: 꺼지면 폰 녹음기와 노래가 멈춤 */

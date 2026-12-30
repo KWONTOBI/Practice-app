@@ -114,6 +114,14 @@ JNIEXPORT jboolean FN(nativeRestart)(JNIEnv*, jclass, jlong h, jint inId, jint i
   return eng(h)->restart(devices(inId, inCh, outId, unprocessed, mono)) ? JNI_TRUE : JNI_FALSE;
 }
 
+/** 🔌 다음에 켤 때 이 USB 파일로 직접 연결해 봄 */
+JNIEXPORT void FN(nativeSetDirect)(JNIEnv* env, jclass, jlong h, jint fd, jbyteArray descriptors) {
+  const std::string d = bytes(env, descriptors);
+  eng(h)->setDirect(fd, {d.begin(), d.end()});
+}
+/** [직접 연결로 켜져 있는지, 안 됐거나 끊긴 까닭, 입력 채널 수] */
+JNIEXPORT jobjectArray FN(nativeDirect)(JNIEnv* env, jclass, jlong h) { return strings(env, {flag(eng(h)->direct()), eng(h)->directWhy(), std::to_string(eng(h)->directChannels())}); }
+
 JNIEXPORT void FN(nativePause)(JNIEnv*, jclass, jlong h) { eng(h)->pause(); }
 
 JNIEXPORT jboolean FN(nativePrepareRecording)(JNIEnv* env, jclass, jlong h, jbyteArray path, jboolean dry) {

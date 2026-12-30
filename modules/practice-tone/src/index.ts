@@ -48,6 +48,10 @@ export type RigParams = {
   fx: number[];
 };
 
+/** 🔌 USB 직접 연결: 스위치, 인터페이스가 꽂혀 있는지, 지금 상태, 안 된 까닭(영어)
+ *  off 꺼짐 · idle 소리를 켜면 연결 · none 꽂힌 것 없음 · ask 허락 기다림 · denied 거절 · on 연결됨 · failed 안 됨 */
+export type UsbDirect = { on: boolean; present: boolean; state: 'off' | 'idle' | 'none' | 'ask' | 'denied' | 'on' | 'failed'; detail: string };
+
 /** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우·안드로이드만)
  * load: 소리 계산이 벅찬 정도 (1 = 겨우 따라감), breaks: 켠 뒤로 소리가 끊긴 횟수 (안드로이드만)
  * howl: 내 소리가 되돌아와 끝없이 커져서(또는 너무 커서) 내 소리를 꺼 둠. 다시 켜거나 입력 채널을 바꾸면 풀림 (폰·맥만)
@@ -106,6 +110,9 @@ declare class PracticeToneModule extends NativeModule<Events> {
   appVersion?(): string;
   /** 소리가 끊기는 까닭 찾기용 한 줄 (영어, 안드로이드만) */
   health?(): string;
+  /** 🔌 USB 직접 연결 (시험 중, 안드로이드만. 쓸 수 없는 폰이면 null) */
+  usbDirect?(): UsbDirect | null;
+  setUsbDirect?(on: boolean): Promise<void>;
   /** 🔌 설치된 AUv3 효과 목록 */
   listAudioUnits(): Promise<AuInfo[]>;
   /** 켜져 있는 동안 AUv3 효과 바꾸기 (null = 비우기) */

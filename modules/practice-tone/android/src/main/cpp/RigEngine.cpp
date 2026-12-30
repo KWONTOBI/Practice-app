@@ -1,6 +1,7 @@
 #include "RigEngine.hpp"
 
 #include <sched.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <fstream>
 #include <thread>
+#include <utility>
 
 namespace ptone {
 
@@ -140,7 +142,7 @@ void RigEngine::preferFastCores(int frames) {
   sched_setaffinity(0, sizeof set, &set);  // 0 = 지금 이 스레드만
 }
 
-void RigEngine::receive(const float* in, int stride, int frames) {
+void RigEngine::receive(const float* in, int stride, int frames, float* out) {
   lastInputMs_.store(nowMs(), std::memory_order_relaxed);
   const bool rec = recording_.load();
   // 전화·마이크 차단·앱이 뒤로 감: 안드로이드는 입력을 멈추지 않고 완전한 0을 줌. 1.5초 넘게 이어지면 끊긴 녹음으로 봄
@@ -166,7 +168,15 @@ void RigEngine::receive(const float* in, int stride, int frames) {
       if (rec) recClip_.store(true);
     }
     // 내보낸 소리가 되돌아와 끝없이 커지면 끔 (ChannelRule.hpp)
-    if (monitor_.load(std::memory_order_relaxed) && !howl_.watch(L_.data(), R_.data(), n, kRate)) ring_.push(L_.data(), R_.data(), n, frames);
+    const bool hear = monitor_.load(std::memory_order_relaxed) && !howl_.watch(L_.data(), R_.data(), n, kRate);
+    if (out) {
+      for (int i = 0; i < n; i++) {
+        out[(done + i) * 2] = hear ? L_[size_t(i)] : 0.f;
+        out[(done + i) * 2 + 1] = hear ? R_[size_t(i)] : 0.f;
+      }
+    } else if (hear) {
+      ring_.push(L_.data(), R_.data(), n, frames);
+    }
     inWrite_.store(true);  // 먼저 표시하고 나서 recording_을 봄 → 파일을 닫는 순간과 겹치지 않음
     if (recording_.load() && writer_) {
       // 모노로 시작한 녹음 도중에 스테레오 효과를 켬 → 두 쪽을 합쳐서 (핑퐁 딜레이 한쪽이 사라지지 않게). 같은 소리면 그대로
@@ -212,6 +222,7 @@ bool RigEngine::openStreams(const Devices& d) {
   untilPin_ = inSeen_ = outSeen_ = 0;
   load_.reset();
   opens_.fetch_add(1);
+  if (openDirect()) return true;
 
   // 출력 먼저. 출력을 못 열어도 입력 확인·녹음은 할 수 있게 계속함
   oboe::AudioStreamBuilder ob;
@@ -359,6 +370,47 @@ bool RigEngine::openStreams(const Devices& d) {
   return true;
 }
 
+/// 🔌 USB 직접 연결. setDirect로 받은 것이 있을 때만, 한 번만. io_를 이미 잠갔을 때
+bool RigEngine::openDirect() {
+  const int fd = std::exchange(directFd_, -1);
+  directWhy_.clear();
+  const bool gaveBack = std::exchange(gaveBack_, false);
+  // 안드로이드가 돌려받은 인터페이스를 다시 준비할 시간
+  const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); };
+  if (fd < 0) {
+    if (gaveBack) wait();
+    return false;
+  }
+  UsbDirect::Hooks h;
+  h.begin = [] { setpriority(PRIO_PROCESS, 0, -19); };  // 소리 스레드가 먼저 돌게 (안드로이드의 '급한 소리' 단계)
+  h.receive = [this](const float* in, int channels, int frames, float* out) {
+    const auto began = std::chrono::steady_clock::now();
+    flushTinyNumbers();
+    preferFastCores(frames);
+    receive(in, channels, frames, out);
+    // 1ms씩 들어와도 NAM은 2.7ms어치를 한꺼번에 계산함 → 5ms어치를 모아서 재야 맞음
+    usbBusy_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    usbFrames_ += frames;
+    if (usbFrames_ < RigCore::kBlock * 2) return;
+    load_.add(usbBusy_, usbFrames_, kRate);
+    usbBusy_ = 0;
+    usbFrames_ = 0;
+    if (load_.heavy() && recording_.load(std::memory_order_relaxed)) recHeavy_.store(true);
+  };
+  usbBusy_ = 0;
+  usbFrames_ = 0;
+  h.dead = [dead = deadGen_, g = gen_.load()] { dead->store(g); };
+  directWhy_ = usb_.start(fd, directDesc_, std::move(h));
+  if (!directWhy_.empty()) {
+    wait();
+    return false;
+  }
+  inputId_.store(0);
+  outputId_.store(0);
+  directOn_.store(true);
+  return true;
+}
+
 /// 까닭 찾기용: 느린 길일 때 폰이 속으로는 소리를 몇 개씩 가져오는지 (1ms마다 들여다봄, 0.2초쯤). 못 재면 0
 /// 960보다 작으면 직접 들여다보는 방식으로 더 빠르게 할 수 있고, 960이면 폰이 원래 20ms씩만 주는 것
 int RigEngine::hwStep(const InputWay& w) {
@@ -397,6 +449,10 @@ void RigEngine::closeStreams() {
 }
 
 void RigEngine::closeAll() {
+  if (directOn_.exchange(false)) {
+    usb_.stop();
+    gaveBack_ = true;
+  }
   if (in_) {
     in_->stop();
     in_->close();
@@ -461,7 +517,7 @@ void RigEngine::startRecording() {
 }
 
 bool RigEngine::finishRecording() {
-  if (recording_.load() && (!in_ || dead())) {  // 멈춘 채로 다시 켜지지 못했음
+  if (recording_.load() && ((!in_ && !directOn_.load()) || dead())) {  // 멈춘 채로 다시 켜지지 못했음
     interrupted_.store(true);
     gap_.store(true);
   }
@@ -493,6 +549,16 @@ void RigEngine::measureDelay() {
 }
 
 std::string RigEngine::health() {
+  if (directOn_.load()) {
+    std::unique_lock<std::mutex> lock(io_, std::try_to_lock);
+    if (!lock || !directOn_.load()) return "";
+    char s[160];
+    std::snprintf(s, sizeof s, "direct %.1f = %.1f+%.1f, load %.0f/%.0f, cpu %d/%llx, open %d, ", usb_.delayMs() + double(RigCore::kBlock) * 1000 / kRate,
+                  usb_.delayMs(), double(RigCore::kBlock) * 1000 / kRate, double(load_.load()) * 100, double(load_.peak()) * 100, cpu_.load(),
+                  static_cast<unsigned long long>(fast_), opens_.load());
+    const std::string why = usb_.why();
+    return s + usb_.health() + (why.empty() ? "" : ", " + why);
+  }
   measureDelay();
   char s[280], late[60] = "";
   if (inDelay_ >= 0 && outDelay_ >= 0)

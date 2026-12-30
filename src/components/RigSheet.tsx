@@ -9,7 +9,7 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { FxPanel } from './FxPanel';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { TonePanel } from './TonePanel';
-import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, soundHealth, type AuInfo, type AuLoad } from '../tone/live';
+import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, setUsbDirect, soundHealth, usbDirect, type AuInfo, type AuLoad } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, heardChannels, INPUT_STEPS, MAX_CHANNEL, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -75,6 +75,28 @@ export function RigSheet({ visible, onClose, busy }: {
     });
   }, [visible, active, host]);
   const meter = active ? meterRaw : null;
+
+  // 🔌 USB 직접 연결 (시험 중, 안드로이드만): 창이 열려 있는 동안 1초마다 상태를 봄
+  const [usb, setUsb] = useState(usbDirect);
+  const [usbBusy, setUsbBusy] = useState(false);
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const look = () => setUsb(usbDirect());
+    look();
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
+  }, [visible]);
+  const switchUsb = async (on: boolean) => {
+    if (busy || usbBusy) return;
+    setUsbBusy(true);
+    try {
+      await setUsbDirect(on);
+    } catch {
+      // 안 되면 원래 방식 그대로. 까닭은 아래 줄에 보임
+    }
+    setUsb(usbDirect());
+    setUsbBusy(false);
+  };
 
   // 내장 마이크 + 내장 스피커면 삐- 소리(하울링)가 나서 엔진이 소리를 막아 둠 → 까닭을 보여 줌
   const muted = active && speakerLoop(route);
@@ -193,6 +215,12 @@ export function RigSheet({ visible, onClose, busy }: {
 
   const ir = findItem(lib, rig.irId);
   const hasA = !!findItem(lib, rig.namA.id), hasB = !!findItem(lib, rig.namB.id);
+  const usbNote = !usb?.on ? null
+    : usb.state === 'on' ? `✅ ${t('인터페이스와 직접 연결했어요.')}`
+    : usb.state === 'ask' ? `👉 ${t('폰에 뜬 창에서 이 USB 기기를 쓰도록 허용해 주세요.')}`
+    : usb.state === 'denied' ? t('USB 기기 사용이 허용되지 않아서 원래 방식으로 소리가 나요. 껐다 켜면 다시 물어봐요.')
+    : usb.state === 'failed' ? t('이 인터페이스와는 직접 연결이 안 돼서 원래 방식으로 소리가 나요.')
+    : null;
   const onOff = [{ id: 'on', label: t('켜기') }, { id: 'off', label: t('끄기') }] as const;
   const auText = auLoadText(report.au);
 
@@ -280,6 +308,17 @@ export function RigSheet({ visible, onClose, busy }: {
 
         {meter?.clip && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
       </CrayonBox>
+
+      {usb && (usb.on || usb.present) && (
+        <>
+          <Label>{`🔌 ${t('USB 직접 연결 (시험 중)')}`}</Label>
+          <OptionChips options={onOff} value={usb.on ? 'on' : 'off'} onChange={(v) => switchUsb(v === 'on')} label={t('USB 직접 연결 (시험 중)')} />
+          <CText style={s.small}>{t('오디오 인터페이스와 소리를 바로 주고받아서 내 소리가 덜 늦게 들려요.')}</CText>
+          <CText style={s.warn}>⚠️ {t('켜기 전에 인터페이스의 볼륨을 줄여 주세요. 켜 둔 동안 노래·메트로놈과 다른 앱 소리는 인터페이스로 안 나와요. 끈 뒤에 소리가 안 나면 케이블을 뺐다 꽂아 주세요.')}</CText>
+          {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
+          {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
+        </>
+      )}
 
       {!WEB && channels > 1 && (
         <>

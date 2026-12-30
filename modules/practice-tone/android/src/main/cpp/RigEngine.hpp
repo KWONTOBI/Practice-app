@@ -18,6 +18,7 @@
 #include "InputTap.hpp"
 #include "RigDsp.hpp"
 #include "RigIo.hpp"
+#include "UsbDirect.hpp"
 
 namespace ptone {
 
@@ -51,6 +52,16 @@ class RigEngine {
   std::string start(const Devices& d);
   /** 입출력 다시 열기 (장치가 바뀜·끊김, 잠깐 멈췄다가 이어 갈 때) */
   bool restart(const Devices& d);
+  /** 🔌 다음 start·restart에서 한 번만: 이 USB 파일로 인터페이스와 직접 주고받아 봄 (안 되면 원래 방식으로 켜고 까닭을 directWhy에).
+   *  fd는 다음 restart·pause·stop이 끝난 뒤에 Kotlin이 닫음 */
+  void setDirect(int fd, std::vector<uint8_t> descriptors) {
+    directFd_ = fd;
+    directDesc_ = std::move(descriptors);
+  }
+  bool direct() const { return directOn_.load(); }
+  /** 직접 연결이 안 됐거나 끊긴 까닭 (영어. 없으면 빈 글자). start·restart와 같은 줄에서만 */
+  std::string directWhy() const { return directOn_.load() ? usb_.why() : directWhy_; }
+  int directChannels() const { return directOn_.load() ? usb_.channels() : 0; }
   /** 잠깐 멈춤: 입출력만 닫음 (이어 갈 때는 restart) */
   void pause();
   /** 켜진 채로 녹음 파일 준비. dry = 효과를 거치지 않은 소리로 */
@@ -78,7 +89,7 @@ class RigEngine {
   /** 녹음하는 동안 계산이 벅찬 적이 있는지 → 끊겼을 수 있음 */
   bool recordOverloaded() const { return recHeavy_.load(); }
   /** 켠 뒤로 소리가 끊긴 횟수 (이어폰으로 나가는 소리 + 놓친 입력) */
-  int breaks() const { return ring_.breaks() + inLost_.load() + outLost_.load(); }
+  int breaks() const { return ring_.breaks() + inLost_.load() + outLost_.load() + (directOn_.load() ? usb_.breaks() : 0); }
   /** 끊기거나 늦는 까닭 찾기용 한 줄 (영어). 한 스레드에서만 (화면이 1초에 한 번) */
   std::string health();
 
@@ -102,7 +113,9 @@ class RigEngine {
     int gen;
   };
 
-  void receive(const float* in, int stride, int frames);
+  /** out이 있으면(USB 직접 연결) 내 소리를 통에 넣는 대신 바로 거기에 (좌우 번갈아 frames쌍) */
+  void receive(const float* in, int stride, int frames, float* out = nullptr);
+  bool openDirect();
   void preferFastCores(int frames);
   bool openStreams(const Devices& d);
   void closeStreams();
@@ -134,6 +147,15 @@ class RigEngine {
   int hwStep(const InputWay& w);
   std::mutex io_;  // 장치를 여닫는 동안 measureDelay가 들여다보지 않게
   double inDelay_ = -1, ringDelay_ = -1, outDelay_ = -1;
+
+  UsbDirect usb_;  // 🔌 직접 연결 (시험 중)
+  std::atomic<bool> directOn_{false};
+  int directFd_ = -1;
+  std::vector<uint8_t> directDesc_;
+  std::string directWhy_;
+  bool gaveBack_ = false;  // 방금 안드로이드에게 돌려줬음
+  double usbBusy_ = 0;  // 직접 연결의 소리 스레드에서만
+  int usbFrames_ = 0;
 
   LoadMeter load_;
   const uint64_t fast_;     // 빠른 CPU 코어들 (0 = 고르지 않음)
