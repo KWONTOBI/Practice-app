@@ -65,6 +65,7 @@ class UsbDirect {
   std::vector<std::unique_ptr<Urb>> ins_, outs_;
   std::vector<Urb*> free_;
   UsbPacer pacer_;
+  inline static int queue_ = UsbPacer::kStart;  // start·stop에서만 (엔진이 새로 만들어져도 기억)
   std::vector<float> in_, lr_;
   int inFrames_ = 0, inSlots_ = 0, inBusy_ = 0, outBusy_ = 0, seenMs_ = 0, badMs_ = 0;
   bool gone_ = false;

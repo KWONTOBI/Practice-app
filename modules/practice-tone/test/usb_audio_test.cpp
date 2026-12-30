@@ -147,7 +147,7 @@ struct PaceSim {
   int busy = 4, silent = 0, emitted = 0, maxBusy = 0;
   float want = 0;
   bool jump = false;
-  std::vector<float> in = std::vector<float>(96 * 40);
+  std::vector<float> in = std::vector<float>(96 * 200);
   void step(int ms) {  // ms어치가 한꺼번에 들어옴 (그동안 ms개가 나감)
     busy = std::max(busy - ms, 0);
     std::fill(in.begin(), in.begin() + ms * 96, 0.5f);
@@ -169,9 +169,31 @@ static void testPacer() {
   for (int i = 0; i < 30000; i++) s.step(1);
   CHECK(s.busy == 3 && s.p.target() == 3 && s.p.breaks() == 0 && !s.jump, "넉넉하면 3까지 줄고 튀지 않음 → %d", s.busy);
   s.step(6);  // 6ms 늦음
-  CHECK(s.p.breaks() == 1 && s.busy == 4 && s.p.target() == 4, "끊기면 한 칸 늘림: %d번 %d", s.p.breaks(), s.busy);
+  CHECK(s.p.breaks() == 1 && s.busy == 7 && s.p.target() == 7, "끊기면 멈춘 만큼 늘림: %d번 %d", s.p.breaks(), s.busy);
   for (int i = 0; i < 100; i++) s.step(1);
-  CHECK(s.busy == 4 && s.p.breaks() == 1, "그 뒤로 안정");
+  CHECK(s.busy == 7 && s.p.breaks() == 1, "그 뒤로 안정");
+  s.step(200);  // 앱이 통째로 멈춘 것
+  CHECK(s.p.target() == 8, "아주 크게 멈춘 것에는 맞추지 않음 %d", s.p.target());
+  // 갤럭시 A17에서 본 모양: 20초에 한 번쯤 8ms 멈칫 (20분)
+  PaceSim a;
+  a.p.reset(8);
+  for (int i = 0; i < 60; i++) { for (int k = 0; k < 20000; k++) a.step(1); a.step(8); }
+  CHECK(a.p.breaks() <= 2 && a.busy <= 10 && !a.jump, "가끔 멈칫해도 한두 번만 끊김: %d번 줄 %d", a.p.breaks(), a.busy);
+  // 드물게(90초에 한 번) 멈칫하면 줄였다가 또 끊기기를 되풀이하지 않아야 함 (1시간)
+  PaceSim r;
+  r.p.reset(8);
+  for (int i = 0; i < 40; i++) { for (int k = 0; k < 90000; k++) r.step(1); r.step(8); }
+  std::printf("     8ms 멈칫: 20초마다 20분 %d번, 90초마다 1시간 %d번 끊김\n", a.p.breaks(), r.p.breaks());
+  CHECK(r.p.breaks() <= 4, "드물게 멈칫 1시간: %d번", r.p.breaks());
+  // 껐다 켜면 찾아 둔 길이에서 시작하고, 바로 줄이지 않음
+  PaceSim g;
+  g.p.reset(8, 9);
+  g.busy = 9;
+  for (int i = 0; i < 30000; i++) g.step(1);
+  CHECK(g.busy == 9 && g.p.breaks() == 0, "기억한 길이로 시작 %d", g.busy);
+  // 다시 조용해지면 결국 줄어듦
+  for (int i = 0; i < 6000000; i++) r.step(1);
+  CHECK(r.busy <= 5, "오래 조용하면 줄어듦 %d", r.busy);
   for (int i = 0; i < 40; i++) { s.step(9); for (int k = 0; k < 50; k++) s.step(1); }
   CHECK(s.p.target() >= 10 && s.p.target() <= UsbPacer::kMax && s.maxBusy <= UsbPacer::kMax + 2, "계속 늦으면 버틸 만큼 늘어남 %d", s.p.target());
   const int b = s.p.breaks();
@@ -372,7 +394,7 @@ static void testStream(const char* name, const Bytes& desc, bool high) {
     if (std::fabs(usb.heard[i + 2] - 2 * std::cos(0.05f) * usb.heard[i + 1] + usb.heard[i]) > 1e-3f) wrong++;
   // 컴퓨터가 바빠서 진짜로 늦을 수 있음 → 끊긴 횟수만큼은 봐줌
   CHECK(seen > 48 * 300 && wrong <= 12 * (d.breaks() + usb.starved), "%s 소리: %d개 가운데 %d개 다름 (끊김 %d)", name, seen, wrong, d.breaks());
-  CHECK(delay > 2 && delay < 14, "%s 늦음 %.1fms", name, delay);
+  CHECK(delay > 2 && delay < 20, "%s 늦음 %.1fms", name, delay);
   std::printf("     %s: %.1fms, %s\n", name, delay, health.c_str());
 }
 

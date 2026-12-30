@@ -166,7 +166,8 @@ std::string UsbDirect::start(int fd, const std::vector<uint8_t>& descriptors, Ho
     outs_.push_back(std::make_unique<Urb>(true, plan_.out.ep, packets(plan_.out), plan_.out.maxPacket));
     free_.push_back(outs_.back().get());
   }
-  pacer_.reset(plan_.out.slots(high_) * packets(plan_.out));
+  // 껐다 켜거나 다시 꽂아도, 이 폰에 맞게 찾아 둔 줄의 길이에서 시작 (처음부터 또 끊기며 찾지 않게)
+  pacer_.reset(plan_.out.slots(high_) * packets(plan_.out), queue_);
   // 밀린 입력을 한꺼번에 받아도 넘치지 않는 크기
   const int most = kInUrbs * packets(plan_.in) * std::max(plan_.in.maxPacket / plan_.in.frameBytes(), plan_.in.slots(high_) * kFramesPerSlot);
   in_.assign(size_t(most) * size_t(plan_.in.channels), 0.f);
@@ -185,6 +186,7 @@ void UsbDirect::stop() {
   if (thread_.joinable()) {
     stop_ = true;
     thread_.join();
+    queue_ = pacer_.target();
   }
   if (fd_ >= 0) giveBack();
   fd_ = -1;
@@ -284,7 +286,7 @@ void UsbDirect::send(const float* lr, int frames) {
 
 void UsbDirect::run() {
   hooks_.begin();
-  for (int i = 0; i < UsbPacer::kStart; i++) send(nullptr, pacer_.frames());
+  for (int i = 0; i < pacer_.target(); i++) send(nullptr, pacer_.frames());
   for (auto& u : ins_)
     if (!gone_ && !submit(*u)) gone_ = true;
   float gain = 0;  // 켤 때 툭 소리가 나지 않게 0.2초 동안 커짐

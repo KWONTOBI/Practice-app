@@ -191,20 +191,26 @@ inline void fromFloat(float x, int bytes, bool isFloat, uint8_t* p) {
 /**
  * 내보낼 소리를 1ms(또는 인터페이스가 정한 칸)씩 잘라서, 줄 서 있는 개수(depth)를 일정하게 지킴.
  * - 입력이 1ms 들어올 때마다 1ms를 내보냄 → 줄의 길이는 처음에 넣은 조용한 칸의 수 그대로 = 내 소리가 늦는 시간
- * - 계산이 늦어서 줄이 비면(끊김) 줄을 한 칸 늘림. 10초 동안 늘 넉넉했으면 두 칸을 겹쳐 한 칸으로 줄임(안 들리게)
+ * - 폰이 멈칫해서 줄이 비면(끊김) 이번에 멈춘 만큼을 견디게 한 번에 늘림 (한 칸씩 늘리면 그때마다 또 끊김: 갤럭시 A17에서 확인)
+ * - 오래 넉넉했으면 두 칸을 겹쳐 한 칸으로 줄임(안 들리게). 줄였다가 또 끊기면 다음에는 두 배 더 기다렸다가 줄임
  */
 class UsbPacer {
  public:
   static constexpr int kStart = 4, kMin = 3, kMax = 16;
-  static constexpr int kCalmMs = 10000;  // 이만큼 넉넉했으면 줄임
+  static constexpr int kCalmMs = 10000;      // 한 번도 안 끊겼을 때: 이만큼 넉넉했으면 줄임
+  static constexpr int kWaryMs = 60000;      // 끊긴 적이 있으면 이만큼부터
+  static constexpr int kMostMs = 960000;     // 아무리 늘어도 여기까지
+  static constexpr int kJump = 12;           // 한 번에 늘리는 것은 여기까지 (한 번 크게 멈췄다고 확 늦어지지 않게)
   static constexpr int kSpare = 3;       // 늘 이만큼 남아 있었으면 넉넉한 것
 
-  /** slots: 한 칸의 길이(0.125ms 단위) */
-  void reset(int slots) {
+  /** slots: 한 칸의 길이(0.125ms 단위), start: 처음 줄의 길이 */
+  void reset(int slots, int start = kStart) {
     slots_ = std::max(slots, 1);
     frames_ = slots_ * kFramesPerSlot;
     ms_ = std::max(slots_ / kSlotsPerMs, 1);
-    target_ = kStart;
+    target_ = std::clamp(start, kMin, kMax);
+    wait_ = target_ > kStart ? kWaryMs : kCalmMs;  // 전에 끊겨서 늘려 둔 길이면 천천히 줄임
+    shrunk_ = false;
     breaks_ = dropped_ = 0;
     owed_ = calm_ = warm_ = 0;
     low_ = kMax;
@@ -228,7 +234,10 @@ class UsbPacer {
     if (waiting <= 0) {
       if (!warming) {
         breaks_++;
-        target_ = std::min(target_ + 1, kMax);
+        // k칸이 한꺼번에 밀렸음 = 그만큼 멈췄음. 아주 크게 멈춘 것(버틸 수 없는 것)에는 맞추지 않음
+        target_ = std::min(std::max(target_ + 1, k < kMax ? std::min(k + 1, kJump) : 0), kMax);
+        wait_ = shrunk_ ? std::min(wait_ * 2, kMostMs) : std::max(wait_, kWaryMs);
+        shrunk_ = false;
       }
       calm_ = 0;
       low_ = kMax;
@@ -246,7 +255,7 @@ class UsbPacer {
     low_ = std::min(low_, waiting);
     calm_ += k * ms_;
     bool shrink = false;
-    if (calm_ >= kCalmMs) {
+    if (calm_ >= wait_) {
       shrink = low_ >= kSpare && target_ > kMin;
       calm_ = 0;
       low_ = kMax;
@@ -263,6 +272,7 @@ class UsbPacer {
         fade_.assign(fifo_.begin(), fifo_.begin() + long(n) * 2);
         fifo_.erase(fifo_.begin(), fifo_.begin() + long(n) * 2);
         target_--;
+        shrunk_ = true;
         break;
       }
       if (!fade_.empty()) {
@@ -293,7 +303,8 @@ class UsbPacer {
     dropped_ += k;
   }
   int slots_ = kSlotsPerMs, frames_ = 48, ms_ = 1, target_ = kStart, breaks_ = 0, dropped_ = 0;
-  int owed_ = 0, calm_ = 0, warm_ = 0, low_ = kMax;
+  int owed_ = 0, calm_ = 0, warm_ = 0, low_ = kMax, wait_ = kCalmMs;
+  bool shrunk_ = false;
   std::vector<float> fifo_, fade_;
 };
 
