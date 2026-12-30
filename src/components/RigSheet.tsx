@@ -216,7 +216,7 @@ export function RigSheet({ visible, onClose, busy }: {
   const ir = findItem(lib, rig.irId);
   const hasA = !!findItem(lib, rig.namA.id), hasB = !!findItem(lib, rig.namB.id);
   const usbNote = usbBusy ? `⏳ ${t('연결을 바꾸는 중이에요. 몇 초 걸려요.')}`
-    : usb?.state === 'back' ? `👉 ${t('원래 방식으로 돌아왔어요. 소리가 작거나 안 나면 폰의 볼륨 버튼과 인터페이스의 볼륨을 천천히 올려 보세요.')}`
+    : usb?.state === 'back' ? `👉 ${t('원래 방식으로 돌아왔어요. 이 앱이나 다른 앱의 소리가 안 나면 케이블을 다시 꽂고, 그래도 안 나면 폰을 껐다 켜 주세요.')}`
     : !usb?.on ? null
     : usb.state === 'on' ? `✅ ${t('인터페이스와 직접 연결했어요.')}`
     : usb.state === 'ask' ? `👉 ${t('폰에 뜬 창에서 이 USB 기기를 쓰도록 허용해 주세요.')}`

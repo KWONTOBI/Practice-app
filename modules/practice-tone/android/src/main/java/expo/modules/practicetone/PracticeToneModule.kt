@@ -82,6 +82,8 @@ class PracticeToneModule : Module() {
   private var nextTry = 0L
   /** 안드로이드의 원래 방식으로 입출력이 열려 있는지 (queue에서만) */
   private var plain = false
+  /** 까닭 찾기용: 직접 연결을 켜기 바로 전 안드로이드의 장치 번호 */
+  @Volatile private var before = ""
 
   override fun definition() = ModuleDefinition {
     Name("PracticeTone")
@@ -135,7 +137,7 @@ class PracticeToneModule : Module() {
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
     /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
-    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput() + devices.volumeText()) ?: "" }
+    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput() + devices.volumeText() + (if (before.isEmpty()) "" else ", was $before")) ?: "" }
 
     // 🔌 USB 직접 연결 (시험 중)
     Function("usbDirect") {
@@ -390,12 +392,12 @@ class PracticeToneModule : Module() {
 
   /**
    * 직접 연결을 켜기 바로 전: 노래·메트로놈을 우리 엔진 쪽으로 옮기고, 이 인터페이스로 내던 소리를 안드로이드가 스스로 닫을 때까지 기다림.
-   * 안드로이드는 조용해지고 3초 뒤에 닫음. 열려 있는 채로 가져가면, 돌려준 뒤에도 끊어진 옛 연결을 붙잡고 있어서 소리가 안 날 수 있음
+   * 안드로이드는 조용해지고 몇 초 뒤에 닫음. 열려 있는 채로 가져가면, 돌려준 뒤에 폰을 껐다 켤 때까지 모든 앱의 소리가 안 날 수 있음.
+   * 방금 끝난 소리는 우리가 알 길이 없어서(안드로이드는 '조용함'이라고 답함) 늘 기다림
    */
   private fun makeRoom(e: RigEngine) {
-    val busy = plain || devices.manager.isMusicActive
     PlayerRoute.use(true)
-    if (!busy) return
+    before = devices.places()
     if (plain) e.pause()
     plain = false
     Thread.sleep(QUIET_MS)
@@ -433,8 +435,8 @@ class PracticeToneModule : Module() {
   }
 
   companion object {
-    /** 안드로이드가 조용한 소리 길을 닫는 시간(3초)보다 조금 길게 */
-    private const val QUIET_MS = 3500L
+    /** 안드로이드가 조용한 소리 길을 닫는 시간(보통 3초)보다 길게. 3.5초로는 갤럭시 A17에서 끈 뒤 소리가 안 돌아와서 시험으로 8초 */
+    private const val QUIET_MS = 8000L
     private const val BACK_MS = 1000L
     private val STOPPED = mapOf("ok" to false, "reason" to "stopped")
 

@@ -77,9 +77,14 @@ class AudioDevices(context: Context) {
     return Volume(now, manager.getStreamMaxVolume(s), manager.isStreamMute(s), db, o != null && portType(o) == "usb")
   }
 
+  fun places() = "${place(input())} > ${place(output())}"
+
+  /** 안드로이드가 매긴 장치 번호와 자리 (예: 23@card=1;device=0). 직접 연결 앞뒤로 달라지는지 보려고 */
+  private fun place(d: AudioDeviceInfo?) = if (d == null) "-" else "${d.id}${if (Build.VERSION.SDK_INT >= 28 && portType(d) == "usb") "@" + d.address else ""}"
+
   /** 까닭 찾기용: 폰 볼륨과 소리 상태 (영어) */
   fun volumeText(): String = volume().let { v ->
-    ", vol ${v.now}/${v.max}${if (v.muted) " muted" else ""}${v.db?.let { " ${it.roundToInt()}dB" } ?: ""}, mode ${manager.mode}"
+    ", vol ${v.now}/${v.max}${if (v.muted) " muted" else ""}${v.db?.let { " ${it.roundToInt()}dB" } ?: ""}, mode ${manager.mode}, music ${if (manager.isMusicActive) 1 else 0}, dev ${places()}"
   }
 
   /** 까닭 찾기용: 인터페이스가 알려 주는 입력의 샘플레이트·채널·형식 (영어, 없으면 빈 글자) */

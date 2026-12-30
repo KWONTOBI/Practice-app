@@ -161,6 +161,11 @@ class RigEngine {
   const uint64_t fast_;     // 빠른 CPU 코어들 (0 = 고르지 않음)
   int untilPin_ = 0;        // 입력 스레드만: 다음에 코어를 살펴볼 때까지
   int inSeen_ = 0, outSeen_ = 0;  // 이번에 연 입출력에서 이미 센 것 (소리 스레드만)
+  std::atomic<uint32_t> inCount_{0}, outCount_{0};  // 주고받은 개수 (health가 5초마다 1초에 몇 개였는지 셈)
+  uint32_t inFrom_ = 0, outFrom_ = 0;  // 아래 셋도 health에서만
+  double rateFrom_ = 0;
+  int rateOpen_ = 0;
+  std::string rate_;
   std::atomic<float> sent_{0.f};  // 요즘 안드로이드에 넘긴 소리의 가장 큰 값 (health가 볼 때마다 0으로)
   std::atomic<int> inLost_{0}, outLost_{0}, opens_{0}, cpu_{-1};
   std::atomic<int> inBurst_{0}, inChannels_{0}, inPreset_{0}, outBurst_{0}, outBuffer_{0};

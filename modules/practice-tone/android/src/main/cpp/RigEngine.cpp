@@ -147,6 +147,7 @@ void RigEngine::preferFastCores(int frames) {
 
 void RigEngine::receive(const float* in, int stride, int frames, float* out) {
   lastInputMs_.store(nowMs(), std::memory_order_relaxed);
+  inCount_.fetch_add(uint32_t(frames), std::memory_order_relaxed);
   const bool rec = recording_.load();
   // 전화·마이크 차단·앱이 뒤로 감: 안드로이드는 입력을 멈추지 않고 완전한 0을 줌. 1.5초 넘게 이어지면 끊긴 녹음으로 봄
   const bool allZero = std::all_of(in, in + size_t(frames) * size_t(stride), [](float v) { return v == 0.f; });
@@ -194,6 +195,7 @@ void RigEngine::receive(const float* in, int stride, int frames, float* out) {
 
 oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream* s, void* data, int32_t frames) {
   auto* out = static_cast<float*>(data);
+  e.outCount_.fetch_add(uint32_t(frames), std::memory_order_relaxed);
   if (!e.monitor_.load(std::memory_order_relaxed)) {
     std::fill(out, out + size_t(frames) * 2, 0.f);
     e.ring_.drain();
@@ -578,10 +580,21 @@ std::string RigEngine::health() {
                 double(load_.load()) * 100, double(load_.peak()) * 100, ring_.breaks(), inLost_.load(), outLost_.load(),
                 inBurst_.load(), inFast_.load() ? "" : " slow", inChannels_.load(), inPreset_.load(), outBurst_.load(), outBuffer_.load(),
                 outFast_.load() ? "" : " slow", mmap_.load() ? " mmap" : "", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
+  // 1초에 실제로 몇 개씩 오가는지. 둘 다 48000에 가까워야 정상 (한쪽만 다르면 통이 자꾸 비거나 넘쳐서 끊김)
+  const double now = double(nowMs());
+  if (rateOpen_ != opens_.load() || now - rateFrom_ >= 5000) {
+    const uint32_t i = inCount_.load(), o = outCount_.load();
+    if (rateOpen_ == opens_.load()) rate_ = ", rate " + std::to_string(int((i - inFrom_) * 1000.0 / (now - rateFrom_))) + "/" + std::to_string(int((o - outFrom_) * 1000.0 / (now - rateFrom_)));
+    else rate_.clear();
+    rateOpen_ = opens_.load();
+    rateFrom_ = now;
+    inFrom_ = i;
+    outFrom_ = o;
+  }
   // 우리가 넘긴 소리(sent)는 큰데 안 들리면 폰 볼륨이나 안드로이드 쪽, sent가 -100이면 우리 쪽이 까닭
   std::snprintf(s + std::strlen(s), sizeof s - std::strlen(s), ", sent %.0fdB", 20.0 * std::log10(std::max(double(sent_.exchange(0.f)), 1e-5)));
   std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
-  return lock ? s + (", try" + tried_) + usb_.gaveBack() : std::string(s);
+  return lock ? s + rate_ + (", try" + tried_) + usb_.gaveBack() : s + rate_;
 }
 
 void RigEngine::stop() {

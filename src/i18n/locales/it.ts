@@ -538,7 +538,7 @@ export const it: Dict = {
   'USB 직접 연결 (시험 중)': 'USB diretto (prova)',
   '오디오 인터페이스와 소리를 바로 주고받아서 내 소리가 덜 늦게 들려요.': 'Scambia il suono direttamente con l’interfaccia audio, così ti senti con meno ritardo.',
   '켜기 전에 인터페이스의 볼륨을 줄여 주세요. 켜 둔 동안 이 앱의 노래·메트로놈은 인터페이스로 같이 나오고, 다른 앱 소리는 안 나와요.': 'Abbassa il volume dell’interfaccia prima di attivarlo. Mentre è attivo, anche i brani e il metronomo di questa app escono dall’interfaccia, le altre app no.',
-  '원래 방식으로 돌아왔어요. 소리가 작거나 안 나면 폰의 볼륨 버튼과 인터페이스의 볼륨을 천천히 올려 보세요.': 'Sei tornato alla modalità normale. Se il suono è basso o assente, alza piano il volume del telefono e quello dell’interfaccia.',
+  '원래 방식으로 돌아왔어요. 이 앱이나 다른 앱의 소리가 안 나면 케이블을 다시 꽂고, 그래도 안 나면 폰을 껐다 켜 주세요.': 'Sei tornato alla modalità normale. Se questa app o altre non hanno suono, ricollega il cavo. Se non basta, riavvia il telefono.',
   '폰 볼륨이 {n}/{max}이라 소리가 거의 안 들릴 수 있어요. 폰의 볼륨 버튼으로 천천히 올려 주세요.': 'Il volume del telefono è a {n}/{max}, quindi potresti non sentire quasi nulla. Alzalo piano con i tasti del volume.',
   '켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.': 'Mentre è attivo, i tasti del volume del telefono non hanno effetto. Regola il volume sull’interfaccia.',
   '연결을 바꾸는 중이에요. 몇 초 걸려요.': 'Cambio della connessione in corso. Ci vuole qualche secondo.',
