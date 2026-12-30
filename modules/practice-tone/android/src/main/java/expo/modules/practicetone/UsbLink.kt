@@ -67,11 +67,11 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
     }
   }
 
-  /** 화면에 보여 줄 것. state: off 꺼짐, replug 껐는데 소리가 안 나면 다시 꽂아야 할 수 있음, idle 아직 안 켬, none 꽂힌 것 없음, ask 허락 기다림, denied 거절, on 연결됨, failed 안 됨 */
+  /** 화면에 보여 줄 것. state: off 꺼짐, back 직접 연결을 쓰다가 껐음 (소리 크기를 다시 맞춰야 할 수 있음), idle 아직 안 켬, none 꽂힌 것 없음, ask 허락 기다림, denied 거절, on 연결됨, failed 안 됨 */
   fun view(): Map<String, Any> = mapOf(
     "on" to on, "state" to when {
     on && state == "off" -> "idle"
-    !on && state == "off" && lent != null && usb?.deviceList?.containsKey(lent) == true -> "replug"
+    !on && state == "off" && lent != null && usb?.deviceList?.containsKey(lent) == true -> "back"
     else -> state
   }, "detail" to detail, "present" to present)
 

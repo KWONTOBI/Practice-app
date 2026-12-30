@@ -216,7 +216,7 @@ export function RigSheet({ visible, onClose, busy }: {
   const ir = findItem(lib, rig.irId);
   const hasA = !!findItem(lib, rig.namA.id), hasB = !!findItem(lib, rig.namB.id);
   const usbNote = usbBusy ? `⏳ ${t('연결을 바꾸는 중이에요. 몇 초 걸려요.')}`
-    : usb?.state === 'replug' ? `👉 ${t('원래 방식으로 돌아왔어요. 소리가 안 나면 케이블을 뺐다 꽂아 주세요.')}`
+    : usb?.state === 'back' ? `👉 ${t('원래 방식으로 돌아왔어요. 소리가 작거나 안 나면 폰의 볼륨 버튼과 인터페이스의 볼륨을 천천히 올려 보세요.')}`
     : !usb?.on ? null
     : usb.state === 'on' ? `✅ ${t('인터페이스와 직접 연결했어요.')}`
     : usb.state === 'ask' ? `👉 ${t('폰에 뜬 창에서 이 USB 기기를 쓰도록 허용해 주세요.')}`
@@ -290,6 +290,7 @@ export function RigSheet({ visible, onClose, busy }: {
       <CrayonBox color={colors.card} shadow={colors.inkSoft}>
         {inputName ? <CText bold style={s.file}>{inputName}</CText> : <CText style={s.small}>{t('켜면 입력 장치를 찾아요')}</CText>}
         {outputName && <CText style={s.small}>{`🔈 ${outputName}`}</CText>}
+        {active && usb?.quiet && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔈 {t('폰 볼륨이 {n}/{max}이라 소리가 거의 안 들릴 수 있어요. 폰의 볼륨 버튼으로 천천히 올려 주세요.', { n: usb.volume ?? 0, max: usb.volumeMax ?? 0 })}</CText>}
         <CText style={s.small}>{WEB ? t('입력·출력 장치는 ⚙️ 설정에서 바꿀 수 있어요.') : t(ON_MAC ? '맥에서는 시스템 설정 > 사운드에서 고른 입력·출력을 써요.' : '오디오 인터페이스를 꽂으면 입력·출력이 자동으로 인터페이스로 바뀌어요.')}</CText>
 
         <View style={s.meterBox} accessibilityRole="progressbar" accessibilityLabel={t('입력 크기')}
@@ -317,6 +318,7 @@ export function RigSheet({ visible, onClose, busy }: {
           <OptionChips options={onOff} value={usb.on ? 'on' : 'off'} onChange={(v) => switchUsb(v === 'on')} label={t('USB 직접 연결 (시험 중)')} />
           <CText style={s.small}>{t('오디오 인터페이스와 소리를 바로 주고받아서 내 소리가 덜 늦게 들려요.')}</CText>
           <CText style={s.warn}>⚠️ {t('켜기 전에 인터페이스의 볼륨을 줄여 주세요. 켜 둔 동안 이 앱의 노래·메트로놈은 인터페이스로 같이 나오고, 다른 앱 소리는 안 나와요.')}</CText>
+          {usb.on && <CText style={s.small}>{t('켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.')}</CText>}
           {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
           {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
         </>

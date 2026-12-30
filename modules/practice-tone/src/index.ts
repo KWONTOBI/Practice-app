@@ -49,8 +49,9 @@ export type RigParams = {
 };
 
 /** 🔌 USB 직접 연결: 스위치, 인터페이스가 꽂혀 있는지, 지금 상태, 안 된 까닭(영어)
- *  off 꺼짐 · idle 소리를 켜면 연결 · none 꽂힌 것 없음 · ask 허락 기다림 · denied 거절 · on 연결됨 · failed 안 됨 · replug 껐는데, 소리가 안 나면 다시 꽂아야 할 수 있음 */
-export type UsbDirect = { on: boolean; present: boolean; state: 'off' | 'idle' | 'none' | 'ask' | 'denied' | 'on' | 'failed' | 'replug'; detail: string };
+ *  off 꺼짐 · idle 소리를 켜면 연결 · none 꽂힌 것 없음 · ask 허락 기다림 · denied 거절 · on 연결됨 · failed 안 됨 · back 쓰다가 껐음
+ *  volume/volumeMax 폰의 미디어 볼륨, quiet 폰 볼륨이 작아서 인터페이스 소리가 거의 안 들림 (직접 연결 중에는 폰 볼륨이 안 걸려서 늘 false) */
+export type UsbDirect = { on: boolean; present: boolean; state: 'off' | 'idle' | 'none' | 'ask' | 'denied' | 'on' | 'failed' | 'back'; detail: string; volume?: number; volumeMax?: number; quiet?: boolean };
 
 /** auDead: AUv3 효과 앱이 멈춤 (원래 소리로 계속), overload: NAM 계산이 벅참 (웹·윈도우·안드로이드만)
  * load: 소리 계산이 벅찬 정도 (1 = 겨우 따라감), breaks: 켠 뒤로 소리가 끊긴 횟수 (안드로이드만)

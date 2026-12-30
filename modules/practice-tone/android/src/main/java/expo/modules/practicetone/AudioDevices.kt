@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import kotlin.math.roundToInt
 
 /** 엔진에 넘길 장치. 번호 0 = 기기가 알아서 (폰 마이크·유선·블루투스) */
 data class Picked(
@@ -59,6 +60,26 @@ class AudioDevices(context: Context) {
       ),
       "output" to if (o == null) mapOf("type" to "none", "name" to "") else mapOf("type" to portType(o), "name" to o.productName.toString()),
     )
+  }
+
+  /** 폰의 미디어 볼륨. 안드로이드는 이어폰·USB마다 따로 기억하고, 원래 방식의 소리에만 걸림 (직접 연결에는 안 걸림) */
+  class Volume(val now: Int, val max: Int, val muted: Boolean, /** 실제로 줄어드는 정도. 모르면 null */ val db: Float?, val usb: Boolean) {
+    /** 인터페이스로 내는데 폰 볼륨 때문에 거의 안 들릴 만큼 작은지 */
+    val quiet get() = usb && max > 0 && (muted || now == 0 || (if (db != null) db <= -30f else now * 4 <= max))
+  }
+
+  fun volume(): Volume {
+    val o = output()
+    val s = AudioManager.STREAM_MUSIC
+    val now = manager.getStreamVolume(s)
+    val db = if (Build.VERSION.SDK_INT < 28 || o == null) null
+    else try { manager.getStreamVolumeDb(s, now, o.type).takeIf { it.isFinite() } } catch (err: Exception) { null }
+    return Volume(now, manager.getStreamMaxVolume(s), manager.isStreamMute(s), db, o != null && portType(o) == "usb")
+  }
+
+  /** 까닭 찾기용: 폰 볼륨과 소리 상태 (영어) */
+  fun volumeText(): String = volume().let { v ->
+    ", vol ${v.now}/${v.max}${if (v.muted) " muted" else ""}${v.db?.let { " ${it.roundToInt()}dB" } ?: ""}, mode ${manager.mode}"
   }
 
   /** 까닭 찾기용: 인터페이스가 알려 주는 입력의 샘플레이트·채널·형식 (영어, 없으면 빈 글자) */

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <thread>
 #include <utility>
@@ -202,6 +203,9 @@ oboe::DataCallbackResult RigEngine::Output::onAudioReady(oboe::AudioStream* s, v
       e.ring_.pop(out + size_t(done) * 2, n);
       done += n;
     }
+    float top = e.sent_.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < size_t(frames) * 2; i++) top = std::max(top, std::fabs(out[i]));
+    e.sent_.store(top, std::memory_order_relaxed);
   }
   if (e.tuner_) e.tuner_->tune();  // 끊기면 버퍼를 조금 늘림 (늦어짐과 끊김 사이 균형)
   const auto lost = s->getXRunCount();
@@ -567,13 +571,15 @@ std::string RigEngine::health() {
     return s + usb_.health() + ", songs " + std::to_string(songs.used()) + " short " + std::to_string(songs.shorts()) + (why.empty() ? "" : ", " + why);
   }
   measureDelay();
-  char s[280], late[60] = "";
+  char s[320], late[60] = "";
   if (inDelay_ >= 0 && outDelay_ >= 0)
     std::snprintf(late, sizeof late, "delay %.0f = %.0f+%.0f+%.0f, ", inDelay_ + ringDelay_ + outDelay_, inDelay_, ringDelay_, outDelay_);
   std::snprintf(s, sizeof s, "%sload %.0f/%.0f, late %d+%d+%d, in %d%s ch%d p%d, out %d/%d%s%s, cushion %d, cpu %d/%llx, open %d", late,
                 double(load_.load()) * 100, double(load_.peak()) * 100, ring_.breaks(), inLost_.load(), outLost_.load(),
                 inBurst_.load(), inFast_.load() ? "" : " slow", inChannels_.load(), inPreset_.load(), outBurst_.load(), outBuffer_.load(),
                 outFast_.load() ? "" : " slow", mmap_.load() ? " mmap" : "", int(ring_.cushion()), cpu_.load(), static_cast<unsigned long long>(fast_), opens_.load());
+  // 우리가 넘긴 소리(sent)는 큰데 안 들리면 폰 볼륨이나 안드로이드 쪽, sent가 -100이면 우리 쪽이 까닭
+  std::snprintf(s + std::strlen(s), sizeof s - std::strlen(s), ", sent %.0fdB", 20.0 * std::log10(std::max(double(sent_.exchange(0.f)), 1e-5)));
   std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
   return lock ? s + (", try" + tried_) + usb_.gaveBack() : std::string(s);
 }

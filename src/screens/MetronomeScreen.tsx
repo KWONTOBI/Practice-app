@@ -1,5 +1,5 @@
 // 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·3연음·6연음)·소리 4종·첫 박 강조
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
 import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
@@ -31,20 +31,25 @@ export function MetronomeScreen({ settings, onChange, engine }: {
   const set = (p: Partial<MetronomeSettings>) => onChange({ ...settings, ...p });
   const bump = (d: number) => set({ bpm: clampMetroBpm(settings.bpm + d) });
 
+  // 좁은 폰에서는 다섯 칸이 한 줄에 안 들어가 끝이 잘림 → 양옆 단추를 위아래로 쌓음
+  const narrow = useWindowDimensions().width < 400;
+  const step = (d: number) => (
+    <CButton small label={d > 0 ? `+${d}` : `${d}`} color={colors.card} onPress={() => bump(d)}
+      accessibilityLabel={d > 0 ? t('{n} 빠르게', { n: d }) : t('{n} 느리게', { n: -d })} />
+  );
+
   const tap = (bpm: number) => set({ bpm: clampMetroBpm(bpm) });
 
   return (
     <ScreenScroll title={`🥁 ${t('메트로놈')}`} sub={t('박자에 맞춰 연습하면 실력이 쑥쑥!')}>
       <CrayonBox style={gap} shadow={colors.yellow}>
         <View style={s.bpmRow}>
-          <CButton small label="-10" color={colors.card} onPress={() => bump(-10)} accessibilityLabel={t('{n} 느리게', { n: 10 })} />
-          <CButton small label="-1" color={colors.card} onPress={() => bump(-1)} accessibilityLabel={t('{n} 느리게', { n: 1 })} />
+          <View style={[s.bpmSide, narrow && s.bpmStack]}>{step(-10)}{step(-1)}</View>
           <View style={s.bpmBox} accessibilityLabel={t('템포 {n} BPM', { n: settings.bpm })}>
             <CText bold style={s.bpm}>{settings.bpm}</CText>
             <CText style={s.bpmUnit}>BPM</CText>
           </View>
-          <CButton small label="+1" color={colors.card} onPress={() => bump(1)} accessibilityLabel={t('{n} 빠르게', { n: 1 })} />
-          <CButton small label="+10" color={colors.card} onPress={() => bump(10)} accessibilityLabel={t('{n} 빠르게', { n: 10 })} />
+          <View style={[s.bpmSide, narrow && s.bpmStack]}>{step(1)}{step(10)}</View>
         </View>
         <CText style={s.tempoName}>{t(tempoName(settings.bpm))}</CText>
 
@@ -101,6 +106,8 @@ function Beats({ settings, current, onToggleAccent }: { settings: MetronomeSetti
 
 const s = StyleSheet.create({
   bpmRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  bpmSide: { flexDirection: 'row', gap: 6 },
+  bpmStack: { flexDirection: 'column' },
   bpmBox: { alignItems: 'center', minWidth: 96 },
   bpm: { fontSize: 64, lineHeight: 70 },
   bpmUnit: { fontSize: 16, color: colors.inkSoft, marginTop: -6 },

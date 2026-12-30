@@ -135,10 +135,13 @@ class PracticeToneModule : Module() {
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
     /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
-    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput()) ?: "" }
+    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput() + devices.volumeText()) ?: "" }
 
     // 🔌 USB 직접 연결 (시험 중)
-    Function("usbDirect") { if (link.supported) link.view() else null }
+    Function("usbDirect") {
+      if (!link.supported) null
+      else devices.volume().let { v -> link.view() + mapOf("volume" to v.now, "volumeMax" to v.max, "quiet" to (!link.live && v.quiet)) }
+    }
     AsyncFunction("setUsbDirect") { on: Boolean ->
       link.switchTo(on)
       if (engine != null && !paused) reopen(force = true)
