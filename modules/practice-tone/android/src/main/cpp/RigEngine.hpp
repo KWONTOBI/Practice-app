@@ -54,6 +54,9 @@ class RigEngine {
   bool restart(const Devices& d);
   /** 🔌 다음 start·restart에서 한 번만: 이 USB 파일로 인터페이스와 직접 주고받아 봄 (안 되면 원래 방식으로 켜고 까닭을 directWhy에).
    *  fd는 다음 restart·pause·stop이 끝난 뒤에 Kotlin이 닫음 */
+  /// 🧪 (시험판) 원래 방식의 어느 부분이 다른 앱 소리까지 망가뜨리는지 가려 봄. 다음에 열 때부터
+  /// 1 = 입력만 열기, 2 = 입력·출력 모두 가장 평범하게, 3 = 입력은 평범하게·출력은 빠르게, 4 = 지금 방식 그대로
+  void setTrial(int n) { trial_.store(n); }
   void setDirect(int fd, std::vector<uint8_t> descriptors) {
     directFd_ = fd;
     directDesc_ = std::move(descriptors);
@@ -161,6 +164,7 @@ class RigEngine {
   const uint64_t fast_;     // 빠른 CPU 코어들 (0 = 고르지 않음)
   int untilPin_ = 0;        // 입력 스레드만: 다음에 코어를 살펴볼 때까지
   int inSeen_ = 0, outSeen_ = 0;  // 이번에 연 입출력에서 이미 센 것 (소리 스레드만)
+  std::atomic<int> trial_{4};
   std::atomic<uint32_t> inCount_{0}, outCount_{0};  // 주고받은 개수 (health가 5초마다 1초에 몇 개였는지 셈)
   uint32_t inFrom_ = 0, outFrom_ = 0;  // 아래 셋도 health에서만
   double rateFrom_ = 0;

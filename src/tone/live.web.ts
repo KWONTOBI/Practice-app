@@ -110,6 +110,7 @@ export async function checkNamFile(uri: string): Promise<NamCheck> {
 export const appVersion = (): string | null => null;
 export const soundHealth = (): string => '';
 export const usbDirect = (): UsbDirect | null => null;
+export async function setSoundTrial(_n: number): Promise<void> {}
 export async function setUsbDirect(_on: boolean): Promise<void> {}
 export function attachPlayer(_player: object) {}
 

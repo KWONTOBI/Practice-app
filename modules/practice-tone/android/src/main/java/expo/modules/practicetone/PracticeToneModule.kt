@@ -84,6 +84,7 @@ class PracticeToneModule : Module() {
   private var plain = false
   /** 까닭 찾기용: 직접 연결을 켜기 바로 전 안드로이드의 장치 번호 */
   @Volatile private var before = ""
+  private var trial = 4
 
   override fun definition() = ModuleDefinition {
     Name("PracticeTone")
@@ -146,6 +147,13 @@ class PracticeToneModule : Module() {
     }
     AsyncFunction("setUsbDirect") { on: Boolean ->
       link.switchTo(on)
+      if (engine != null && !paused) reopen(force = true)
+    }.runOnQueue(queue)
+
+    // 🧪 (시험판) 원래 방식의 어느 부분이 말썽인지 가려 보기. 앱을 껐다 켜면 4(지금 방식)로
+    AsyncFunction("trial") { n: Int ->
+      trial = n
+      engine?.setTrial(n)
       if (engine != null && !paused) reopen(force = true)
     }.runOnQueue(queue)
 
@@ -234,6 +242,7 @@ class PracticeToneModule : Module() {
       m.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 0,
     )
     val e = RigEngine()
+    e.setTrial(trial)
     val result = mutableMapOf<String, Any>()
     try {
       path(config.namA)?.let { result["a"] = e.loadNam(0, it, config.liteA) }
@@ -435,8 +444,8 @@ class PracticeToneModule : Module() {
   }
 
   companion object {
-    /** 안드로이드가 조용한 소리 길을 닫는 시간(보통 3초)보다 길게. 3.5초로는 갤럭시 A17에서 끈 뒤 소리가 안 돌아와서 시험으로 8초 */
-    private const val QUIET_MS = 8000L
+    /** 안드로이드가 조용한 소리 길을 닫는 시간(보통 3초)보다 조금 길게. 갤럭시 A17에서는 8초로 해도 끈 뒤 소리가 안 돌아왔음 */
+    private const val QUIET_MS = 3500L
     private const val BACK_MS = 1000L
     private val STOPPED = mapOf("ok" to false, "reason" to "stopped")
 
