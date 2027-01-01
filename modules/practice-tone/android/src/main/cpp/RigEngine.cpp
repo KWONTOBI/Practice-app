@@ -232,34 +232,28 @@ bool RigEngine::openStreams(const Devices& d) {
   opens_.fetch_add(1);
   if (openDirect()) return true;
 
-  const int trial = trial_.load();
-  const bool inputOnly = trial <= 5;
-  const int rate = trial == 1 || trial == 6 ? 44100 : trial == 2 || trial == 7 ? 96000 : trial == 3 ? 32000 : kRate;
-
   // 출력 먼저. 출력을 못 열어도 입력 확인·녹음은 할 수 있게 계속함
   oboe::AudioStreamBuilder ob;
   ob.setDirection(oboe::Direction::Output)
-      ->setPerformanceMode(oboe::PerformanceMode::None)
-      ->setSharingMode(oboe::SharingMode::Shared)
+      ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+      ->setSharingMode(oboe::SharingMode::Exclusive)
       ->setFormat(oboe::AudioFormat::Float)
       ->setFormatConversionAllowed(true)
       ->setChannelCount(2)
       ->setChannelConversionAllowed(true)
-      ->setSampleRate(rate)
-      ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::None)
+      ->setSampleRate(kRate)
+      ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
       ->setUsage(oboe::Usage::Media)
       ->setContentType(oboe::ContentType::Music)
       ->setDataCallback(outputCb_)
       ->setErrorCallback(errors);
   ob.setDeviceId(d.outputId);
-  oboe::Result r = inputOnly ? oboe::Result::ErrorUnavailable : ob.openStream(out_);
-  if (r != oboe::Result::OK && d.outputId != 0 && !inputOnly) {
+  oboe::Result r = ob.openStream(out_);
+  if (r != oboe::Result::OK && d.outputId != 0) {
     ob.setDeviceId(0);
     r = ob.openStream(out_);
   }
-  if (r == oboe::Result::OK && trial >= 6) {
-    // 버퍼도 안드로이드가 정한 그대로
-  } else if (r == oboe::Result::OK) {
+  if (r == oboe::Result::OK) {
     // 한 번 반만큼만 채워 두고 시작 (두 번이면 5ms쯤 더 늦음). 내보내는 일은 가벼워서 괜찮고, 끊기면 tuner_가 반 번씩 늘림
     const int burst = std::max(out_->getFramesPerBurst(), 1);
     tuner_ = std::make_unique<oboe::LatencyTuner>(*out_);
@@ -275,14 +269,14 @@ bool RigEngine::openStreams(const Devices& d) {
   auto tryInput = [&](const InputWay& w) {
     oboe::AudioStreamBuilder ib;
     ib.setDirection(oboe::Direction::Input)
-        ->setPerformanceMode(oboe::PerformanceMode::None)
-        ->setSharingMode(oboe::SharingMode::Shared)
+        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setSharingMode(oboe::SharingMode::Exclusive)
         ->setFormat(w.int16 ? oboe::AudioFormat::I16 : oboe::AudioFormat::Float)
         ->setFormatConversionAllowed(true)
         ->setSessionId(w.session ? oboe::SessionId::Allocate : oboe::SessionId::None)
         ->setChannelCount(w.channels)
-        ->setSampleRate(rate)
-        ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::None)
+        ->setSampleRate(kRate)
+        ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
         ->setInputPreset(w.preset)
         ->setDataCallback(inputCb_)
         ->setErrorCallback(errors);
@@ -297,20 +291,8 @@ bool RigEngine::openStreams(const Devices& d) {
   };
   bool ok = false;
   // 전에 찾아 둔 방식이 있으면 그대로 (장치를 다시 열 때마다 헤매지 않게)
-  if (trial <= 7) {  // 이것저것 열어 보지 않고 한 번만
-    way_.reset();
-    tried_.clear();
-    const int from = trial == 4 ? mic_.load() : d.inputId;
-    ok = tryInput({from, trial == 4 ? 1 : std::clamp(d.inputChannels, 1, kMaxInputs), oboe::InputPreset::VoiceRecognition});
-    const auto shape = [](oboe::AudioStream& a) {
-      return std::to_string(a.getSampleRate()) + ">" + std::to_string(a.getHardwareSampleRate()) + "/" + std::to_string(a.getHardwareChannelCount()) + "/f" + std::to_string(int(a.getHardwareFormat()));
-    };
-    if (seen_.size() > 400) seen_.clear();
-    seen_ += " " + std::to_string(trial) + ":" + (ok ? shape(*in_) : "x") + (out_ ? "+" + shape(*out_) : "");
-  } else if (way_ && wayFor_ == d) {
-    ok = tryInput(*way_);
-  }
-  if (!ok && trial > 7) {
+  if (way_ && wayFor_ == d) ok = tryInput(*way_);
+  if (!ok) {
     way_.reset();
     const auto usual = d.unprocessed ? oboe::InputPreset::Unprocessed : oboe::InputPreset::VoiceRecognition;
     const auto other = d.unprocessed ? oboe::InputPreset::VoiceRecognition : oboe::InputPreset::Unprocessed;
@@ -612,7 +594,7 @@ std::string RigEngine::health() {
   // 우리가 넘긴 소리(sent)는 큰데 안 들리면 폰 볼륨이나 안드로이드 쪽, sent가 -100이면 우리 쪽이 까닭
   std::snprintf(s + std::strlen(s), sizeof s - std::strlen(s), ", sent %.0fdB", 20.0 * std::log10(std::max(double(sent_.exchange(0.f)), 1e-5)));
   std::unique_lock<std::mutex> lock(io_, std::try_to_lock);  // 장치를 여는 동안 화면이 기다리며 멈추지 않게
-  return lock ? s + rate_ + ", test " + std::to_string(trial_.load()) + (", seen" + seen_) + usb_.gaveBack() : s + rate_;
+  return lock ? s + rate_ + (", try" + tried_) + usb_.gaveBack() : s + rate_;
 }
 
 void RigEngine::stop() {

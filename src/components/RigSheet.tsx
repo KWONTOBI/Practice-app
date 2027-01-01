@@ -9,7 +9,7 @@ import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { FxPanel } from './FxPanel';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { TonePanel } from './TonePanel';
-import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, setSoundTrial, setUsbDirect, soundHealth, usbDirect, type AuInfo, type AuLoad } from '../tone/live';
+import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, setUsbDirect, soundHealth, usbDirect, type AuInfo, type AuLoad } from '../tone/live';
 import {
   CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createMeterWindow, heardChannels, INPUT_STEPS, MAX_CHANNEL, meterAdvice, meterBar, NAM_MIX_STEPS, speakerLoop, toDb, type MeterAdvice, type RigSettings,
 } from '../tone/rig';
@@ -86,14 +86,6 @@ export function RigSheet({ visible, onClose, busy }: {
     const timer = setInterval(look, 1000);
     return () => clearInterval(timer);
   }, [visible]);
-  // 🧪 시험판에서만: 원래 방식의 어느 부분이 말썽인지 귀로 가려 보기 (까닭을 찾으면 지울 것)
-  const [trial, setTrial] = useState('1');
-  const tryWay = async (id: string) => {
-    if (busy || usbBusy) return;
-    setUsbBusy(true);
-    await setSoundTrial(Number(id)).then(() => setTrial(id), () => {});
-    setUsbBusy(false);
-  };
   const switchUsb = async (on: boolean) => {
     if (busy || usbBusy) return;
     setUsbBusy(true);
@@ -329,12 +321,6 @@ export function RigSheet({ visible, onClose, busy }: {
           {usb.on && <CText style={s.small}>{t('켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.')}</CText>}
           {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
           {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
-        </>
-      )}
-      {Platform.OS === 'android' && !usb?.on && (
-        <>
-          <Label>🧪 Test</Label>
-          <OptionChips options={['1', '2', '3', '4', '5', '6', '7'].map((id) => ({ id, label: id }))} value={trial} onChange={tryWay} label="Test" />
         </>
       )}
 

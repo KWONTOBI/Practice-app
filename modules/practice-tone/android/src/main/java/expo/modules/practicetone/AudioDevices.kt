@@ -77,12 +77,6 @@ class AudioDevices(context: Context) {
     return Volume(now, manager.getStreamMaxVolume(s), manager.isStreamMute(s), db, o != null && portType(o) == "usb")
   }
 
-  /** 🧪 (시험판) 폰 마이크 번호. 없으면 0 */
-  fun builtInMic(): Int = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }?.id ?: 0
-
-  /** 🧪 (시험판) 지금 안드로이드가 노래를 섞어 내보내는 샘플레이트 */
-  fun outputRate(): Int = android.media.AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)
-
   fun places() = "${place(input())} > ${place(output())}"
 
   /** 안드로이드가 매긴 장치 번호와 자리 (예: 23@card=1;device=0). 직접 연결 앞뒤로 달라지는지 보려고 */

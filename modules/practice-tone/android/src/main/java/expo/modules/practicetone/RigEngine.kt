@@ -32,9 +32,6 @@ class RigEngine {
   fun restart(d: Picked): Boolean = nativeRestart(handle, d.inputId, d.inputChannels, d.outputId, d.unprocessed, d.mono)
 
   /** 🔌 다음에 켤 때 한 번, 이 USB 파일로 직접 연결해 봄 (-1 = 안 함) */
-  /** 🧪 (시험판) 원래 방식을 여는 일곱 가지 방법 */
-  fun setTrial(n: Int, mic: Int) = use(Unit) { nativeTrial(it, n, mic) }
-
   fun setDirect(fd: Int, descriptors: ByteArray) = use(Unit) { nativeSetDirect(it, fd, descriptors) }
 
   /** 직접 연결로 켜져 있는지, 안 됐거나 끊긴 까닭 */
@@ -143,7 +140,6 @@ class RigEngine {
     @JvmStatic private external fun nativeRestart(h: Long, inId: Int, inCh: Int, outId: Int, unprocessed: Boolean, mono: Boolean): Boolean
     @JvmStatic private external fun nativeStartRecording(h: Long)
     @JvmStatic private external fun nativeSetDirect(h: Long, fd: Int, descriptors: ByteArray)
-    @JvmStatic private external fun nativeTrial(h: Long, n: Int, mic: Int)
     @JvmStatic private external fun nativeDirect(h: Long): Array<String>
     @JvmStatic private external fun nativePause(h: Long)
     @JvmStatic private external fun nativePrepareRecording(h: Long, path: ByteArray, dry: Boolean): Boolean
