@@ -318,6 +318,7 @@ export function RigSheet({ visible, onClose, busy }: {
           <OptionChips options={onOff} value={usb.on ? 'on' : 'off'} onChange={(v) => switchUsb(v === 'on')} label={t('USB 직접 연결 (시험 중)')} />
           <CText style={s.small}>{t('오디오 인터페이스와 소리를 바로 주고받아서 내 소리가 덜 늦게 들려요.')}</CText>
           <CText style={s.warn}>⚠️ {t('켜기 전에 인터페이스의 볼륨을 줄여 주세요. 켜 둔 동안 이 앱의 노래·메트로놈은 인터페이스로 같이 나오고, 다른 앱 소리는 안 나와요.')}</CText>
+          {usb.on && usb.present && <CText bold={!active} style={active ? s.small : s.warn} accessibilityLiveRegion="polite">👉 {t('연습하는 동안 Rig 소리를 켜 두세요. 끄면 이 앱의 노래·메트로놈이 인터페이스로 안 나올 수 있어요.')}</CText>}
           {usb.on && <CText style={s.small}>{t('켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.')}</CText>}
           {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
           {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}

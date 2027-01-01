@@ -145,8 +145,10 @@ class PracticeToneModule : Module() {
       else devices.volume().let { v -> link.view() + mapOf("volume" to v.now, "volumeMax" to v.max, "quiet" to (!link.live && v.quiet)) }
     }
     AsyncFunction("setUsbDirect") { on: Boolean ->
+      val was = link.on
       link.switchTo(on)
-      if (engine != null && !paused) reopen(force = true)
+      // 꺼져 있던 것을 그대로 두는 답('지금처럼 쓰기')이면 나던 소리를 끊지 않음
+      if ((on || was) && engine != null && !paused) reopen(force = true)
     }.runOnQueue(queue)
 
     // 🎵 expo-audio 재생기(노래·메트로놈…)를 알려 줌 → 직접 연결 중에는 그 소리도 인터페이스로 나가게 (PlayerRoute.kt)

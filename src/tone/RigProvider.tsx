@@ -4,13 +4,14 @@
 // - 다른 앱을 보는 동안에도 계속 남 (아이폰: app.json의 UIBackgroundModes audio, 안드로이드: RigService 알림)
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import { AU_SUPPORTED, auTone, canAutoStart, dropAuTone, NAM_SUPPORTED, startLive, TONE_SUPPORTED } from './live';
+import { AU_SUPPORTED, auTone, canAutoStart, dropAuTone, NAM_SUPPORTED, setUsbDirect, startLive, TONE_SUPPORTED, usbDirect } from './live';
 import { createRigHost, type HostState, type RigHost, type StartResult } from './rigHost';
-import { DEFAULT_RIG, dropMissing, parseRig, RIG_KEY, type RigSettings } from './rig';
+import { DEFAULT_RIG, dropMissing, parseRig, RIG_KEY, shouldAskUsb, type RigSettings } from './rig';
 import {
   applyTone, beforeId, cleanToneName, makeTone, MAX_TONES, mergeTones, NO_TONES, parseTones, putTone, renameTone, sameTone, TONES_KEY, type Tone, type Tones,
 } from './tones';
 import { claimForRig } from '../audio/session';
+import { useDialog } from '../dialog';
 import { useLibrary } from '../library/LibraryProvider';
 import { findItem, newId, type LibItem, type Library } from '../library/library';
 import { loadSetting, saveSetting } from '../storage';
@@ -120,6 +121,31 @@ export function RigProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [host]);
   useEffect(() => () => { host.turnOff(); }, [host]);
+
+  // 🔌 안드로이드: Rig를 켜 둔 채 오디오 인터페이스가 꽂혀 있으면, 직접 연결을 쓸지 처음 한 번만 물어봄 (답은 폰에 저장. 나중에 Rig 창에서 바꿈)
+  // 연결을 바꾸면 소리가 몇 초 끊기므로 녹음하는 동안에는 미룸. 답을 저장하지 못했으면 다음에 앱을 켤 때 다시 물어봄
+  const { showDialog } = useDialog(); // 안드로이드에서만 뜨므로(시스템 알림창) 웹용 창은 그리지 않음
+  const asked = useRef(false);
+  const onUsb = state.phase === 'on' && state.route?.input.type === 'usb';
+  useEffect(() => {
+    if (!onUsb || asked.current || !shouldAskUsb(usbDirect())) return;
+    const answer = (on: boolean) => { setUsbDirect(on).catch(() => {}); };
+    const look = () => {
+      if (host.taking() || AppState.currentState !== 'active' || !shouldAskUsb(usbDirect())) return;
+      clearInterval(timer);
+      asked.current = true;
+      showDialog(`🔌 ${t('오디오 인터페이스를 찾았어요')}`, [
+        t('직접 연결을 쓸까요? 내 소리가 덜 늦게 들려요.'),
+        t('대신 켜 둔 동안 유튜브 같은 다른 앱 소리는 인터페이스로 안 나와요. 끈 뒤에도 폰을 껐다 켜야 다시 나오는 폰이 있어요.'),
+        t('누르기 전에 인터페이스의 볼륨을 줄여 주세요. 나중에 Rig 창에서 바꿀 수 있어요.'),
+      ].join('\n\n'), [
+        { text: t('지금처럼 쓰기'), style: 'cancel', onPress: () => answer(false) },
+        { text: t('직접 연결 쓰기'), onPress: () => answer(true) },
+      ]);
+    };
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
+  }, [onUsb, host, showDialog, t]);
 
   const turnOn = useCallback(async () => {
     const r = await host.turnOn();

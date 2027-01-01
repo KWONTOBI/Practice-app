@@ -46,6 +46,9 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
   @Volatile var on: Boolean = supported && prefs.getBoolean(ON, false)
     private set
 
+  /** 직접 연결을 쓸지 답한 적이 있는지 (처음 한 번만 물어봄. 스위치를 직접 만져도 답한 것) */
+  private val answered get() = on || prefs.getBoolean(ANSWERED, false)
+
   /** offer에서 USB 파일이 열려서, 이제 엔진을 켜면 직접 연결해 볼 것인지 */
   val ready get() = next != null
 
@@ -73,11 +76,11 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
     on && state == "off" -> "idle"
     !on && state == "off" && lent != null && usb?.deviceList?.containsKey(lent) == true -> "back"
     else -> state
-  }, "detail" to detail, "present" to present)
+  }, "detail" to detail, "present" to present, "answered" to answered)
 
   fun switchTo(v: Boolean) {
     on = v && supported
-    prefs.edit().putBoolean(ON, on).putBoolean(TRYING, false).apply()
+    prefs.edit().putBoolean(ON, on).putBoolean(TRYING, false).putBoolean(ANSWERED, true).apply()
     asked = null
     failed = null
     deaths = 0
@@ -211,5 +214,6 @@ class UsbLink(private val context: Context, private val onGranted: () -> Unit) {
     private const val ACTION = "com.kwontobi.practiceandpeace.USB_DIRECT"
     private const val ON = "on"
     private const val TRYING = "trying"
+    private const val ANSWERED = "answered"
   }
 }

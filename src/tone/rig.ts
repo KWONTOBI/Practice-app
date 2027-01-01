@@ -204,6 +204,11 @@ export function speakerLoop(r: { input: { type: string }; output: { type: string
   return !!r && r.input.type === 'builtIn' && (r.output.type === 'builtIn' || r.output.type === 'receiver');
 }
 
+/** 🔌 USB 직접 연결(안드로이드)을 쓸지 물어볼 때인지: 인터페이스가 꽂혀 있고, 아직 답한 적이 없고, 이미 쓰는 중이 아닐 때. 답을 모르는 예전 빌드면 안 물음 */
+export function shouldAskUsb(u: { on: boolean; present: boolean; answered?: boolean } | null): boolean {
+  return !!u && u.present && !u.on && u.answered === false;
+}
+
 /** 다른 앱을 보는 동안 이만큼 조용하면 쉼 (켜 둔 걸 잊어도 밤새 마이크·배터리를 쓰지 않게) */
 export const AWAY_QUIET_MS = 30 * 60_000;
 /** 이보다 작으면(-40dB) 연주하지 않는 것으로 봄 */

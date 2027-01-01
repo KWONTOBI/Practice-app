@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { bandGain, dbToGain, MAX_IR_SECONDS, mixGains, prepareIr } from './tone/tone.ts';
 import {
-  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createElsewhereCheck, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, ELSEWHERE_TICKS, heardChannels, MAX_CHANNEL, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, toDb, usableAu,
+  AU_SILENT_TICKS, CHANNEL_AUTO, CHANNEL_MIX, channelLabel, createElsewhereCheck, createMeterWindow, createSilentCheck, DEFAULT_RIG, dropMissing, effectiveMix, ELSEWHERE_TICKS, heardChannels, MAX_CHANNEL, meterAdvice, meterBar, METER_FLOOR_DB, MicDenied, parseRig, rigParams, shouldAskUsb, toDb, usableAu,
   type RigSettings,
 } from './tone/rig.ts';
 import { createRigHost } from './tone/rigHost.ts';
@@ -607,5 +607,14 @@ async function hostTests() {
   }
 }
 await hostTests();
+
+// ---------- 🔌 USB 직접 연결을 쓸지 처음 한 번만 물어보기
+const usb0 = { on: false, present: true, answered: false };
+assert.strictEqual(shouldAskUsb(usb0), true, '인터페이스가 꽂혀 있고 답한 적이 없으면 물어봄');
+assert.strictEqual(shouldAskUsb({ ...usb0, answered: true }), false, '한 번 답했으면 다시 안 물음 (지금처럼 쓰기도 답)');
+assert.strictEqual(shouldAskUsb({ ...usb0, present: false }), false, '꽂힌 것이 없으면 안 물음');
+assert.strictEqual(shouldAskUsb({ ...usb0, on: true }), false, '이미 쓰는 중이면 안 물음');
+assert.strictEqual(shouldAskUsb({ on: false, present: true }), false, '답을 모르는 예전 빌드면 안 물음');
+assert.strictEqual(shouldAskUsb(null), false, '아이폰·웹(직접 연결 없음)에서는 안 물음');
 
 console.log('톤(IR·Rig 엔진) 테스트 통과 ✅');
