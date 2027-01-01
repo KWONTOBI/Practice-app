@@ -121,7 +121,7 @@ JNIEXPORT void FN(nativeSetDirect)(JNIEnv* env, jclass, jlong h, jint fd, jbyteA
   eng(h)->setDirect(fd, {d.begin(), d.end()});
 }
 /** [직접 연결로 켜져 있는지, 안 됐거나 끊긴 까닭, 입력 채널 수] */
-JNIEXPORT void FN(nativeTrial)(JNIEnv*, jclass, jlong h, jint n) { eng(h)->setTrial(n); }
+JNIEXPORT void FN(nativeTrial)(JNIEnv*, jclass, jlong h, jint n, jint mic) { eng(h)->setTrial(n, mic); }
 
 JNIEXPORT jobjectArray FN(nativeDirect)(JNIEnv* env, jclass, jlong h) { return strings(env, {flag(eng(h)->direct()), eng(h)->directWhy(), std::to_string(eng(h)->directChannels())}); }
 

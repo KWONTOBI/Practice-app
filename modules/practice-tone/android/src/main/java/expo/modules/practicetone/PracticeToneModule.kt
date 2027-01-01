@@ -86,6 +86,7 @@ class PracticeToneModule : Module() {
   @Volatile private var before = ""
   /** 시험판은 1부터: 앱을 열면 Rig가 저절로 켜지는데, 말썽일지 모르는 4가 먼저 열리면 다음 것들도 이상하게 들릴 수 있음 */
   private var trial = 1
+  @Volatile private var rates = ""
 
   override fun definition() = ModuleDefinition {
     Name("PracticeTone")
@@ -139,7 +140,7 @@ class PracticeToneModule : Module() {
     AsyncFunction("showAuView") { mapOf("ok" to false, "reason" to "none") }
 
     /** 끊기는 까닭 찾기용 한 줄 (영어). 꺼져 있으면 빈 글자 */
-    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput() + devices.volumeText() + (if (before.isEmpty()) "" else ", was $before")) ?: "" }
+    Function("health") { engine?.health()?.takeIf { it.isNotEmpty() }?.plus(if (link.live) "" else devices.usbInput() + ", out now ${devices.outputRate()}$rates" + devices.volumeText() + (if (before.isEmpty()) "" else ", was $before")) ?: "" }
 
     // 🔌 USB 직접 연결 (시험 중)
     Function("usbDirect") {
@@ -154,8 +155,12 @@ class PracticeToneModule : Module() {
     // 🧪 (시험판) 원래 방식의 어느 부분이 말썽인지 가려 보기. 앱을 껐다 켜면 1로. ⚠️ 정식으로 낼 때는 지우거나 4로
     AsyncFunction("trial") { n: Int ->
       trial = n
-      engine?.setTrial(n)
-      if (engine != null && !paused) reopen(force = true)
+      engine?.setTrial(n, devices.builtInMic())
+      if (engine != null && !paused) {
+        reopen(force = true)
+        Thread.sleep(300)
+        rates += " $n:${devices.outputRate()}"
+      }
     }.runOnQueue(queue)
 
     // 🎵 expo-audio 재생기(노래·메트로놈…)를 알려 줌 → 직접 연결 중에는 그 소리도 인터페이스로 나가게 (PlayerRoute.kt)
@@ -243,7 +248,7 @@ class PracticeToneModule : Module() {
       m.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 0,
     )
     val e = RigEngine()
-    e.setTrial(trial)
+    e.setTrial(trial, devices.builtInMic())
     val result = mutableMapOf<String, Any>()
     try {
       path(config.namA)?.let { result["a"] = e.loadNam(0, it, config.liteA) }

@@ -129,7 +129,7 @@ export function usbDirect(): UsbDirect | null {
     return null;
   }
 }
-/** 🧪 (시험판, 안드로이드만) 소리를 여는 방법 1~4. 4 = 지금 방식 */
+/** 🧪 (시험판, 안드로이드만) 소리를 여는 방법 1~7 */
 export async function setSoundTrial(n: number): Promise<void> {
   await Native?.trial?.(n);
 }

@@ -114,7 +114,7 @@ declare class PracticeToneModule extends NativeModule<Events> {
   /** 🔌 USB 직접 연결 (시험 중, 안드로이드만. 쓸 수 없는 폰이면 null) */
   usbDirect?(): UsbDirect | null;
   setUsbDirect?(on: boolean): Promise<void>;
-  /** 🧪 (시험판) 원래 방식을 여는 네 가지 방법 */
+  /** 🧪 (시험판) 원래 방식을 여는 일곱 가지 방법 */
   trial?(n: number): Promise<void>;
   /** 🎵 expo-audio 재생기를 알려 줌: USB 직접 연결 중에도 노래·메트로놈이 인터페이스로 나가게 (안드로이드만) */
   attachPlayer?(player: object): void;

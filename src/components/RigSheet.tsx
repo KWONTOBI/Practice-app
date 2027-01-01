@@ -334,7 +334,7 @@ export function RigSheet({ visible, onClose, busy }: {
       {Platform.OS === 'android' && !usb?.on && (
         <>
           <Label>🧪 Test</Label>
-          <OptionChips options={['1', '2', '3', '4'].map((id) => ({ id, label: id }))} value={trial} onChange={tryWay} label="Test" />
+          <OptionChips options={['1', '2', '3', '4', '5', '6', '7'].map((id) => ({ id, label: id }))} value={trial} onChange={tryWay} label="Test" />
         </>
       )}
 
