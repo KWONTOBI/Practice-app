@@ -171,7 +171,7 @@ const s = StyleSheet.create({
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   timeBox: { alignItems: 'center', marginTop: 10, gap: 6 },
   time: { fontSize: 44, lineHeight: 50 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   stepName: { fontSize: 18, width: 28, textAlign: 'center' },
   about: { textAlign: 'center', color: colors.inkSoft, fontSize: 16, marginTop: 16 },
 });

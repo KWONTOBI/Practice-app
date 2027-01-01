@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
+import { AmpIcon } from './AmpIcon';
 import { CButton, CInput, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { useLibrary } from '../library/LibraryProvider';
 import {
@@ -16,7 +17,8 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useDialog } from '../dialog';
 import { ON_MAC, pickFiles } from '../mac';
 
-export const KIND_ICON: Record<Kind, string> = { mp3: '🎵', nam: '🧠', ir: '🔊' };
+/** 종류 그림. NAM은 이모지 대신 앰프 헤드 그림(AmpIcon) */
+export const KIND_ICON = { mp3: '🎵', ir: '🔊' };
 
 // 고를 수 있는 파일 종류 (아이폰은 .nam을 모르는 파일로 봐서 NAM은 아무 파일이나 고르게 하고 직접 검사)
 const PICK_TYPES: Record<Kind, string[]> = {
@@ -76,7 +78,7 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
     ? listItems(lib, { kind, folder: folderNow, tag: tagNow })
     : tagNow ? listItems(lib, { tag: tagNow }).filter((i) => kinds.includes(i.kind)) : [];
 
-  const kindLabel = (k: Kind) => `${KIND_ICON[k]} ${k === 'mp3' ? t('음악') : k === 'nam' ? 'NAM' : 'IR'}`;
+  const kindLabel = (k: Kind) => k === 'mp3' ? `${KIND_ICON.mp3} ${t('음악')}` : k === 'ir' ? `${KIND_ICON.ir} IR` : 'NAM';
 
   const why = (reason: string) =>
     reason === 'tooLong' ? t('{n}초보다 짧은 파일을 골라 주세요.', { n: MAX_IR_SECONDS })
@@ -188,7 +190,7 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
     </View>
   );
 
-  const tabs = [...kinds.map((k) => ({ id: k as Tab, label: kindLabel(k) })), { id: 'tags' as Tab, label: `🏷 ${t('태그')}` }];
+  const tabs = [...kinds.map((k) => ({ id: k as Tab, label: kindLabel(k), icon: k === 'nam' && <AmpIcon /> })), { id: 'tags' as Tab, label: `🏷 ${t('태그')}`, icon: null }];
   return (
     <View>
       <CText style={s.note}>{t('한 번 넣은 파일은 앱을 껐다 켜도 남아 있어요.')}</CText>
@@ -235,9 +237,14 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
           </View>
           {prompt?.mode.endsWith('Tag') && promptView}
           {tagNow && (
-            <CText style={s.note}>
-              {kinds.map((k) => `${KIND_ICON[k]} ${tagCounts(lib, tagNow)[k]}`).join('   ')}
-            </CText>
+            <View style={s.counts}>
+              {kinds.map((k) => (
+                <View key={k} style={s.count} accessible accessibilityLabel={`${kindLabel(k)} ${tagCounts(lib, tagNow)[k]}`}>
+                  {k === 'nam' && <AmpIcon size={16} />}
+                  <CText style={s.countText}>{`${k === 'nam' ? '' : `${KIND_ICON[k]} `}${tagCounts(lib, tagNow)[k]}`}</CText>
+                </View>
+              ))}
+            </View>
           )}
           {!tagNow && <CText style={s.note}>{t('태그 하나에 음악·NAM·IR을 같이 묶을 수 있어요. 예: 곡 이름 태그를 달면 그 곡 연습에 쓴 파일이 한 번에 보여요.')}</CText>}
         </>
@@ -260,7 +267,12 @@ export function LibraryPanel({ kinds, initialKind, pick, selectedId, notify }: {
               <Pressable onPress={pick ? () => pick(it) : () => startEdit(it)} accessibilityRole="button"
                 accessibilityLabel={pick ? t('{name} 고르기', { name: it.name }) : it.name}>
                 <CText bold style={s.name} numberOfLines={2}>{on ? '✅ ' : ''}{it.name}</CText>
-                {!!info && <CText style={s.info}>{info}</CText>}
+                {!!info && (
+                  <View style={s.count}>
+                    {tab === 'tags' && it.kind === 'nam' && <AmpIcon size={16} />}
+                    <CText style={[s.info, { flexShrink: 1 }]}>{info}</CText>
+                  </View>
+                )}
                 {it.tags.length > 0 && <CText style={s.tags}>{it.tags.map((x) => `#${x}`).join('  ')}</CText>}
               </Pressable>
               <View style={[s.row, { marginTop: 6 }]}>
@@ -313,6 +325,9 @@ const s = StyleSheet.create({
   grow: { flexGrow: 1, flexBasis: 160 },
   note: { fontSize: 15, color: colors.inkSoft, marginTop: 8 },
   name: { fontSize: 19 },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  countText: { fontSize: 15, color: colors.inkSoft },
   info: { fontSize: 15, color: colors.inkSoft, marginTop: 2 },
   tags: { fontSize: 15, color: colors.blue, marginTop: 2 },
 });

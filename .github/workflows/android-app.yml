@@ -12,6 +12,10 @@ on:
         description: Releases 초안에 올리기 (새 버전 낼 때)
         type: boolean
         default: false
+      diag:
+        description: 소리 까닭 찾기용 숫자 보이기 (시험판만. release와 같이 켜면 무시)
+        type: boolean
+        default: false
   push:
     branches: ['**']
     paths:
@@ -72,9 +76,10 @@ jobs:
       - name: 앱 만들기 (서명까지)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.diag && !inputs.release && 'apk-diag' || 'apk' }}
         run: |
           df -h / | tail -1
-          npx --yes "$EAS" build --platform android --profile apk --local --non-interactive \
+          npx --yes "$EAS" build --platform android --profile "$PROFILE" --local --non-interactive \
             --output "$RUNNER_TEMP/app.apk" 2>&1 \
             | node .github/scripts/ci-log.mjs stream "$RUNNER_TEMP/build.log"
           test -s "$RUNNER_TEMP/app.apk"

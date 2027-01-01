@@ -1,11 +1,17 @@
 // 크레용 느낌 기본 부품: 글씨(CText), 상자(CrayonBox), 버튼(CButton), 칩(Chips), 입력칸(CInput)
 import { ReactNode } from 'react';
 import {
-  GestureResponderEvent, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, View, ViewStyle,
+  GestureResponderEvent, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
 import { colors, crayonPalette, fonts, wobbly } from '../theme';
 
 const WEB = Platform.OS === 'web';
+
+/** -10 -1 [숫자] +1 +10이 한 줄에 안 들어가는 좁은 화면인지 (폰 설정에서 글씨를 키우면 단추도 커지므로 같이 셈). 좁으면 양옆 단추를 위아래로 쌓음 */
+export function useNarrow(): boolean {
+  const { width, fontScale } = useWindowDimensions();
+  return width / Math.max(1, fontScale || 1) < 400;
+}
 
 // 개구 글씨체는 같은 크기에서 작아 보여서 기본 크기를 조금 키움
 export function CText({ bold, style, ...rest }: TextProps & { bold?: boolean }) {
@@ -50,17 +56,18 @@ export function CButton({ label, onPress, onPressIn, color = colors.orange, text
  * 고르기 칩. items는 저장되는 값, show는 화면에 보일 글자 (번역 등). 없으면 값 그대로.
  * 보통은 옆으로 미는 한 줄. wrap: 여러 줄로 감아서 전부 보여 줌 (안 보이는 칩이 있으면 안 되는 곳)
  */
-export function Chips({ items, value, onChange, label, show, wrap }: {
-  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string; show?: (v: string) => string; wrap?: boolean;
+export function Chips({ items, value, onChange, label, show, icon, wrap }: {
+  items: readonly string[]; value: string; onChange: (v: string) => void; label?: string; show?: (v: string) => string; icon?: (v: string) => ReactNode; wrap?: boolean;
 }) {
   const chips = items.map((it, i) => {
     const on = value === it;
     return (
       <Pressable key={it} onPress={() => onChange(it)} accessibilityRole="radio" accessibilityState={{ selected: on }}
         aria-checked={WEB ? on : undefined} // 웹은 이 값만 읽힘
-        style={({ pressed }) => [s.chip, wrap && s.chipWrap, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] },
+        style={({ pressed }) => [s.chip, wrap && s.chipWrap, !!icon?.(it) && s.chipIcon, wobbly(i), on && { backgroundColor: crayonPalette[i % crayonPalette.length] },
           on && s.chipOn, pressed && s.pressed]}>
-        <CText bold={on} style={{ fontSize: 18 }}>{show ? show(it) : it}</CText>
+        {icon?.(it)}
+        <CText bold={on} style={[{ fontSize: 18 }, s.shrink]}>{show ? show(it) : it}</CText>
       </Pressable>
     );
   });
@@ -76,11 +83,11 @@ export function Chips({ items, value, onChange, label, show, wrap }: {
 
 /** id와 보이는 글자가 다른 선택 칩 (예: id 'bass4' → '4현 베이스') */
 export function OptionChips<T extends string | number>({ options, value, onChange, label, wrap }: {
-  options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string; wrap?: boolean;
+  options: readonly { id: T; label: string; icon?: ReactNode }[]; value: T; onChange: (v: T) => void; label?: string; wrap?: boolean;
 }) {
   const find = (key: string) => options.find((o) => String(o.id) === key);
   return (
-    <Chips items={options.map((o) => String(o.id))} value={String(value)} label={label} wrap={wrap} show={(key) => find(key)?.label ?? key}
+    <Chips items={options.map((o) => String(o.id))} value={String(value)} label={label} wrap={wrap} show={(key) => find(key)?.label ?? key} icon={(key) => find(key)?.icon}
       onChange={(key) => { const o = find(key); if (o) onChange(o.id); }} />
   );
 }
@@ -90,9 +97,10 @@ export function CInput({ style, ...rest }: TextInputProps & { style?: StyleProp<
   return <TextInput placeholderTextColor={colors.hint} {...rest} style={[s.input, wobbly(2), style]} />;
 }
 
-/** section: 새 칸이 시작되는 제목 (위를 조금 띄움) */
-export function Label({ children, section }: { children: ReactNode; section?: boolean }) {
-  return <CText bold style={[s.label, section && s.labelSection]}>{children}</CText>;
+/** section: 새 칸이 시작되는 제목 (위를 조금 띄움). icon: 글자 앞에 놓을 그림 */
+export function Label({ children, section, icon }: { children: ReactNode; section?: boolean; icon?: ReactNode }) {
+  if (!icon) return <CText bold style={[s.label, section && s.labelSection]}>{children}</CText>;
+  return <View style={[s.labelRow, section && s.labelSection]}>{icon}<CText bold style={[s.label, s.shrink]}>{children}</CText></View>;
 }
 
 const s = StyleSheet.create({
@@ -101,6 +109,7 @@ const s = StyleSheet.create({
   btnSmall: { paddingHorizontal: 11, paddingVertical: 5, minHeight: 38 },
   btnIcon: { flexDirection: 'row', gap: 5 },
   btnIconText: { flexShrink: 1 },
+  shrink: { flexShrink: 1 },
   pressed: { transform: [{ scale: 0.95 }, { rotate: '-2deg' }] },
   chipRow: { flexGrow: 0, marginBottom: 8 },
   chipRowInner: { alignItems: 'center', paddingVertical: 3, paddingRight: 8 },
@@ -108,9 +117,11 @@ const s = StyleSheet.create({
   chipWrap: { maxWidth: '100%', minHeight: 44 },
   chip: { paddingHorizontal: 14, paddingVertical: 4, marginRight: 7, minHeight: 40, justifyContent: 'center',
     borderWidth: 2, borderColor: colors.inkSoft, borderStyle: 'dashed', backgroundColor: colors.card },
+  chipIcon: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chipOn: { borderStyle: 'solid', borderColor: colors.ink, borderWidth: 2.5, transform: [{ rotate: '-2deg' }] },
   input: { borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff',
     marginBottom: 8, fontFamily: fonts.regular, fontSize: 18, color: colors.ink, minHeight: 44 },
   label: { fontSize: 17, color: colors.inkSoft, marginBottom: 2 },
   labelSection: { marginTop: 14 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

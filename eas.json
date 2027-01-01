@@ -20,6 +20,12 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "apk-diag": {
+      "extends": "apk",
+      "env": {
+        "EXPO_PUBLIC_SOUND_DIAG": "on"
+      }
     }
   },
   "submit": {

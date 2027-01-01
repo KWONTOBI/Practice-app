@@ -1,6 +1,6 @@
 // 메트로놈 탭: 템포(BPM)·탭 템포·박자표(2/4~7/4)·쪼개기(8분·16분·3연음·6연음)·소리 4종·첫 박 강조
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { CButton, CrayonBox, CText, Label, OptionChips } from '../components/crayon';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { CButton, CrayonBox, CText, Label, OptionChips, useNarrow } from '../components/crayon';
 import { Knob } from '../components/Knob';
 import { ScreenScroll, gap } from '../components/ScreenScroll';
 import { TapTempoButton } from '../components/TapTempoButton';
@@ -31,8 +31,7 @@ export function MetronomeScreen({ settings, onChange, engine }: {
   const set = (p: Partial<MetronomeSettings>) => onChange({ ...settings, ...p });
   const bump = (d: number) => set({ bpm: clampMetroBpm(settings.bpm + d) });
 
-  // 좁은 폰에서는 다섯 칸이 한 줄에 안 들어가 끝이 잘림 → 양옆 단추를 위아래로 쌓음
-  const narrow = useWindowDimensions().width < 400;
+  const narrow = useNarrow();
   const step = (d: number) => (
     <CButton small label={d > 0 ? `+${d}` : `${d}`} color={colors.card} onPress={() => bump(d)}
       accessibilityLabel={d > 0 ? t('{n} 빠르게', { n: d }) : t('{n} 느리게', { n: -d })} />

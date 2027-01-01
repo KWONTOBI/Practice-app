@@ -251,7 +251,7 @@ export function foldersOf(lib: Library, kind: Kind): LibFolder[] {
   return lib.folders.filter((f) => f.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** 태그별 파일 수 (종류별로). 태그 화면에 '🎵2 🧠1 🔊1'처럼 보여 주기용 */
+/** 태그별 파일 수 (종류별로). 태그 화면에 '음악 2 · NAM 1 · IR 1'처럼 보여 주기용 */
 export function tagCounts(lib: Library, tag: string): Record<Kind, number> {
   const c: Record<Kind, number> = { mp3: 0, nam: 0, ir: 0 };
   for (const i of lib.items) if (i.tags.some((x) => sameTag(x, tag))) c[i.kind]++;

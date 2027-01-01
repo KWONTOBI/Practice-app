@@ -7,6 +7,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { CButton, CrayonBox, CText, Label, OptionChips } from './crayon';
 import { FxPanel } from './FxPanel';
+import { AmpIcon } from './AmpIcon';
 import { KIND_ICON, LibraryPanel } from './LibrarySheet';
 import { TonePanel } from './TonePanel';
 import { AU_SUPPORTED, fxSupported, listAudioUnits, NAM_SUPPORTED, setUsbDirect, soundHealth, usbDirect, type AuInfo, type AuLoad } from '../tone/live';
@@ -20,6 +21,7 @@ import { useLibrary } from '../library/LibraryProvider';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 import { ON_MAC } from '../mac';
+import { SOUND_DIAG } from '../features';
 import { useDialog } from '../dialog';
 
 const WEB = Platform.OS === 'web';
@@ -63,7 +65,7 @@ export function RigSheet({ visible, onClose, busy }: {
     return host.onMeter((m) => {
       win.push(m.peak, m.rms);
       if (m.clip) clipUntil = Date.now() + 1500;
-      if (m.load !== undefined && Date.now() > healthAt) {
+      if (SOUND_DIAG && m.load !== undefined && Date.now() > healthAt) {
         health = soundHealth();
         healthAt = Date.now() + 1000;
       }
@@ -197,9 +199,11 @@ export function RigSheet({ visible, onClose, busy }: {
     if (r?.ok && r.rateMismatch) notes.push(t('모델과 기기의 샘플레이트가 달라 소리가 조금 다를 수 있어요'));
     return (
       <CrayonBox key={slot} color={colors.card} shadow={it ? colors.green : colors.inkSoft} style={{ marginTop: 10 }}>
-        <CText bold style={s.file} numberOfLines={2}>
-          {`${slot === 0 ? 'A' : 'B'} · ${it ? `${KIND_ICON.nam} ${it.name}` : t('비어 있어요')}`}
-        </CText>
+        <View style={s.fileRow} accessible accessibilityLabel={`${slot === 0 ? 'A' : 'B'} · ${it ? it.name : t('비어 있어요')}`}>
+          <CText bold style={s.file}>{slot === 0 ? 'A ·' : 'B ·'}</CText>
+          {it && <AmpIcon size={20} />}
+          <CText bold style={[s.file, s.fileName]} numberOfLines={2}>{it ? it.name : t('비어 있어요')}</CText>
+        </View>
         {notes.map((n) => <CText key={n} style={s.small}>{n}</CText>)}
         <View style={s.row}>
           <CButton small label={`📚 ${t('NAM 불러오기')}`} onPress={() => setPicking({ kind: 'nam', slot })} color={colors.yellow} />
@@ -305,9 +309,9 @@ export function RigSheet({ visible, onClose, busy }: {
         <CText style={s.small}>{meter ? `${t('지금')} ${Math.round(meter.now)} dB · ${t('최고')} ${Math.round(meter.peak)} dB` : '— dB'}</CText>
         {advice && <CText bold style={[s.advice, { color: adviceColor(advice) }]} accessibilityLiveRegion="polite">{adviceText(advice)}</CText>}
 
-        {/* 안드로이드는 폰마다 힘이 달라서, 소리가 끊기거나 늦으면 이 줄을 캡처해서 보내면 까닭을 알 수 있음 */}
-        {meter?.load !== undefined && <CText style={s.small}>{t('소리 계산 {p}% · 끊김 {n}번', { p: Math.round(meter.load * 100), n: meter.breaks })}</CText>}
-        {meter?.load !== undefined && !!meter.health && <CText style={s.small}>{`(${t('자세히')}: ${meter.health})`}</CText>}
+        {/* 까닭 찾기용 시험판에서만: 소리가 끊기거나 늦으면 이 두 줄을 캡처해서 봄 */}
+        {SOUND_DIAG && meter?.load !== undefined && <CText style={s.small}>{t('소리 계산 {p}% · 끊김 {n}번', { p: Math.round(meter.load * 100), n: meter.breaks })}</CText>}
+        {SOUND_DIAG && meter?.load !== undefined && !!meter.health && <CText style={s.small}>{`(${t('자세히')}: ${meter.health})`}</CText>}
 
         {meter?.clip && <CText bold style={s.warn} accessibilityLiveRegion="polite">🔴 {t('소리가 너무 커서 찢어질 수 있어요. 음량을 낮춰 주세요.')}</CText>}
       </CrayonBox>
@@ -321,7 +325,7 @@ export function RigSheet({ visible, onClose, busy }: {
           {usb.on && usb.present && <CText bold={!active} style={active ? s.small : s.warn} accessibilityLiveRegion="polite">👉 {t('연습하는 동안 Rig 소리를 켜 두세요. 끄면 이 앱의 노래·메트로놈이 인터페이스로 안 나올 수 있어요.')}</CText>}
           {usb.on && <CText style={s.small}>{t('켜 둔 동안에는 폰의 볼륨 버튼이 안 들어요. 소리 크기는 인터페이스에서 맞춰 주세요.')}</CText>}
           {usbNote && <CText bold style={s.small} accessibilityLiveRegion="polite">{usbNote}</CText>}
-          {!!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
+          {(SOUND_DIAG || usb.state === 'failed') && !!usb.detail && <CText style={s.small}>{`(${t('자세히')}: ${usb.detail})`}</CText>}
         </>
       )}
 
@@ -346,7 +350,7 @@ export function RigSheet({ visible, onClose, busy }: {
         value={rig.inputGainDb} onChange={(inputGainDb) => onChange({ ...rig, inputGainDb })} label={t('입력 크기')} />
 
       {/* ---------- NAM */}
-      <Label section>{`🧠 NAM (${t('앰프')})`}</Label>
+      <Label section icon={<AmpIcon />}>{`NAM (${t('앰프')})`}</Label>
       {NAM_SUPPORTED ? (
         <>
           {namLine(0)}
@@ -453,6 +457,8 @@ export function RigSheet({ visible, onClose, busy }: {
 const s = StyleSheet.create({
   intro: { fontSize: 18, marginTop: 4 },
   file: { fontSize: 17, marginBottom: 4 },
+  fileRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fileName: { flexShrink: 1 },
   small: { fontSize: 15, color: colors.inkSoft, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   warn: { fontSize: 15, color: colors.red, marginTop: 4 },
