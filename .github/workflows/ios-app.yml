@@ -144,6 +144,8 @@ jobs:
       - run: npm ci
       - name: 글자 수·이모지·사진 크기 검사
         run: node store/make-config.cjs && git diff --exit-code store.config.json
+      - name: 사진을 모두 새로, 정한 순서대로 올리게 준비
+        run: node .github/scripts/fresh-shots.mjs "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: App Store Connect에 올리기
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -151,6 +153,8 @@ jobs:
           npx --yes "$EAS" metadata:push --non-interactive 2>&1 \
             | node .github/scripts/ci-log.mjs stream "$RUNNER_TEMP/store.log"
           grep -q 'Store configuration is synced' "$RUNNER_TEMP/store.log" # 실패해도 종료 코드가 0이라 성공 문구로 확인
+      - name: 올린 사진 순서
+        run: grep -aoE '(Uploaded|Deleted) screenshot .*' "$RUNNER_TEMP/store.log" || true
       - name: 결과 보기
         if: always()
         run: test -f "$RUNNER_TEMP/store.log" && node .github/scripts/ci-log.mjs errors "$RUNNER_TEMP/store.log" || true
