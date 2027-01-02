@@ -4,9 +4,10 @@ import { Image, StyleSheet, View } from 'react-native';
 import { Sheet } from './Sheet';
 import { Concert } from './Concert';
 import { CButton, CrayonBox, CText } from './crayon';
-import { FriendsPage } from './Friends';
-import { STAMP_ART, STAMP_SIZE, StampFace, twoLines } from './Stamp';
+import { FriendsPage, PAL_ART } from './Friends';
+import { STAMP_SIZE, StampFace, twoLines } from './Stamp';
 import { CHAMP_EVERY, HIDDEN_STAMPS, sectionDone, STAMP_SECTIONS, stampName, toNextChamp, type InkChoice, type StampAlbum, type StampBook, type StampSection } from '../stamps';
+import { isAnimal } from '../hatch';
 import { colors } from '../theme';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -92,9 +93,9 @@ function Book({ book, ink, onShow }: { book: StampBook; ink: InkChoice; onShow?:
                 <View key={kind} style={s.cell} accessible accessibilityLabel={got ? `${t(name)} ×${got.n} · ${got.first}` : t('아직 못 찾은 도장')}>
                   {got ? <StampFace kind={kind} ink={ink} /> : (
                     <View style={s.slot}>
-                      {/* 알에서 태어나는 동물은 그림자를 미리 보여 줌 */}
-                      {sec.id === 'egg' && <Image source={STAMP_ART[kind]} style={s.shadow} resizeMode="contain" accessibilityIgnoresInvertColors />}
-                      <CText bold style={s.q}>?</CText>
+                      {/* 알에서 태어나는 동물은 그림자만 미리 보여 줌. 도장 그림은 속이 빈 선 그림이라 색을 바꿔도 다 보여서 크레용 그림을 씀 */}
+                      {isAnimal(kind) && <Image source={PAL_ART[kind]} style={s.shadow} resizeMode="contain" accessibilityIgnoresInvertColors />}
+                      <CText bold style={[s.q, isAnimal(kind) && { color: colors.yellow }]}>?</CText>
                     </View>
                   )}
                   <CText bold style={s.name}>{got ? twoLines(t(name)) : '???'}</CText>
@@ -121,7 +122,7 @@ const s = StyleSheet.create({
   cell: { width: 90, alignItems: 'center' },
   slot: { width: STAMP_SIZE, height: STAMP_SIZE, borderRadius: STAMP_SIZE / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.hint, alignItems: 'center', justifyContent: 'center' },
   q: { fontSize: 34, lineHeight: 40, color: colors.hint },
-  shadow: { position: 'absolute', width: 48, height: 40, tintColor: colors.ink, opacity: 0.25 },
+  shadow: { position: 'absolute', width: 56, height: 56, tintColor: colors.ink, opacity: 0.8 },
   day: { fontSize: 14, lineHeight: 17, color: colors.inkSoft, marginTop: 3 },
   goal: { fontSize: 14, lineHeight: 17, maxWidth: 88 },
   name: { fontSize: 15, lineHeight: 17, textAlign: 'center', marginTop: 4 },
