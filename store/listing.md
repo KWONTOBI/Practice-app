@@ -28,15 +28,17 @@
 
 **새로운 기능**:
 ```
-이제 노래와 같이 녹음할 수 있어요!
+알에서 동물 친구가 태어나요!
 
-- 플레이어에 노래를 올려 두고 목표에서 녹음을 시작하면, 노래도 같이 시작해요. 내 연주와 노래가 한 녹음에 담겨요.
-- 녹음하기 전에 노래 속도를 50~150% 사이에서 고를 수 있어요. 음 높이는 그대로예요.
-- 녹음 속 노래 크기를 조절할 수 있어요. 노래를 듣기만 하고 녹음에는 연주만 담을 수도 있어요.
-- 노래와 같이 녹음할 때는 메트로놈 없이 바로 시작해요. 메트로놈으로 세고 녹음하고 싶으면 목표 화면에서 "같이 시작"을 끄세요.
-- 맥에서 오디오 인터페이스를 쓸 때 큰 잡음이 나던 문제와, 노래를 불러오지 못하던 문제를 고쳤어요.
+- 연습한 날이 30일 쌓일 때마다 새 알이 찾아와요. 10일 더 연습하면 알이 깨어나고, 악기를 연주하는 동물 친구가 태어나요. 바이올린 켜는 펭귄부터 전설 속 불사조까지 모두 10마리예요.
+- 도장에서 먼저 만난 동물이 알에서 태어나요. 그 10일 동안 연습과 녹음을 많이 할수록 귀한 동물을 만날 가능성이 커져요.
+- 며칠 쉬어도 알은 깨지지 않고 그대로 기다려 줘요.
+- 태어난 친구는 도장 앨범의 '내 친구들'에 모여요. 누구와 같이 연습할지 골라 보세요.
+- 비둘기와 동물 그림을 크레용 느낌으로 새로 그렸어요.
+- NAM 앰프 소리를 내는 계산을 더 가볍게 만들었어요.
+- 화면이 좁은 폰에서 +10 버튼이 잘리던 문제를 고쳤어요.
 
-이어폰을 끼고 녹음하면 가장 깨끗하게 담겨요. 오늘도 즐겁게 연습하세요!
+오늘도 즐겁게 연습하세요!
 ```
 
 **설명**:
@@ -55,8 +57,8 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 [도장 앨범]
 받은 도장은 앨범에 차곡차곡 모여요. 도장 색도 고를 수 있어요. 가끔은 평소와 다른 도장이 찍히기도 해요!
 
-[내 비둘기]
-연습한 날이 쌓이면 자라는 작은 친구. 며칠 쉬어도 작아지지 않고 기다려 줘요.
+[내 비둘기와 동물 친구들]
+연습한 날이 쌓이면 자라는 작은 비둘기. 연습한 날 30일마다 새 알도 찾아와서, 10일 더 연습하면 악기를 연주하는 동물 친구가 태어나요. 며칠 쉬어도 모두 그대로 기다려 줘요.
 
 [크로매틱 튜너]
 악기든 노래든 한 음만 내면 음 이름과 몇 센트 벗어났는지 바로 보여 줘요. 5현 베이스의 가장 낮은 줄부터 피아노 맨 끝 건반까지. 기타·베이스·우쿨렐레는 '줄 맞추기'로 드롭 D, 오픈 G, DADGAD 같은 튜닝을 한 줄씩, 또는 한 번에 맞춰요. 귀로 맞추는 기준음은 줄 튕기기·오르간·바이올린·더블베이스 소리 중에 골라요.
@@ -104,15 +106,17 @@ Practice and peace는 연주자를 위한 연습 동기부여 앱이에요.
 
 **What's New**:
 ```
-You can now record along with a song!
+Animal friends now hatch from eggs!
 
-- Open a song in the player, then start recording from your goal. The song starts with you, and your playing and the song end up in one take.
-- Set the song speed from 50% to 150% before you record. The pitch stays the same.
-- Choose how loud the song is in the recording, or keep it out and record only your playing.
-- With a song, recording starts right away without the count-in. Want the metronome? Turn off "Start together" on the Goals tab.
-- On Mac, fixed loud noise with some audio interfaces and a problem importing songs.
+- Every 30 practice days, a new egg arrives. Practice 10 more days and it hatches into an animal that plays an instrument. There are 10 to meet, from a penguin on violin to a legendary phoenix.
+- Animals you've already met on a stamp can hatch. The more you practice and record during those 10 days, the better your chance of a rare one.
+- Take a break whenever you need to. The egg simply waits for you.
+- Your friends gather under "My friends" in the stamp album. Pick who practices with you.
+- The dove and the animals are redrawn in a soft crayon style.
+- NAM amp sounds now need less processing power.
+- Fixed the +10 button being cut off on narrow screens.
 
-Headphones give the cleanest result. Happy practicing!
+Happy practicing!
 ```
 
 **Description**:
@@ -131,8 +135,8 @@ Open a song or backing track in the player and it starts together with your reco
 STAMP ALBUM
 Every stamp you earn is kept in your album. Pick your ink color — and now and then, a different stamp may surprise you!
 
-YOUR DOVE
-A little friend that grows as your practice days add up. Take a break and it simply waits for you.
+YOUR DOVE AND ANIMAL FRIENDS
+A little dove grows as your practice days add up. Every 30 practice days a new egg arrives, and after 10 more it hatches into an animal that plays an instrument. Take a break and they simply wait for you.
 
 CHROMATIC TUNER
 Play or sing one note and see its name and how many cents off it is, from the lowest string of a 5-string bass to the last key of a piano. For guitar, bass and ukulele, switch to “By string” for tunings like Drop D, Open G and DADGAD, one string at a time or all at once. Tune by ear with a reference tone: plucked string, organ, violin or double bass.
@@ -178,12 +182,13 @@ We've all promised to practice and then left the instrument snoozing in its case
 - Rig (Goals tab > Rig): plays the live input through built-in effects (noise gate, compressor, auto-wah, chorus, delay, reverb) and optional user-imported NAM amp models and IR files, and can host one AUv3 effect app already installed on the device. Everything runs on the device; the app does not download or sell any models or plug-ins. To try it without a guitar, connect wired headphones and use the built-in mic.
 - Background audio (UIBackgroundModes: audio) is used only by the Rig: musicians keep hearing their live instrument while they look at sheet music or play a backing track in another app. To test: connect wired headphones, Goals tab > Rig > turn sound on, then switch to another app. It turns off with the same button and pauses by itself after 30 minutes of silence. If the user links a saved tone to a practice goal, starting that goal's timer or recording also turns the Rig on.
 - The inter-app-audio entitlement is used only so that iOS lists third-party AUv3 effects (hosting). The app does not publish or connect Inter-App Audio nodes.
-- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab > Stamp album; completing a set of hidden stamps plays a short dove concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
+- Easter eggs: the completion stamp sometimes shows another picture instead of a dove, with a short animation: rock star dove (1 in 30), monster (1 in 50), honey badger (1 in 80), golden dove (1 in 300), owl (11 pm-4 am, 1 in 5), a dove playing the goal's own instrument (1 in 6), holiday doves (Jan 1, Lunar New Year, Chuseok, Oct 31, Dec 25), and a crowned animal every 50 stamps. Stamp color is chosen in Settings; 1 in 8 stamps uses a color not in the list (black, yellow, mint, silver). All stamps are kept in Goals tab > Stamp album; completing a set of hidden stamps plays a short animal concert there. The Goals tab also shows a small dove that grows with days practiced, and animals that peek from the screen edge laugh when tapped. Cosmetic only; no purchase, currency or reward.
 - Notifications are optional (Settings (gear icon) > Practice reminder) and are local only.
-- New in 1.0.1: record along with a song. To try it: Player tab > Load a song > Add files (any audio file), then Goals tab > add a goal > Record. The song starts together with the recording, without the metronome count-in. Please use wired headphones: after Stop, the app then mixes the song into the recording on the device. Without headphones the microphone already hears the song from the speaker, so nothing is mixed in and the song level has no effect. Song speed (50-150%), "Start together" and the song level are in the box about recording with the song on the Goals tab, shown only when a song is loaded.
+- New in 1.0.2: eggs and animal friends. Every 30 practice days an egg appears on the Goals tab; after 10 more practice days the user taps it and one of 10 animals hatches. Only animals already seen on a stamp can hatch (stamp odds: penguin, owl, pelican 1 in 25; eagle, ostrich 1 in 60; dodo 1 in 120; cerberus, centaur, phoenix 1 in 300), and practicing more makes the rare ones more likely. It needs real practice days, so it cannot be reached in a short test, but the collection and its rules are visible right away in Goals tab > Stamp album > My friends. Cosmetic only; nothing is sold.
+- Record along with a song: Player tab > Load a song > Add files (any audio file), then Goals tab > add a goal > Record. The song starts with the recording. Please use wired headphones; the app mixes the song into the recording on the device after Stop.
 - The photo library and camera purpose strings are in this build because it contains an image picker library for the profile picture of the future sharing feature. No screen in this version opens the photo library or the camera, and the app does not ask for either permission.
 ```
-> 다음 업데이트 때는 "New in 1.0.1" 줄을 그 버전에서 새로 생긴 것으로 바꾸기 (심사 지침 2.3.1: 새 기능은 메모에 구체적으로)
+> 다음 업데이트 때는 "New in 1.0.2" 줄을 그 버전에서 새로 생긴 것으로 바꾸기 (심사 지침 2.3.1: 새 기능은 메모에 구체적으로)
 
 1.1(공유 기능)부터는 아래 메모로 바꾸기:
 ```

@@ -1,7 +1,7 @@
 // 앱스토어 스크린샷 자동 촬영 (웹 빌드를 크롬으로 열어 찍음)
 // 사용법: npx expo export -p web --output-dir dist-web → (cd dist-web && python3 -m http.server 8765) 켜 두고
 //        node store/screenshots/make-shots.cjs store/screenshots ko   (영어는 en)
-// 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg
+// 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg, 8-friends.jpg
 // 파일 이름을 바꾸면 store/make-config.cjs의 목록도 같이 바꾸기 (앱스토어에 올리는 순서)
 const fs = require('fs'), os = require('os'), path = require('path');
 // 튜너용 A2(거의 딱 맞는) 소리와 플레이어용 데모 곡을 직접 만듦
@@ -20,9 +20,11 @@ wav(SONG_WAV, 22050, 40, (t) => { const b = t / BEAT, ph = b % 1, n = NOTES[Math
   return 0.25 * Math.sin(2 * Math.PI * n * t) * Math.exp(-3 * ((b / 2) % 1)) + 0.5 * Math.exp(-40 * ph * BEAT) * Math.sin(2 * Math.PI * 90 * t); });
 const { chromium } = require('playwright');
 const OUT = process.argv[2], LANG = process.argv[3] || 'ko';
+// 사진 속 '오늘': 달력이 꽉 차 보이도록 월말로 고정 (월초에 찍으면 달력이 비어 보임). 앱 안의 시계도 같이 옮김
+const TODAY = new Date(2026, 11, 29, 19, 30);
 const pad = n => String(n).padStart(2, '0');
 const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return day(d); };
+const ago = n => { const d = new Date(TODAY); d.setDate(d.getDate() - n); return day(d); };
 const T = LANG === 'ko' ? {
   g1: '기타 솔로 끝까지 틀리지 않기', g2: '하농 1~5번 템포 100으로', g3: '셔플 리듬 릭 10번 반복', g4: '기타 솔로 끝까지 틀리지 않기',
   book: '하농', part: '1~5번',
@@ -62,6 +64,13 @@ const store = {
   'practice-app/goals/v1': goals, 'practice-app/practice-log/v1': log, 'practice-app/onboarding/v1': true, 'practice-app/language/v1': LANG,
   'practice-app/stamp-album/v1': album, 'practice-app/stamp-book/v1': book, 'practice-app/pet/v1': { seen: 3, visit: ago(0) },
 };
+// 🥚 내 친구들: 알에서 5마리가 태어났고, 여섯 번째 알이 따뜻해지는 중 (연습한 날 186일)
+const PALS = ['penguin', 'pelican', 'hoot', 'raptor', 'dodo'];
+const friends = { ...store,
+  'practice-app/practice-log/v1': Object.fromEntries(Array.from({ length: 186 }, (_, i) => [ago(i), 1800])),
+  'practice-app/stamp-book/v1': { ...book, ...Object.fromEntries([...PALS, 'monster'].map((k, i) => [k, { first: ago(150 - i * 25), last: ago(150 - i * 25), n: 1 }])) },
+  'practice-app/pet/v1': { seen: 5, visit: ago(0), hatched: PALS.map((id, i) => ({ id, day: ago(145 - i * 30) })), friend: 'penguin' },
+};
 const sizes = {
   'iphone-6.9': { width: 440, height: 956, deviceScaleFactor: 3 }, 'iphone-6.3': { width: 402, height: 874, deviceScaleFactor: 3 },
   'ipad-13': { width: 1032, height: 1376, deviceScaleFactor: 2 },
@@ -76,6 +85,7 @@ const sizes = {
     await ctx.addInitScript(s => { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded', '1'); } }, seed);
     // 튜너의 '입력:' 이름이 시험용 장치 이름 대신 진짜 폰처럼 보이게
     await ctx.addInitScript((n) => Object.defineProperty(MediaStreamTrack.prototype, 'label', { get: () => n }), LANG === 'ko' ? '내장 마이크' : 'Built-in microphone');
+    await ctx.addInitScript((shift) => { const Real = Date; window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }; }, TODAY - Date.now());
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.goto('http://localhost:8765/'); await page.waitForTimeout(3000);
@@ -125,6 +135,14 @@ const sizes = {
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(200);
     await page.getByRole('button', { name: L.back, exact: true }).click(); await page.waitForTimeout(800);
     await shot('7-player');
+    await page.evaluate((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); }, friends);
+    await page.reload(); await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: LANG === 'ko' ? '도장 앨범' : 'Stamp album' }).first().click(); await page.waitForTimeout(900);
+    await page.getByRole('button', { name: LANG === 'ko' ? /내 친구들/ : /My friends/ }).click(); await page.waitForTimeout(900);
+    // 폰에서는 위의 도장 수 칸을 밀어 올려서 알과 동물이 다 보이게
+    if (name !== 'ipad-13') await page.getByRole('button', { name: LANG === 'ko' ? /내 친구들/ : /My friends/ }).evaluate((el) => { el.style.scrollMarginTop = '14px'; el.scrollIntoView({ block: 'start' }); });
+    await page.waitForTimeout(300);
+    await shot('8-friends');
     if (errs.length) console.log('errors', name, errs);
     await ctx.close();
   }));
