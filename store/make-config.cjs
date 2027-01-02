@@ -11,7 +11,7 @@ const common = (name) => find(md, new RegExp(`^\\| ${name} \\| (.+?) \\|$`, 'm')
 
 // 사진(스토어에 보이는 순서): 애플의 화면 종류 이름 → 폴더와 크기 (6.9인치도 이름은 67, 6.3인치도 이름은 61)
 const SETS = [['APP_IPHONE_67', 'iphone-6.9', 1320, 2868], ['APP_IPHONE_61', 'iphone-6.3', 1206, 2622], ['APP_IPAD_PRO_3GEN_129', 'ipad-13', 2064, 2752]];
-const SHOTS = ['1-goals', '8-friends', '2-album', '3-record', '4-rig', '5-tuner', '6-metronome', '7-player'];
+const SHOTS = ['1-goals', '8-friends', '2-album', '3-record', '9-nam', '4-rig', '10-auv3', '5-tuner', '6-metronome', '7-player'];
 /** JPEG의 가로·세로와 색 개수 (3 = 투명 없는 컬러) */
 function jpegSize(file) {
   const b = fs.readFileSync(file);

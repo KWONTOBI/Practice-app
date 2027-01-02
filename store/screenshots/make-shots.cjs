@@ -1,7 +1,7 @@
 // 앱스토어 스크린샷 자동 촬영 (웹 빌드를 크롬으로 열어 찍음)
 // 사용법: npx expo export -p web --output-dir dist-web → (cd dist-web && python3 -m http.server 8765) 켜 두고
-//        node store/screenshots/make-shots.cjs store/screenshots ko   (영어는 en)
-// 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg, 8-friends.jpg
+//        node store/screenshots/make-shots.cjs store/screenshots ko   (영어는 en. 맨 뒤에 rig를 붙이면 9-nam·10-auv3만 찍음)
+// 결과: <저장 폴더>/<언어>/iphone-6.9 (1320×2868) · iphone-6.3 (1206×2622) · ipad-13 (2064×2752) 안에 1-goals.jpg … 7-player.jpg, 8-friends.jpg, 9-nam.jpg, 10-auv3.jpg
 // 파일 이름을 바꾸면 store/make-config.cjs의 목록도 같이 바꾸기 (앱스토어에 올리는 순서)
 const fs = require('fs'), os = require('os'), path = require('path');
 // 튜너용 A2(거의 딱 맞는) 소리와 플레이어용 데모 곡을 직접 만듦
@@ -19,7 +19,15 @@ const NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 246.94, 293.66], BEAT =
 wav(SONG_WAV, 22050, 40, (t) => { const b = t / BEAT, ph = b % 1, n = NOTES[Math.floor(b / 2) % NOTES.length];
   return 0.25 * Math.sin(2 * Math.PI * n * t) * Math.exp(-3 * ((b / 2) % 1)) + 0.5 * Math.exp(-40 * ph * BEAT) * Math.sin(2 * Math.PI * 90 * t); });
 const { chromium } = require('playwright');
-const OUT = process.argv[2], LANG = process.argv[3] || 'ko';
+const OUT = process.argv[2], LANG = process.argv[3] || 'ko', RIG_ONLY = process.argv[4] === 'rig';
+// 🎸 NAM·IR·외부 이펙트 사진: 파일은 저장소의 시험용 모델과 직접 만든 IR, 이름은 지어낸 것 (진짜 앰프·앱 이름은 쓰지 않기)
+const R = LANG === 'ko' ? { a: '크런치 앰프', b: '리드 앰프', ir: '4x12 캐비닛', au: '내 페달보드', nam: '📚 NAM 불러오기', irBtn: '📚 IR 불러오기', add: '＋ 파일 넣기', auTitle: '🔌 외부 이펙트 (AUv3)', rec: '녹음할 때 Rig 소리로 녹음' }
+  : { a: 'Crunch Amp', b: 'Lead Amp', ir: '4x12 Cabinet', au: 'My Pedalboard', nam: '📚 Load NAM', irBtn: '📚 Load IR', add: '＋ Add files', auTitle: '🔌 External effects (AUv3)', rec: 'Record with the Rig sound' };
+// 파일은 내용째로 건넴: 리눅스 컨테이너(영어 설정)의 브라우저는 한글 이름 경로를 못 열고 '취소'로 끝남
+const MODEL = fs.readFileSync(path.join(__dirname, '../../modules/practice-tone/test/models/wavenet_a1_standard.nam'));
+wav(path.join(TMP, 'ir.wav'), 48000, 1, (t) => (t < 0.2 ? Math.exp(-45 * t) * Math.sin(2 * Math.PI * 180 * t) : 0));
+const give = (name, buffer) => ({ name, mimeType: '', buffer });
+const NAM_A = give(`${R.a}.nam`, MODEL), NAM_B = give(`${R.b}.nam`, MODEL), IR_WAV = give(`${R.ir}.wav`, fs.readFileSync(path.join(TMP, 'ir.wav')));
 // 사진 속 '오늘': 달력이 꽉 차 보이도록 월말로 고정 (월초에 찍으면 달력이 비어 보임). 앱 안의 시계도 같이 옮김
 const TODAY = new Date(2026, 11, 29, 19, 30);
 const pad = n => String(n).padStart(2, '0');
@@ -86,6 +94,12 @@ const sizes = {
     // 튜너의 '입력:' 이름이 시험용 장치 이름 대신 진짜 폰처럼 보이게
     await ctx.addInitScript((n) => Object.defineProperty(MediaStreamTrack.prototype, 'label', { get: () => n }), LANG === 'ko' ? '내장 마이크' : 'Built-in microphone');
     await ctx.addInitScript((shift) => { const Real = Date; window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }; }, TODAY - Date.now());
+    // 외부 이펙트 칸은 아이폰·아이패드에만 있음 → 사진 찍는 동안만 웹에서도 보이게 (화면 부품은 같은 것)
+    let auOn = false;
+    await ctx.route(/\/_expo\/static\/js\/web\/index-.*\.js/, async (rt) => {
+      const res = await rt.fetch(), body = (await res.text()).replace(/("AU_SUPPORTED",\{enumerable:!0,get:function\(\)\{return )\w+(\})/, (_, a, b) => { auOn = true; return `${a}!0${b}`; });
+      await rt.fulfill({ response: res, body });
+    });
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.goto('http://localhost:8765/'); await page.waitForTimeout(3000);
@@ -101,6 +115,32 @@ const sizes = {
       }, LANG === 'ko' ? ['입력·출력 장치는 ⚙️ 설정에서', '브라우저에서는'] : ['You can change input and output devices in', 'In the browser, you may']);
       await page.waitForTimeout(150);
       await page.screenshot({ path: path.join(dir, `${f}.jpg`), type: 'jpeg', quality: 92 }); console.log('saved', name, f); };
+    // 🎸 NAM A·B와 IR을 보관함으로 넣어 고르고, 다시 열어(소리 꺼진 상태) 두 장 찍기
+    const rigShots = async () => {
+      if (!auOn) throw new Error('외부 이펙트 칸을 켜지 못함 (웹 빌드 모양이 바뀜)');
+      const au = { id: '61756678-64656d6f-70656163', name: R.au, on: true, post: false };
+      await page.evaluate((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); }, { ...store, 'practice-app/rig/v1': { fx, namMix: 0.25, au } });
+      await page.reload(); await page.waitForTimeout(2500);
+      const openRig = async () => { await page.getByRole('button', { name: /Rig/ }).first().click(); await page.waitForTimeout(900); };
+      await openRig();
+      for (const [btn, n, file] of [[R.nam, 0, NAM_A], [R.nam, 1, NAM_B], [R.irBtn, 0, IR_WAV]]) {
+        await page.getByRole('button', { name: btn, exact: true }).nth(n).click(); await page.waitForTimeout(500);
+        const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: R.add, exact: true }).click()]);
+        await fc.setFiles(file); await page.getByRole('button', { name: btn, exact: true }).nth(n).waitFor({ timeout: 15000 }); await page.waitForTimeout(600);
+      }
+      await page.reload(); await page.waitForTimeout(2500); await openRig();
+      await page.getByText(/^NAM \(/).last().evaluate((el) => { el.style.scrollMarginTop = '8px'; el.scrollIntoView({ block: 'start' }); }); await page.waitForTimeout(500);
+      await shot('9-nam');
+      // 외부 이펙트 칸부터 음량까지가 창 아래쪽에 오게 (위에는 기본 이펙터 노브가 같이 보임)
+      await page.getByText(R.auTitle, { exact: true }).waitFor();
+      await page.getByText(R.rec).last().evaluate((el) => {
+        let box = el; while (box && !(box.scrollHeight > box.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+        box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().bottom - 2;
+      }); await page.waitForTimeout(500);
+      await shot('10-auv3');
+    };
+    const finish = async () => { if (errs.length) console.log('errors', name, errs); await ctx.close(); };
+    if (RIG_ONLY) { await rigShots(); return finish(); }
     if (name !== 'ipad-13') await page.getByText(L.mine, { exact: false }).first().evaluate(el => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(600);
     await shot('1-goals');
@@ -143,8 +183,8 @@ const sizes = {
     if (name !== 'ipad-13') await page.getByRole('button', { name: LANG === 'ko' ? /내 친구들/ : /My friends/ }).evaluate((el) => { el.style.scrollMarginTop = '14px'; el.scrollIntoView({ block: 'start' }); });
     await page.waitForTimeout(300);
     await shot('8-friends');
-    if (errs.length) console.log('errors', name, errs);
-    await ctx.close();
+    await rigShots();
+    await finish();
   }));
   await browser.close();
 })();
