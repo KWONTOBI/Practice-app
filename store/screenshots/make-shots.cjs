@@ -64,12 +64,12 @@ const store = {
   'practice-app/goals/v1': goals, 'practice-app/practice-log/v1': log, 'practice-app/onboarding/v1': true, 'practice-app/language/v1': LANG,
   'practice-app/stamp-album/v1': album, 'practice-app/stamp-book/v1': book, 'practice-app/pet/v1': { seen: 3, visit: ago(0) },
 };
-// 🥚 내 친구들: 알에서 5마리가 태어났고, 여섯 번째 알이 따뜻해지는 중 (연습한 날 186일)
-const PALS = ['penguin', 'pelican', 'hoot', 'raptor', 'dodo'];
+// 🥚 내 친구들: 첫 번째 알이 따뜻해지는 중 (연습한 날 36일). 어떤 동물이 나올지는 비밀이라 10마리 모두 그림자와 ?로 (2027-01-02 주인 결정)
+const EGG_PALS = ['penguin', 'pelican', 'hoot', 'raptor', 'ostrich', 'dodo', 'monster', 'cerberus', 'centaur', 'phoenix'];
 const friends = { ...store,
-  'practice-app/practice-log/v1': Object.fromEntries(Array.from({ length: 186 }, (_, i) => [ago(i), 1800])),
-  'practice-app/stamp-book/v1': { ...book, ...Object.fromEntries([...PALS, 'monster'].map((k, i) => [k, { first: ago(150 - i * 25), last: ago(150 - i * 25), n: 1 }])) },
-  'practice-app/pet/v1': { seen: 5, visit: ago(0), hatched: PALS.map((id, i) => ({ id, day: ago(145 - i * 30) })), friend: 'penguin' },
+  'practice-app/practice-log/v1': Object.fromEntries(Array.from({ length: 36 }, (_, i) => [ago(i), 1800])),
+  'practice-app/stamp-book/v1': Object.fromEntries(Object.entries(book).filter(([k]) => !EGG_PALS.includes(k))),
+  'practice-app/pet/v1': { seen: 4, visit: ago(0) },
 };
 const sizes = {
   'iphone-6.9': { width: 440, height: 956, deviceScaleFactor: 3 }, 'iphone-6.3': { width: 402, height: 874, deviceScaleFactor: 3 },
